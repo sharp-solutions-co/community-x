@@ -13,12 +13,13 @@ import {
   Users,
   X,
 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -921,6 +922,19 @@ export function FamilyTreeWorkspace({
                 )}
 
                 <div className="flex flex-col gap-2 sm:flex-row">
+                  {selectedNode.kind === "user" &&
+                    selectedNode.userId &&
+                    selectedNode.userId !== currentUserId && (
+                      <Link
+                        href={`/messages?to=${selectedNode.userId}`}
+                        className={buttonVariants({
+                          variant: "default",
+                          className: "min-h-11 flex-1",
+                        })}
+                      >
+                        Message
+                      </Link>
+                    )}
                   <Button
                     type="button"
                     variant="outline"

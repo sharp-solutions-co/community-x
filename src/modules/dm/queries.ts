@@ -1,0 +1,391 @@
+import { and, desc, eq, ilike, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { db } from "@/db";
+import {
+  conversationParticipants,
+  conversations,
+  messages,
+  user,
+  userBlocks,
+} from "@/db/schema";
+import { isActivelyBanned } from "@/lib/permissions";
+
+export interface DmConversationItem {
+  id: string;
+  status: "pending" | "accepted" | "declined";
+  requestedById: string;
+  lastMessageAt: string;
+  lastMessageSenderId: string | null;
+  lastMessagePreview: string | null;
+  unreadCount: number;
+  isBlockedByViewer: boolean;
+  isBlockingViewer: boolean;
+  counterpart: {
+    id: string;
+    name: string;
+    role: string;
+    activelyBanned: boolean;
+  };
+}
+
+export interface DmMessageDTO {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  body: string;
+  createdAt: string;
+}
+
+export interface DmThreadResult {
+  conversation: DmConversationItem | null;
+  draftCounterpart: {
+    id: string;
+    name: string;
+    role: string;
+    activelyBanned: boolean;
+  } | null;
+  isBlockedByViewer: boolean;
+  isBlockingViewer: boolean;
+  messages: DmMessageDTO[];
+  hasMore: boolean;
+  nextCursor: string | null;
+}
+
+export interface DmMemberSearchItem {
+  id: string;
+  name: string;
+  role: string;
+}
+
+export function canonicalPair(a: string, b: string): [string, string] {
+  return a < b ? [a, b] : [b, a];
+}
+
+export async function getUnreadDmCount(userId: string): Promise<number> {
+  const res = await db.execute<{ count: number }>(sql`
+    SELECT COUNT(*)::int AS count
+    FROM messages m
+    JOIN conversations c ON c.id = m.conversation_id
+    JOIN conversation_participants cp
+      ON cp.conversation_id = c.id AND cp.user_id = ${userId}
+    WHERE m.deleted_at IS NULL
+      AND m.sender_id <> ${userId}
+      AND (c.status = 'accepted' OR (c.status = 'pending' AND c.requested_by_id <> ${userId}))
+      AND (cp.last_read_at IS NULL OR m.created_at > cp.last_read_at)
+      AND NOT EXISTS (
+        SELECT 1 FROM user_blocks ub
+        WHERE (ub.blocker_id = ${userId} AND ub.blocked_id = m.sender_id)
+           OR (ub.blocker_id = m.sender_id AND ub.blocked_id = ${userId})
+      )
+  `);
+
+  return res.rows[0]?.count ?? 0;
+}
+
+export async function listDmConversations(
+  viewerId: string,
+  onlyConversationId?: string
+): Promise<DmConversationItem[]> {
+  const convRows = await db
+    .select({
+      id: conversations.id,
+      userLowId: conversations.userLowId,
+      userHighId: conversations.userHighId,
+      status: conversations.status,
+      requestedById: conversations.requestedById,
+      lastMessageAt: conversations.lastMessageAt,
+      lastMessageSenderId: conversations.lastMessageSenderId,
+      lastReadAt: conversationParticipants.lastReadAt,
+    })
+    .from(conversations)
+    .innerJoin(
+      conversationParticipants,
+      and(
+        eq(conversationParticipants.conversationId, conversations.id),
+        eq(conversationParticipants.userId, viewerId)
+      )
+    )
+    .where(
+      onlyConversationId
+        ? eq(conversations.id, onlyConversationId)
+        : or(
+            eq(conversations.userLowId, viewerId),
+            eq(conversations.userHighId, viewerId)
+          )
+    )
+    .orderBy(desc(conversations.lastMessageAt))
+    .limit(onlyConversationId ? 1 : 60);
+
+  if (convRows.length === 0) return [];
+
+  const counterpartIds = convRows.map((c) =>
+    c.userLowId === viewerId ? c.userHighId : c.userLowId
+  );
+  const convIds = convRows.map((c) => c.id);
+
+  const [counterparts, blocks, lastMsgs, unreadRes] = await Promise.all([
+    db
+      .select({
+        id: user.id,
+        name: user.name,
+        role: user.role,
+        banned: user.banned,
+        banExpires: user.banExpires,
+      })
+      .from(user)
+      .where(inArray(user.id, counterpartIds)),
+    db
+      .select({
+        blockerId: userBlocks.blockerId,
+        blockedId: userBlocks.blockedId,
+      })
+      .from(userBlocks)
+      .where(
+        or(
+          and(
+            eq(userBlocks.blockerId, viewerId),
+            inArray(userBlocks.blockedId, counterpartIds)
+          ),
+          and(
+            inArray(userBlocks.blockerId, counterpartIds),
+            eq(userBlocks.blockedId, viewerId)
+          )
+        )
+      ),
+    db.execute<{ conversation_id: string; body: string }>(sql`
+      SELECT DISTINCT ON (m.conversation_id)
+        m.conversation_id,
+        m.body
+      FROM messages m
+      WHERE m.conversation_id = ANY(ARRAY[${sql.join(
+        convIds.map((id) => sql`${id}::uuid`),
+        sql`, `
+      )}])
+        AND m.deleted_at IS NULL
+      ORDER BY m.conversation_id, m.created_at DESC, m.id DESC
+    `),
+    db.execute<{ conversation_id: string; unread_count: number }>(sql`
+      SELECT
+        m.conversation_id,
+        COUNT(*)::int AS unread_count
+      FROM messages m
+      JOIN conversation_participants cp
+        ON cp.conversation_id = m.conversation_id AND cp.user_id = ${viewerId}
+      WHERE m.conversation_id = ANY(ARRAY[${sql.join(
+        convIds.map((id) => sql`${id}::uuid`),
+        sql`, `
+      )}])
+        AND m.deleted_at IS NULL
+        AND m.sender_id <> ${viewerId}
+        AND (cp.last_read_at IS NULL OR m.created_at > cp.last_read_at)
+      GROUP BY m.conversation_id
+    `),
+  ]);
+
+  const userMap = new Map(counterparts.map((u) => [u.id, u]));
+  const previewMap = new Map(
+    lastMsgs.rows.map((r) => [r.conversation_id, r.body])
+  );
+  const unreadMap = new Map(
+    unreadRes.rows.map((r) => [r.conversation_id, r.unread_count])
+  );
+
+  const blockedByViewerSet = new Set<string>();
+  const blockingViewerSet = new Set<string>();
+  for (const b of blocks) {
+    if (b.blockerId === viewerId) blockedByViewerSet.add(b.blockedId);
+    if (b.blockedId === viewerId) blockingViewerSet.add(b.blockerId);
+  }
+
+  return convRows.map((c) => {
+    const counterpartId = c.userLowId === viewerId ? c.userHighId : c.userLowId;
+    const cp = userMap.get(counterpartId);
+    const isBlockedByViewer = blockedByViewerSet.has(counterpartId);
+    const isBlockingViewer = blockingViewerSet.has(counterpartId);
+
+    return {
+      id: c.id,
+      status: c.status,
+      requestedById: c.requestedById,
+      lastMessageAt: c.lastMessageAt.toISOString(),
+      lastMessageSenderId: c.lastMessageSenderId,
+      lastMessagePreview: previewMap.get(c.id) ?? null,
+      unreadCount:
+        isBlockedByViewer || isBlockingViewer
+          ? 0
+          : (unreadMap.get(c.id) ?? 0),
+      isBlockedByViewer,
+      isBlockingViewer,
+      counterpart: {
+        id: counterpartId,
+        name: cp?.name ?? "Community member",
+        role: cp?.role ?? "USER",
+        activelyBanned: cp
+          ? isActivelyBanned({ banned: cp.banned, banExpires: cp.banExpires })
+          : false,
+      },
+    };
+  });
+}
+
+export async function getConversationThread({
+  viewerId,
+  conversationId,
+  recipientId,
+  limit = 40,
+}: {
+  viewerId: string;
+  conversationId?: string | null;
+  recipientId?: string | null;
+  limit?: number;
+}): Promise<DmThreadResult | null> {
+  const uuidRegex =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  let targetConvId =
+    conversationId && uuidRegex.test(conversationId) ? conversationId : null;
+
+  if (!targetConvId && recipientId && recipientId !== viewerId) {
+    const [low, high] = canonicalPair(viewerId, recipientId);
+    const [existing] = await db
+      .select({ id: conversations.id })
+      .from(conversations)
+      .where(
+        and(eq(conversations.userLowId, low), eq(conversations.userHighId, high))
+      )
+      .limit(1);
+
+    if (existing) {
+      targetConvId = existing.id;
+    } else {
+      const [cp] = await db
+        .select({
+          id: user.id,
+          name: user.name,
+          role: user.role,
+          banned: user.banned,
+          banExpires: user.banExpires,
+        })
+        .from(user)
+        .where(eq(user.id, recipientId))
+        .limit(1);
+
+      if (!cp) return null;
+
+      const blockRows = await db
+        .select({ blockerId: userBlocks.blockerId })
+        .from(userBlocks)
+        .where(
+          or(
+            and(
+              eq(userBlocks.blockerId, viewerId),
+              eq(userBlocks.blockedId, recipientId)
+            ),
+            and(
+              eq(userBlocks.blockerId, recipientId),
+              eq(userBlocks.blockedId, viewerId)
+            )
+          )
+        );
+
+      return {
+        conversation: null,
+        draftCounterpart: {
+          id: cp.id,
+          name: cp.name,
+          role: cp.role,
+          activelyBanned: isActivelyBanned({
+            banned: cp.banned,
+            banExpires: cp.banExpires,
+          }),
+        },
+        isBlockedByViewer: blockRows.some((b) => b.blockerId === viewerId),
+        isBlockingViewer: blockRows.some((b) => b.blockerId === recipientId),
+        messages: [],
+        hasMore: false,
+        nextCursor: null,
+      };
+    }
+  }
+
+  if (!targetConvId) return null;
+
+  const [conv] = await listDmConversations(viewerId, targetConvId);
+  if (!conv) return null;
+
+  const safeLimit = Math.min(Math.max(Math.trunc(limit), 1), 100);
+  const msgRows = await db
+    .select({
+      id: messages.id,
+      conversationId: messages.conversationId,
+      senderId: messages.senderId,
+      body: messages.body,
+      createdAt: messages.createdAt,
+    })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.conversationId, targetConvId),
+        isNull(messages.deletedAt)
+      )
+    )
+    .orderBy(desc(messages.createdAt), desc(messages.id))
+    .limit(safeLimit + 1);
+
+  const hasMore = msgRows.length > safeLimit;
+  const pageItems = hasMore ? msgRows.slice(0, safeLimit) : msgRows;
+  const chronological = pageItems.reverse().map((m) => ({
+    id: m.id,
+    conversationId: m.conversationId,
+    senderId: m.senderId,
+    body: m.body,
+    createdAt: m.createdAt.toISOString(),
+  }));
+
+  return {
+    conversation: conv,
+    draftCounterpart: null,
+    isBlockedByViewer: conv.isBlockedByViewer,
+    isBlockingViewer: conv.isBlockingViewer,
+    messages: chronological,
+    hasMore,
+    nextCursor: hasMore ? (chronological[0]?.createdAt ?? null) : null,
+  };
+}
+
+export async function searchDmMembers(
+  viewerId: string,
+  query: string
+): Promise<DmMemberSearchItem[]> {
+  const trimmed = query.trim();
+  if (trimmed.length < 2) return [];
+  const escaped = trimmed.replace(/[%_\\]/g, "\\$&");
+
+  const rows = await db
+    .select({
+      id: user.id,
+      name: user.name,
+      role: user.role,
+    })
+    .from(user)
+    .where(
+      and(
+        ne(user.id, viewerId),
+        ilike(user.name, `%${escaped}%`),
+        or(
+          eq(user.banned, false),
+          and(
+            eq(user.banned, true),
+            sql`${user.banExpires} IS NOT NULL AND ${user.banExpires} < NOW()`
+          )
+        ),
+        sql`NOT EXISTS (
+          SELECT 1 FROM user_blocks ub
+          WHERE (ub.blocker_id = ${viewerId} AND ub.blocked_id = "user".id)
+             OR (ub.blocker_id = "user".id AND ub.blocked_id = ${viewerId})
+        )`
+      )
+    )
+    .limit(15);
+
+  return rows;
+}

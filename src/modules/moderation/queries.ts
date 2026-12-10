@@ -2,6 +2,7 @@ import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm
 import { db } from "@/db";
 import {
   comments,
+  messages,
   moderationLogs,
   posts,
   reports,
@@ -37,7 +38,7 @@ export interface PendingCommentItem {
 
 export interface OpenReportItem {
   id: string;
-  targetType: "post" | "comment" | "user";
+  targetType: "post" | "comment" | "user" | "message";
   targetId: string;
   reason: string;
   details: string | null;
@@ -336,8 +337,11 @@ export async function getOpenReportsQueue({
   const userIds = rows
     .filter((r) => r.targetType === "user")
     .map((r) => r.targetId);
+  const messageIds = rows
+    .filter((r) => r.targetType === "message")
+    .map((r) => r.targetId);
 
-  const [postTargets, commentTargets, userTargets, openCountRows] =
+  const [postTargets, commentTargets, userTargets, openCountRows, messageTargets] =
     await Promise.all([
     postIds.length > 0
       ? db
@@ -400,16 +404,32 @@ export async function getOpenReportsQueue({
           eq(reports.status, "open"),
           inArray(
             reports.targetId,
-            Array.from(new Set([...postIds, ...commentIds, ...userIds]))
+            Array.from(new Set([...postIds, ...commentIds, ...userIds, ...messageIds]))
           )
         )
       )
       .groupBy(reports.targetType, reports.targetId),
+    messageIds.length > 0
+      ? db
+          .select({
+            id: messages.id,
+            body: messages.body,
+            senderId: messages.senderId,
+            senderName: user.name,
+            senderRole: user.role,
+            senderBanned: user.banned,
+            senderBanExpires: user.banExpires,
+          })
+          .from(messages)
+          .innerJoin(user, eq(messages.senderId, user.id))
+          .where(inArray(messages.id, messageIds))
+      : Promise.resolve([]),
   ]);
 
   const postMap = new Map(postTargets.map((p) => [p.id, p]));
   const commentMap = new Map(commentTargets.map((c) => [c.id, c]));
   const userMap = new Map(userTargets.map((u) => [u.id, u]));
+  const messageMap = new Map(messageTargets.map((m) => [m.id, m]));
 
   const countMap = new Map<string, number>();
   for (const row of openCountRows) {
@@ -467,6 +487,30 @@ export async function getOpenReportsQueue({
             ? isActivelyBanned({
                 banned: target.authorBanned,
                 banExpires: target.authorBanExpires,
+              })
+            : false,
+        },
+      };
+    }
+
+    if (r.targetType === "message") {
+      const target = messageMap.get(r.targetId);
+      return {
+        ...r,
+        createdAt: r.createdAt.toISOString(),
+        openCountForTarget,
+        targetSummary: {
+          title: null,
+          body: target?.body ?? null,
+          status: null,
+          postId: null,
+          authorId: target?.senderId ?? null,
+          authorName: target?.senderName ?? null,
+          authorRole: target?.senderRole ?? null,
+          authorBanned: target
+            ? isActivelyBanned({
+                banned: target.senderBanned,
+                banExpires: target.senderBanExpires,
               })
             : false,
         },

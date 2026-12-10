@@ -1,0 +1,61 @@
+"use client";
+
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { MessageCircle } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+
+export function MessagesNavBadge({ initialCount }: { initialCount: number }) {
+  const queryClient = useQueryClient();
+  const [sseConnected, setSseConnected] = useState(false);
+
+  const query = useQuery<{ unreadCount: number }>({
+    queryKey: ["dm", "unread-count"],
+    initialData: { unreadCount: initialCount },
+    queryFn: async () => {
+      const res = await fetch("/api/messages");
+      if (!res.ok) throw new Error("Failed to fetch unread count.");
+      const data = (await res.json()) as { unreadCount?: number };
+      return { unreadCount: data.unreadCount ?? 0 };
+    },
+    refetchInterval: sseConnected ? false : 20_000,
+    refetchOnWindowFocus: true,
+  });
+
+  useEffect(() => {
+    const source = new EventSource("/api/messages/stream");
+
+    const onOpen = () => setSseConnected(true);
+    const onError = () => setSseConnected(false);
+    const onDm = () => {
+      void queryClient.invalidateQueries({ queryKey: ["dm", "unread-count"] });
+    };
+
+    source.addEventListener("open", onOpen);
+    source.addEventListener("error", onError);
+    source.addEventListener("dm", onDm);
+
+    return () => {
+      source.removeEventListener("open", onOpen);
+      source.removeEventListener("error", onError);
+      source.removeEventListener("dm", onDm);
+      source.close();
+    };
+  }, [queryClient]);
+
+  const count = query.data?.unreadCount ?? 0;
+
+  return (
+    <Link
+      href="/messages"
+      className={cn(buttonVariants({ variant: "ghost" }), "min-h-11 gap-1.5")}
+    >
+      <MessageCircle className="size-4" />
+      <span>Messages</span>
+      {count > 0 && <Badge variant="default">{count}</Badge>}
+    </Link>
+  );
+}

@@ -533,6 +533,7 @@ export const reportTargetTypeEnum = pgEnum("report_target_type", [
   "post",
   "comment",
   "user",
+  "message",
 ]);
 
 export const reportReasonEnum = pgEnum("report_reason", [
@@ -641,5 +642,134 @@ export const moderationLogs = pgTable(
       t.createdAt.desc()
     ),
     index("moderation_logs_actor_idx").on(t.actorId, t.createdAt.desc()),
+  ]
+);
+
+export const dmStatusEnum = pgEnum("dm_status", [
+  "pending",
+  "accepted",
+  "declined",
+]);
+
+export const conversations = pgTable(
+  "conversations",
+  {
+    id: uuid("id").default(sql`uuidv7()`).primaryKey(),
+    userLowId: text("user_low_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    userHighId: text("user_high_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    status: dmStatusEnum("status").notNull().default("pending"),
+    requestedById: text("requested_by_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    respondedAt: timestamp("responded_at", { precision: 3, withTimezone: true }),
+    lastMessageAt: timestamp("last_message_at", {
+      precision: 3,
+      withTimezone: true,
+    })
+      .notNull()
+      .defaultNow(),
+    lastMessageSenderId: text("last_message_sender_id").references(
+      () => user.id,
+      { onDelete: "set null" }
+    ),
+    createdAt: timestamp("created_at", { precision: 3, withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { precision: 3, withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check(
+      "conversations_canonical_pair",
+      sql`${t.userLowId} COLLATE "C" < ${t.userHighId} COLLATE "C"`
+    ),
+    uniqueIndex("conversations_pair_unique_idx").on(t.userLowId, t.userHighId),
+    index("conversations_low_last_idx").on(
+      t.userLowId,
+      t.status,
+      t.lastMessageAt.desc()
+    ),
+    index("conversations_high_last_idx").on(
+      t.userHighId,
+      t.status,
+      t.lastMessageAt.desc()
+    ),
+  ]
+);
+
+export const conversationParticipants = pgTable(
+  "conversation_participants",
+  {
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    lastReadAt: timestamp("last_read_at", { precision: 3, withTimezone: true }),
+    joinedAt: timestamp("joined_at", { precision: 3, withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.conversationId, t.userId] }),
+    index("conversation_participants_user_idx").on(t.userId, t.conversationId),
+  ]
+);
+
+export const messages = pgTable(
+  "messages",
+  {
+    id: uuid("id").default(sql`uuidv7()`).primaryKey(),
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    senderId: text("sender_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { precision: 3, withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    deletedAt: timestamp("deleted_at", { precision: 3, withTimezone: true }),
+  },
+  (t) => [
+    check(
+      "messages_body_nonempty",
+      sql`length(trim(${t.body})) > 0 AND length(${t.body}) <= 4000`
+    ),
+    index("messages_conv_created_idx").on(
+      t.conversationId,
+      t.createdAt.desc(),
+      t.id.desc()
+    ),
+    index("messages_unread_idx")
+      .on(t.conversationId, t.senderId, t.createdAt)
+      .where(sql`${t.deletedAt} IS NULL`),
+  ]
+);
+
+export const userBlocks = pgTable(
+  "user_blocks",
+  {
+    blockerId: text("blocker_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    blockedId: text("blocked_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { precision: 3, withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.blockerId, t.blockedId] }),
+    check("user_blocks_no_self", sql`${t.blockerId} <> ${t.blockedId}`),
+    index("user_blocks_blocked_idx").on(t.blockedId),
   ]
 );

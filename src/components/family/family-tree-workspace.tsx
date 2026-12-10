@@ -614,6 +614,10 @@ export function FamilyTreeWorkspace({
                   <Button
                     type="button"
                     variant="outline"
+                    disabled={!selectedNode.canFocus}
+                    aria-describedby={
+                      !selectedNode.canFocus ? "focus-limit-note" : undefined
+                    }
                     onClick={() => {
                       const targetId = selectedNode.id;
                       setSelectedNode(null);
@@ -635,6 +639,14 @@ export function FamilyTreeWorkspace({
                     />
                   )}
                 </div>
+                {!selectedNode.canFocus && (
+                  <p
+                    id="focus-limit-note"
+                    className="text-xs text-muted-foreground"
+                  >
+                    Focusing is limited to relatives within 4 degrees of you.
+                  </p>
+                )}
 
                 {selectedEdges.length > 0 && (
                   <div className="flex flex-col gap-2 border-t pt-3">

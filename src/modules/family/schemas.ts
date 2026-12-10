@@ -7,9 +7,10 @@ export const familyGenderSchema = z.enum(["male", "female", "other", "unknown"])
 const optionalYearSchema = z
   .union([z.number(), z.string(), z.null(), z.undefined()])
   .transform((val) => {
-    if (val === "" || val === null || val === undefined) return null;
-    const n = Number(val);
-    return Number.isFinite(n) ? Math.trunc(n) : Number.NaN;
+    const raw = typeof val === "string" ? val.trim() : val;
+    if (raw === "" || raw === null || raw === undefined) return null;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : Number.NaN;
   })
   .refine(
     (val) => val === null || (Number.isInteger(val) && val >= 1800 && val <= 2100),

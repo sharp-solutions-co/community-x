@@ -25,6 +25,7 @@ export type FamilyTreeNodeDTO = {
   notes: string | null;
   phoneNumber: string | null;
   depth: number;
+  canFocus: boolean;
 };
 
 export type FamilyTreeEdgeDTO = {
@@ -194,13 +195,14 @@ export async function getFamilyTreeGraph({
       focalNodeId
     )
   ) {
+    const normalizedFocalId = focalNodeId.toLowerCase();
     const allowed = await isNodeWithinReach(
       viewerNodeId,
-      focalNodeId,
+      normalizedFocalId,
       TREE_MAX_DEPTH
     );
     if (allowed) {
-      resolvedFocalId = focalNodeId;
+      resolvedFocalId = normalizedFocalId;
     }
   }
 
@@ -229,17 +231,14 @@ export async function getFamilyTreeGraph({
     tree AS (
       SELECT
         ${resolvedFocalId}::uuid AS node_id,
-        0 AS depth,
-        ARRAY[${resolvedFocalId}::uuid] AS path
-      UNION ALL
+        0 AS depth
+      UNION
       SELECT
         e.dst_id AS node_id,
-        t.depth + 1 AS depth,
-        t.path || e.dst_id AS path
+        t.depth + 1 AS depth
       FROM tree t
       JOIN bidir_edges e ON e.src_id = t.node_id
       WHERE t.depth < ${safeDepth}
-        AND NOT (e.dst_id = ANY(t.path))
     ),
     bounded AS (
       SELECT node_id, MIN(depth)::int AS depth
@@ -281,7 +280,7 @@ export async function getFamilyTreeGraph({
     )
     .map((r) => r.user_id!);
 
-  const [edgeRows, approvedFamilyIds] = await Promise.all([
+  const [edgeRows, approvedFamilyIds, focusableRes] = await Promise.all([
     nodeIds.length > 0
       ? db
           .select({
@@ -301,7 +300,26 @@ export async function getFamilyTreeGraph({
     privateCandidateIds.length > 0
       ? getConnectedFamilyUserIds(viewerId, privateCandidateIds)
       : Promise.resolve(new Set<string>()),
+    db.execute<{ node_id: string }>(sql`
+      WITH RECURSIVE
+      bidir_edges AS (
+        SELECT from_node_id AS src_id, to_node_id AS dst_id FROM family_edges
+        UNION ALL
+        SELECT to_node_id AS src_id, from_node_id AS dst_id FROM family_edges
+      ),
+      tree AS (
+        SELECT ${viewerNodeId}::uuid AS node_id, 0 AS depth
+        UNION
+        SELECT e.dst_id AS node_id, t.depth + 1 AS depth
+        FROM tree t
+        JOIN bidir_edges e ON e.src_id = t.node_id
+        WHERE t.depth < ${TREE_MAX_DEPTH}
+      )
+      SELECT DISTINCT node_id FROM tree
+    `),
   ]);
+
+  const focusableNodeIds = new Set(focusableRes.rows.map((r) => r.node_id));
 
   const nodes: FamilyTreeNodeDTO[] = nodeRows.map((r) => {
     const visiblePhone =
@@ -331,6 +349,7 @@ export async function getFamilyTreeGraph({
       notes: r.notes,
       phoneNumber: visiblePhone,
       depth: r.depth,
+      canFocus: focusableNodeIds.has(r.id),
     };
   });
 
@@ -450,18 +469,49 @@ export async function getPendingFamilyRequestCount(
 
 export async function searchCommunityMembersForFamily(
   viewerId: string,
-  rawQuery: string
+  rawQuery: string,
+  viewerRole?: string | null
 ): Promise<MemberSearchResultDTO[]> {
   const trimmed = rawQuery.trim();
   if (trimmed.length < 2) return [];
 
   const normalizedPhone = normalizePhoneE164(trimmed);
-  const matchCondition = normalizedPhone
-    ? or(
-        eq(user.phoneNumber, normalizedPhone),
-        ilike(user.name, `%${trimmed}%`)
-      )
-    : ilike(user.name, `%${trimmed}%`);
+  let allowPhoneMatch = false;
+
+  if (normalizedPhone) {
+    if (viewerRole === "ADMIN") {
+      allowPhoneMatch = true;
+    } else {
+      const [phoneOwner] = await db
+        .select({
+          id: user.id,
+          phoneVisibility: user.phoneVisibility,
+        })
+        .from(user)
+        .where(eq(user.phoneNumber, normalizedPhone))
+        .limit(1);
+
+      if (phoneOwner) {
+        if (phoneOwner.phoneVisibility === "public") {
+          allowPhoneMatch = true;
+        } else {
+          const connected = await getConnectedFamilyUserIds(viewerId, [
+            phoneOwner.id,
+          ]);
+          allowPhoneMatch = connected.has(phoneOwner.id);
+        }
+      }
+    }
+  }
+
+  const escaped = trimmed.replace(/[%_\\]/g, "\\$&");
+  const matchCondition =
+    normalizedPhone && allowPhoneMatch
+      ? or(
+          eq(user.phoneNumber, normalizedPhone),
+          ilike(user.name, `%${escaped}%`)
+        )
+      : ilike(user.name, `%${escaped}%`);
 
   const rows = await db
     .select({

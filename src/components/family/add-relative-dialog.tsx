@@ -20,6 +20,7 @@ import {
   Field,
   FieldContent,
   FieldDescription,
+  FieldError,
   FieldGroup,
   FieldLabel,
 } from "@/components/ui/field";
@@ -88,6 +89,11 @@ export function AddRelativeDialog({
 
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  const hasValidSelection = searchResults.some(
+    (member) => member.id === selectedMemberId
+  );
 
   async function handleSearch() {
     if (searchQuery.trim().length < 2) {
@@ -95,6 +101,7 @@ export function AddRelativeDialog({
       return;
     }
     setError(null);
+    setSelectedMemberId("");
     setSearching(true);
     try {
       const res = await fetch(
@@ -119,7 +126,7 @@ export function AddRelativeDialog({
   async function handleSubmitMember(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
-    if (!selectedMemberId) {
+    if (!hasValidSelection) {
       setError("Select a community member from the search results.");
       return;
     }
@@ -158,6 +165,7 @@ export function AddRelativeDialog({
     if (pending) return;
 
     setError(null);
+    setFieldErrors({});
     setPending(true);
     try {
       const result = await addPlaceholderRelativeAction({
@@ -172,6 +180,7 @@ export function AddRelativeDialog({
       });
       if (!result.ok) {
         setError(result.error);
+        setFieldErrors(result.fieldErrors ?? {});
         return;
       }
       toast.success("Relative added to your family tree.");
@@ -181,6 +190,7 @@ export function AddRelativeDialog({
       setIsDeceased(false);
       setDeathYear("");
       setNotes("");
+      setFieldErrors({});
       router.refresh();
     } catch {
       setError("Could not add relative.");
@@ -333,7 +343,7 @@ export function AddRelativeDialog({
 
               <Button
                 type="submit"
-                disabled={pending || !selectedMemberId}
+                disabled={pending || !hasValidSelection}
                 className="min-h-11 w-full"
               >
                 {pending ? "Sending request..." : "Send connection request"}
@@ -347,16 +357,30 @@ export function AddRelativeDialog({
               className="flex flex-col gap-4"
             >
               <FieldGroup>
-                <Field>
+                <Field data-invalid={Boolean(fieldErrors.displayName)}>
                   <FieldLabel htmlFor="placeholder-name">Full name</FieldLabel>
                   <Input
                     id="placeholder-name"
                     value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
+                    onChange={(e) => {
+                      setDisplayName(e.target.value);
+                      setFieldErrors((prev) => ({ ...prev, displayName: "" }));
+                    }}
+                    aria-invalid={Boolean(fieldErrors.displayName)}
+                    aria-describedby={
+                      fieldErrors.displayName
+                        ? "placeholder-name-error"
+                        : undefined
+                    }
                     placeholder="e.g. Ramesh Patel"
                     className="min-h-11 text-base sm:text-sm"
                     required
                   />
+                  {fieldErrors.displayName && (
+                    <FieldError id="placeholder-name-error">
+                      {fieldErrors.displayName}
+                    </FieldError>
+                  )}
                 </Field>
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -388,7 +412,7 @@ export function AddRelativeDialog({
                     </Select>
                   </Field>
 
-                  <Field>
+                  <Field data-invalid={Boolean(fieldErrors.birthYear)}>
                     <FieldLabel htmlFor="placeholder-birth">
                       Birth year (optional)
                     </FieldLabel>
@@ -398,10 +422,24 @@ export function AddRelativeDialog({
                       min={1800}
                       max={2100}
                       value={birthYear}
-                      onChange={(e) => setBirthYear(e.target.value)}
+                      onChange={(e) => {
+                        setBirthYear(e.target.value);
+                        setFieldErrors((prev) => ({ ...prev, birthYear: "" }));
+                      }}
+                      aria-invalid={Boolean(fieldErrors.birthYear)}
+                      aria-describedby={
+                        fieldErrors.birthYear
+                          ? "placeholder-birth-error"
+                          : undefined
+                      }
                       placeholder="1952"
                       className="min-h-11 text-base sm:text-sm"
                     />
+                    {fieldErrors.birthYear && (
+                      <FieldError id="placeholder-birth-error">
+                        {fieldErrors.birthYear}
+                      </FieldError>
+                    )}
                   </Field>
                 </div>
 
@@ -412,7 +450,10 @@ export function AddRelativeDialog({
                   <Checkbox
                     id="placeholder-deceased"
                     checked={isDeceased}
-                    onCheckedChange={(checked) => setIsDeceased(Boolean(checked))}
+                    onCheckedChange={(checked) => {
+                      setIsDeceased(Boolean(checked));
+                      setFieldErrors((prev) => ({ ...prev, deathYear: "" }));
+                    }}
                   />
                   <FieldContent>
                     <FieldLabel htmlFor="placeholder-deceased">
@@ -425,7 +466,7 @@ export function AddRelativeDialog({
                 </Field>
 
                 {isDeceased && (
-                  <Field>
+                  <Field data-invalid={Boolean(fieldErrors.deathYear)}>
                     <FieldLabel htmlFor="placeholder-death">
                       Death year (optional)
                     </FieldLabel>
@@ -435,25 +476,51 @@ export function AddRelativeDialog({
                       min={1800}
                       max={2100}
                       value={deathYear}
-                      onChange={(e) => setDeathYear(e.target.value)}
+                      onChange={(e) => {
+                        setDeathYear(e.target.value);
+                        setFieldErrors((prev) => ({ ...prev, deathYear: "" }));
+                      }}
+                      aria-invalid={Boolean(fieldErrors.deathYear)}
+                      aria-describedby={
+                        fieldErrors.deathYear
+                          ? "placeholder-death-error"
+                          : undefined
+                      }
                       placeholder="2020"
                       className="min-h-11 text-base sm:text-sm"
                     />
+                    {fieldErrors.deathYear && (
+                      <FieldError id="placeholder-death-error">
+                        {fieldErrors.deathYear}
+                      </FieldError>
+                    )}
                   </Field>
                 )}
 
-                <Field>
+                <Field data-invalid={Boolean(fieldErrors.notes)}>
                   <FieldLabel htmlFor="placeholder-notes">
                     Notes (optional)
                   </FieldLabel>
                   <Textarea
                     id="placeholder-notes"
                     value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
+                    onChange={(e) => {
+                      setNotes(e.target.value);
+                      setFieldErrors((prev) => ({ ...prev, notes: "" }));
+                    }}
+                    aria-invalid={Boolean(fieldErrors.notes)}
+                    aria-describedby={
+                      fieldErrors.notes ? "placeholder-notes-error" : undefined
+                    }
                     rows={2}
                     placeholder="Paternal grandfather, village name, etc."
                     className="text-base sm:text-sm"
                   />
+                  {fieldErrors.notes && (
+                    <FieldError id="placeholder-notes-error">
+                      {fieldErrors.notes}
+                    </FieldError>
+                  )}
                 </Field>
               </FieldGroup>
 

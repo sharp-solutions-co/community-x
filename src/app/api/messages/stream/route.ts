@@ -7,20 +7,34 @@ import {
   subscribeDmEvents,
 } from "@/lib/pg-pubsub";
 
+const authErrorHeaders = {
+  "Cache-Control": "private, no-store",
+};
+
 async function authorizeStream() {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) {
-    return { error: new Response("Unauthorized", { status: 401 }) };
+    return {
+      error: new Response("Unauthorized", {
+        status: 401,
+        headers: authErrorHeaders,
+      }),
+    };
   }
   if (isActivelyBanned(session.user)) {
-    return { error: new Response("Forbidden", { status: 403 }) };
+    return {
+      error: new Response("Forbidden", {
+        status: 403,
+        headers: authErrorHeaders,
+      }),
+    };
   }
   return { session };
 }
 
 const sseHeaders = {
   "Content-Type": "text/event-stream; charset=utf-8",
-  "Cache-Control": "no-cache, no-transform",
+  "Cache-Control": "private, no-store, no-transform",
   Connection: "keep-alive",
   "X-Accel-Buffering": "no",
 };
@@ -100,9 +114,17 @@ export async function GET(request: Request) {
           try {
             let nextEvent: DmRealtimeEvent | null = initialEvent;
             while (nextEvent && !closed) {
-              const current = await auth.api
-                .getSession({ headers: request.headers })
-                .catch(() => null);
+              let authTimer: ReturnType<typeof setTimeout> | null = null;
+              const current = await Promise.race([
+                auth.api
+                  .getSession({ headers: request.headers })
+                  .catch(() => null),
+                new Promise<null>((resolve) => {
+                  authTimer = setTimeout(() => resolve(null), 5_000);
+                }),
+              ]).finally(() => {
+                if (authTimer) clearTimeout(authTimer);
+              });
               if (closed) return;
               if (
                 !current ||

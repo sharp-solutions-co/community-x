@@ -57,6 +57,13 @@ export interface DmMemberSearchItem {
   role: string;
 }
 
+export interface DmBlockedUserItem {
+  id: string;
+  name: string;
+  role: string;
+  blockedAt: string;
+}
+
 export function canonicalPair(a: string, b: string): [string, string] {
   return Buffer.compare(Buffer.from(a, "utf8"), Buffer.from(b, "utf8")) <= 0
     ? [a, b]
@@ -269,6 +276,10 @@ export async function getConversationThread({
   const uuidRegex =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+  if (recipientId && recipientId.includes("\u0000")) {
+    return null;
+  }
+
   let targetConvId =
     conversationId && uuidRegex.test(conversationId) ? conversationId : null;
 
@@ -342,9 +353,13 @@ export async function getConversationThread({
 
   const safeLimit = Math.min(Math.max(Math.trunc(limit), 1), 100);
   let cursorCondition = sql`true`;
-  if (cursor) {
+  if (cursor && /^\d+$/.test(cursor)) {
     const parsedSeq = Number(cursor);
-    if (Number.isInteger(parsedSeq) && parsedSeq > 0) {
+    if (
+      Number.isInteger(parsedSeq) &&
+      parsedSeq > 0 &&
+      parsedSeq <= 2_147_483_647
+    ) {
       cursorCondition = sql`${messages.seq} < ${parsedSeq}`;
     }
   }
@@ -421,12 +436,35 @@ export async function searchDmMembers(
         ),
         sql`NOT EXISTS (
           SELECT 1 FROM user_blocks ub
-          WHERE (ub.blocker_id = ${viewerId} AND ub.blocked_id = "user".id)
-             OR (ub.blocker_id = "user".id AND ub.blocked_id = ${viewerId})
+          WHERE ub.blocker_id = "user".id
+            AND ub.blocked_id = ${viewerId}
         )`
       )
     )
     .limit(15);
 
   return rows;
+}
+
+export async function listBlockedUsers(
+  viewerId: string
+): Promise<DmBlockedUserItem[]> {
+  const rows = await db
+    .select({
+      id: user.id,
+      name: user.name,
+      role: user.role,
+      blockedAt: userBlocks.createdAt,
+    })
+    .from(userBlocks)
+    .innerJoin(user, eq(userBlocks.blockedId, user.id))
+    .where(eq(userBlocks.blockerId, viewerId))
+    .orderBy(desc(userBlocks.createdAt));
+
+  return rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    role: row.role,
+    blockedAt: row.blockedAt.toISOString(),
+  }));
 }

@@ -38,6 +38,12 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const query = searchParams.get("q") ?? "";
+  if (query.includes("\u0000")) {
+    return NextResponse.json(
+      { error: "Invalid search query." },
+      { status: 400, headers: noStoreHeaders }
+    );
+  }
   const members = await searchDmMembers(session.user.id, query);
 
   return NextResponse.json({ members }, { headers: noStoreHeaders });

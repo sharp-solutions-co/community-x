@@ -2,15 +2,19 @@ import { z } from "zod";
 
 const nonEmptyExactIdSchema = z
   .string()
-  .refine((v) => v.length > 0 && v.trim() === v, "Invalid user ID.");
+  .refine(
+    (v) => v.length > 0 && v.trim() === v && !v.includes("\u0000"),
+    "Invalid user ID."
+  );
 
 export const sendMessageSchema = z.object({
   recipientId: nonEmptyExactIdSchema,
   body: z
     .string()
-    .trim()
-    .min(1, "Message cannot be empty.")
-    .max(4000, "Message must be 4000 characters or fewer."),
+    .refine((v) => !v.includes("\u0000"), "Message contains invalid characters.")
+    .transform((v) => v.trim())
+    .refine((v) => v.length >= 1, "Message cannot be empty.")
+    .refine((v) => v.length <= 4000, "Message must be 4000 characters or fewer."),
 });
 
 export const respondDmRequestSchema = z.object({

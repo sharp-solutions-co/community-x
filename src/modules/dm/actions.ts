@@ -14,7 +14,10 @@ import {
 import { auth } from "@/lib/auth";
 import { isActivelyBanned } from "@/lib/permissions";
 import { consumeRateLimit } from "@/lib/rate-limit";
-import { getConnectedFamilyUserIds } from "@/modules/family/queries";
+import {
+  FAMILY_PHONE_DEPTH,
+  getConnectedFamilyUserIds,
+} from "@/modules/family/queries";
 import { canonicalPair } from "./queries";
 import {
   type BlockUserInput,
@@ -80,10 +83,6 @@ export async function sendMessageAction(
   }
 
   const [lowId, highId] = canonicalPair(session.user.id, recipientId);
-  const connectedFamily = await getConnectedFamilyUserIds(session.user.id, [
-    recipientId,
-  ]);
-  const isFamilyConnected = connectedFamily.has(recipientId);
 
   const outcome = await db.transaction(async (tx) => {
     await acquirePairLock(tx, session.user.id, recipientId);
@@ -139,6 +138,14 @@ export async function sendMessageAction(
       .limit(1);
 
     if (!conv) {
+      const connectedFamily = await getConnectedFamilyUserIds(
+        session.user.id,
+        [recipientId],
+        FAMILY_PHONE_DEPTH,
+        tx
+      );
+      const isFamilyConnected = connectedFamily.has(recipientId);
+
       const [created] = await tx
         .insert(conversations)
         .values({
@@ -395,6 +402,13 @@ export async function markConversationReadAction(
     const [boundaryMsg] = await tx
       .select({ seq: messages.seq })
       .from(messages)
+      .innerJoin(
+        conversationParticipants,
+        and(
+          eq(conversationParticipants.conversationId, messages.conversationId),
+          eq(conversationParticipants.userId, session.user.id)
+        )
+      )
       .where(
         and(
           eq(messages.id, lastReadMessageId),
@@ -422,7 +436,7 @@ export async function markConversationReadAction(
       .returning({ userId: conversationParticipants.userId });
 
     if (updated.length === 0) {
-      return { ok: false as const, error: "Conversation not found." };
+      return { ok: false as const, error: "Message not found." };
     }
 
     const payload = JSON.stringify({

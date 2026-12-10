@@ -414,6 +414,7 @@ export async function getOpenReportsQueue({
           .select({
             id: messages.id,
             body: messages.body,
+            deletedAt: messages.deletedAt,
             senderId: messages.senderId,
             senderName: user.name,
             senderRole: user.role,
@@ -504,6 +505,8 @@ export async function getOpenReportsQueue({
           body: target?.body ?? null,
           status: null,
           postId: null,
+          imageUrl: null,
+          isDeleted: !target || Boolean(target.deletedAt),
           authorId: target?.senderId ?? null,
           authorName: target?.senderName ?? null,
           authorRole: target?.senderRole ?? null,

@@ -44,6 +44,7 @@ import {
   unblockUserAction,
 } from "@/modules/dm/actions";
 import type {
+  DmBlockedUserItem,
   DmConversationItem,
   DmMemberSearchItem,
   DmThreadResult,
@@ -59,6 +60,7 @@ function formatShortTime(iso: string): string {
 export function MessagesWorkspace({
   currentUserId,
   initialConversations,
+  initialBlockedUsers,
   initialUnreadCount,
   initialThread,
   activeConversationId,
@@ -66,6 +68,7 @@ export function MessagesWorkspace({
 }: {
   currentUserId: string;
   initialConversations: DmConversationItem[];
+  initialBlockedUsers: DmBlockedUserItem[];
   initialUnreadCount: number;
   initialThread: DmThreadResult | null;
   activeConversationId: string | null;
@@ -74,7 +77,9 @@ export function MessagesWorkspace({
   const router = useRouter();
   const queryClient = useQueryClient();
   const [sseConnected, setSseConnected] = useState(false);
-  const [listTab, setListTab] = useState<"inbox" | "requests">("inbox");
+  const [listTab, setListTab] = useState<"inbox" | "requests" | "blocked">(
+    "inbox"
+  );
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [olderMessagesByKey, setOlderMessagesByKey] = useState<
     Record<string, DmThreadResult["messages"]>
@@ -105,14 +110,27 @@ export function MessagesWorkspace({
     : activeRecipientId
       ? `to:${activeRecipientId}`
       : "";
+  const [prevUrlDraftKey, setPrevUrlDraftKey] = useState(urlDraftKey);
+  if (prevUrlDraftKey !== urlDraftKey) {
+    setPrevUrlDraftKey(urlDraftKey);
+    setLoadingOlder(false);
+  }
+  const currentUrlDraftKeyRef = useRef(urlDraftKey);
+
+  useEffect(() => {
+    currentUrlDraftKeyRef.current = urlDraftKey;
+    olderLoadGenRef.current += 1;
+  }, [urlDraftKey]);
 
   const listQuery = useQuery<{
     conversations: DmConversationItem[];
+    blockedUsers: DmBlockedUserItem[];
     unreadCount: number;
   }>({
     queryKey: ["dm", "conversations", currentUserId],
     initialData: {
       conversations: initialConversations,
+      blockedUsers: initialBlockedUsers,
       unreadCount: initialUnreadCount,
     },
     queryFn: async () => {
@@ -120,6 +138,7 @@ export function MessagesWorkspace({
       if (!res.ok) throw new Error("Failed to load conversations.");
       return (await res.json()) as {
         conversations: DmConversationItem[];
+        blockedUsers: DmBlockedUserItem[];
         unreadCount: number;
       };
     },
@@ -141,7 +160,7 @@ export function MessagesWorkspace({
     queryFn: async () => {
       const params = new URLSearchParams();
       if (activeConversationId) params.set("c", activeConversationId);
-      else if (activeRecipientId) params.set("to", activeRecipientId);
+      if (activeRecipientId) params.set("to", activeRecipientId);
       const res = await fetch(`/api/messages?${params.toString()}`, {
         cache: "no-store",
       });
@@ -266,6 +285,7 @@ export function MessagesWorkspace({
   }, [draftKey, latestMessageId]);
 
   const conversations = listQuery.data?.conversations ?? [];
+  const blockedUsers = listQuery.data?.blockedUsers ?? [];
   const inboxConversations = conversations.filter(
     (c) =>
       c.status === "accepted" ||
@@ -319,6 +339,7 @@ export function MessagesWorkspace({
     if (!activeConv || !effectiveCursor || loadingOlder || !draftKey) return;
     const targetKey = draftKey;
     const loadGen = ++olderLoadGenRef.current;
+    const snapshotBase = thread?.messages ?? [];
     setLoadingOlder(true);
     try {
       const params = new URLSearchParams({
@@ -334,11 +355,13 @@ export function MessagesWorkspace({
       skipNextScrollRef.current = true;
       setOlderMessagesByKey((prev) => {
         const existing = prev[targetKey] ?? [];
-        const seen = new Set(existing.map((m) => m.id));
-        const combined = [
-          ...data.messages.filter((m) => !seen.has(m.id)),
-          ...existing,
-        ].sort((a, b) => a.seq - b.seq);
+        const mergedMap = new Map<string, DmThreadResult["messages"][number]>();
+        for (const msg of data.messages) mergedMap.set(msg.id, msg);
+        for (const msg of snapshotBase) mergedMap.set(msg.id, msg);
+        for (const msg of existing) mergedMap.set(msg.id, msg);
+        const combined = Array.from(mergedMap.values()).sort(
+          (a, b) => a.seq - b.seq
+        );
         return { ...prev, [targetKey]: combined };
       });
       setOlderCursorByKey((prev) => ({
@@ -361,6 +384,7 @@ export function MessagesWorkspace({
     if (!trimmed || sending) return;
 
     const targetDraftKey = draftKey;
+    const sentUrlKey = urlDraftKey;
     const sentRevision = targetDraftKey
       ? (draftRevisionsRef.current[targetDraftKey] ?? 0)
       : 0;
@@ -402,10 +426,15 @@ export function MessagesWorkspace({
       }
 
       await queryClient.invalidateQueries({ queryKey: ["dm"] });
-      if (result.conversationId && result.conversationId !== activeConversationId) {
-        router.push(`/messages?c=${result.conversationId}`);
-      } else {
-        router.refresh();
+      if (currentUrlDraftKeyRef.current === sentUrlKey) {
+        if (
+          result.conversationId &&
+          result.conversationId !== activeConversationId
+        ) {
+          router.push(`/messages?c=${result.conversationId}`);
+        } else {
+          router.refresh();
+        }
       }
     } catch {
       toast.error("Could not send message.");
@@ -440,21 +469,22 @@ export function MessagesWorkspace({
     }
   }
 
-  async function handleToggleBlock() {
-    if (!counterpart) return;
+  async function handleSetUserBlocked(
+    targetUserId: string,
+    targetName: string,
+    shouldBlock: boolean
+  ) {
     setBusyAction(true);
     try {
-      const result = thread?.isBlockedByViewer
-        ? await unblockUserAction({ targetUserId: counterpart.id })
-        : await blockUserAction({ targetUserId: counterpart.id });
+      const result = shouldBlock
+        ? await blockUserAction({ targetUserId })
+        : await unblockUserAction({ targetUserId });
       if (!result.ok) {
         toast.error(result.error);
         return;
       }
       toast.success(
-        thread?.isBlockedByViewer
-          ? `${counterpart.name} unblocked.`
-          : `${counterpart.name} blocked.`
+        shouldBlock ? `${targetName} blocked.` : `${targetName} unblocked.`
       );
       await queryClient.invalidateQueries({ queryKey: ["dm"] });
       router.refresh();
@@ -463,6 +493,15 @@ export function MessagesWorkspace({
     } finally {
       setBusyAction(false);
     }
+  }
+
+  async function handleToggleBlock() {
+    if (!counterpart) return;
+    await handleSetUserBlocked(
+      counterpart.id,
+      counterpart.name,
+      !thread?.isBlockedByViewer
+    );
   }
 
   return (
@@ -564,10 +603,12 @@ export function MessagesWorkspace({
           <Tabs
             value={listTab}
             onValueChange={(v) => {
-              if (v === "inbox" || v === "requests") setListTab(v);
+              if (v === "inbox" || v === "requests" || v === "blocked") {
+                setListTab(v);
+              }
             }}
           >
-            <TabsList className="group-data-horizontal/tabs:h-auto w-full p-1">
+            <TabsList className="group-data-horizontal/tabs:h-auto w-full flex-wrap p-1 sm:flex-nowrap">
               <TabsTrigger value="inbox" className="min-h-11 flex-1">
                 Inbox
               </TabsTrigger>
@@ -578,6 +619,15 @@ export function MessagesWorkspace({
                 <span>Requests</span>
                 {requestConversations.length > 0 && (
                   <Badge>{requestConversations.length}</Badge>
+                )}
+              </TabsTrigger>
+              <TabsTrigger
+                value="blocked"
+                className="min-h-11 flex-1 gap-1.5"
+              >
+                <span>Blocked</span>
+                {blockedUsers.length > 0 && (
+                  <Badge variant="secondary">{blockedUsers.length}</Badge>
                 )}
               </TabsTrigger>
             </TabsList>
@@ -649,6 +699,43 @@ export function MessagesWorkspace({
                       </p>
                     )}
                   </button>
+                ))
+              )}
+            </TabsContent>
+
+            <TabsContent value="blocked" className="mt-3 flex flex-col gap-2">
+              {blockedUsers.length === 0 ? (
+                <p className="py-6 text-center text-sm text-muted-foreground">
+                  No blocked users.
+                </p>
+              ) : (
+                blockedUsers.map((b) => (
+                  <div
+                    key={b.id}
+                    className="flex min-h-11 items-center justify-between gap-2 rounded-lg border p-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium">{b.name}</p>
+                      {b.role !== "USER" && (
+                        <Badge variant="secondary" className="mt-1">
+                          {b.role}
+                        </Badge>
+                      )}
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={busyAction}
+                      onClick={() =>
+                        void handleSetUserBlocked(b.id, b.name, false)
+                      }
+                      className="min-h-11 shrink-0 gap-1.5"
+                    >
+                      <ShieldOff className="size-4" />
+                      <span>Unblock</span>
+                    </Button>
+                  </div>
                 ))
               )}
             </TabsContent>
@@ -821,7 +908,7 @@ export function MessagesWorkspace({
                         <div className="flex max-w-[85%] items-end gap-1">
                           <div
                             className={cn(
-                              "rounded-2xl px-4 py-2.5 text-sm whitespace-pre-line",
+                              "min-w-0 rounded-2xl px-4 py-2.5 text-sm whitespace-pre-line [overflow-wrap:anywhere]",
                               isMine
                                 ? "bg-primary text-primary-foreground"
                                 : "bg-muted text-foreground"

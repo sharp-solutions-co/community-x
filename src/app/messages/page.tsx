@@ -8,6 +8,7 @@ import { isActivelyBanned } from "@/lib/permissions";
 import {
   getConversationThread,
   getUnreadDmCount,
+  listBlockedUsers,
   listDmConversations,
 } from "@/modules/dm/queries";
 
@@ -32,24 +33,31 @@ async function MessagesContent({
   const activeConversationId = typeof sp.c === "string" ? sp.c : null;
   const activeRecipientId = typeof sp.to === "string" ? sp.to : null;
 
-  const [inboxConversations, requestConversations, unreadCount, initialThread] =
-    await Promise.all([
-      listDmConversations(session.user.id, undefined, "inbox"),
-      listDmConversations(session.user.id, undefined, "requests"),
-      getUnreadDmCount(session.user.id),
-      activeConversationId || activeRecipientId
-        ? getConversationThread({
-            viewerId: session.user.id,
-            conversationId: activeConversationId,
-            recipientId: activeRecipientId,
-          })
-        : Promise.resolve(null),
-    ]);
+  const [
+    inboxConversations,
+    requestConversations,
+    blockedUsers,
+    unreadCount,
+    initialThread,
+  ] = await Promise.all([
+    listDmConversations(session.user.id, undefined, "inbox"),
+    listDmConversations(session.user.id, undefined, "requests"),
+    listBlockedUsers(session.user.id),
+    getUnreadDmCount(session.user.id),
+    activeConversationId || activeRecipientId
+      ? getConversationThread({
+          viewerId: session.user.id,
+          conversationId: activeConversationId,
+          recipientId: activeRecipientId,
+        })
+      : Promise.resolve(null),
+  ]);
 
   return (
     <MessagesWorkspace
       currentUserId={session.user.id}
       initialConversations={[...inboxConversations, ...requestConversations]}
+      initialBlockedUsers={blockedUsers}
       initialUnreadCount={unreadCount}
       initialThread={initialThread}
       activeConversationId={activeConversationId}

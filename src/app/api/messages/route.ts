@@ -5,6 +5,7 @@ import { isActivelyBanned } from "@/lib/permissions";
 import {
   getConversationThread,
   getUnreadDmCount,
+  listBlockedUsers,
   listDmConversations,
 } from "@/modules/dm/queries";
 
@@ -37,6 +38,16 @@ export async function GET(request: Request) {
   const recipientId = searchParams.get("to");
   const cursor = searchParams.get("cursor");
 
+  if (
+    (conversationId && conversationId.includes("\u0000")) ||
+    (recipientId && recipientId.includes("\u0000"))
+  ) {
+    return NextResponse.json(
+      { error: "Invalid query parameter." },
+      { status: 400, headers: noStoreHeaders }
+    );
+  }
+
   if (conversationId || recipientId) {
     const thread = await getConversationThread({
       viewerId: session.user.id,
@@ -53,16 +64,18 @@ export async function GET(request: Request) {
     return NextResponse.json(thread, { headers: noStoreHeaders });
   }
 
-  const [inboxConversations, requestConversations, unreadCount] =
+  const [inboxConversations, requestConversations, blockedUsers, unreadCount] =
     await Promise.all([
       listDmConversations(session.user.id, undefined, "inbox"),
       listDmConversations(session.user.id, undefined, "requests"),
+      listBlockedUsers(session.user.id),
       getUnreadDmCount(session.user.id),
     ]);
 
   return NextResponse.json(
     {
       conversations: [...inboxConversations, ...requestConversations],
+      blockedUsers,
       unreadCount,
     },
     { headers: noStoreHeaders }

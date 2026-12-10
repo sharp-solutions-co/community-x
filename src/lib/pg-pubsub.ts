@@ -196,6 +196,11 @@ async function ensureConnected(): Promise<void> {
       scheduleReconnect();
     } finally {
       state.connecting = null;
+      if (!state.client && !state.reconnectTimer && state.listeners.size > 0) {
+        queueMicrotask(() => {
+          void ensureConnected();
+        });
+      }
     }
   })();
 

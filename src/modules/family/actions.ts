@@ -92,8 +92,12 @@ async function wouldCreateParentCycle(
   return result.rows.length > 0;
 }
 
-async function canManageNode(nodeId: string, userId: string): Promise<boolean> {
-  const [row] = await db
+async function canManageNode(
+  nodeId: string,
+  userId: string,
+  executor: Pick<typeof db, "select"> = db
+): Promise<boolean> {
+  const [row] = await executor
     .select({
       userId: familyNodes.userId,
       managedByUserId: familyNodes.managedByUserId,
@@ -130,15 +134,24 @@ export async function addPlaceholderRelativeAction(
   }
 
   const data = parsed.data;
-  const allowed = await canManageNode(data.anchorNodeId, session.user.id);
-  if (!allowed) {
-    return {
-      ok: false,
-      error: "You can only attach placeholders to yourself or relatives you manage.",
-    };
-  }
+  const outcome = await db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtext('family_graph'))`
+    );
 
-  await db.transaction(async (tx) => {
+    const allowed = await canManageNode(
+      data.anchorNodeId,
+      session.user.id,
+      tx
+    );
+    if (!allowed) {
+      return {
+        ok: false as const,
+        error:
+          "You can only attach placeholders to yourself or relatives you manage.",
+      };
+    }
+
     const [createdNode] = await tx
       .insert(familyNodes)
       .values({
@@ -166,7 +179,11 @@ export async function addPlaceholderRelativeAction(
       relationType: edge.relationType,
       createdByUserId: session.user.id,
     });
+
+    return { ok: true as const };
   });
+
+  if (!outcome.ok) return outcome;
 
   revalidatePath("/family");
   return { ok: true };
@@ -252,14 +269,6 @@ export async function requestMemberConnectionAction(
     return { ok: false, error: "You cannot connect to yourself." };
   }
 
-  const allowedAnchor = await canManageNode(data.anchorNodeId, session.user.id);
-  if (!allowedAnchor) {
-    return {
-      ok: false,
-      error: "You can only send requests from your own node or placeholders you manage.",
-    };
-  }
-
   const [targetUser] = await db
     .select({
       id: user.id,
@@ -288,6 +297,19 @@ export async function requestMemberConnectionAction(
 
   try {
     const outcome = await db.transaction(async (tx) => {
+      const allowedAnchor = await canManageNode(
+        data.anchorNodeId,
+        session.user.id,
+        tx
+      );
+      if (!allowedAnchor) {
+        return {
+          ok: false as const,
+          error:
+            "You can only send requests from your own node or placeholders you manage.",
+        };
+      }
+
       if (edge.relationType === "parent_of") {
         await tx.execute(
           sql`SELECT pg_advisory_xact_lock(hashtext('family_parent_graph'))`
@@ -549,38 +571,159 @@ export async function removeFamilyEdgeAction(
     return { ok: false, error: "Invalid connection ID." };
   }
 
-  const [edge] = await db
-    .select()
-    .from(familyEdges)
-    .where(eq(familyEdges.id, parsed.data))
-    .limit(1);
+  const outcome = await db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtext('family_graph'))`
+    );
 
-  if (!edge) {
-    return { ok: false, error: "Connection not found." };
-  }
+    const [edge] = await tx
+      .select()
+      .from(familyEdges)
+      .where(eq(familyEdges.id, parsed.data))
+      .limit(1);
 
-  const ownedNodes = await db
-    .select({ id: familyNodes.id })
-    .from(familyNodes)
-    .where(
-      and(
-        or(
-          eq(familyNodes.id, edge.fromNodeId),
-          eq(familyNodes.id, edge.toNodeId)
-        ),
-        or(
-          eq(familyNodes.userId, session.user.id),
-          eq(familyNodes.managedByUserId, session.user.id)
+    if (!edge) {
+      return { ok: false as const, error: "Connection not found." };
+    }
+
+    const ownedNodes = await tx
+      .select({ id: familyNodes.id })
+      .from(familyNodes)
+      .where(
+        and(
+          or(
+            eq(familyNodes.id, edge.fromNodeId),
+            eq(familyNodes.id, edge.toNodeId)
+          ),
+          or(
+            eq(familyNodes.userId, session.user.id),
+            eq(familyNodes.managedByUserId, session.user.id)
+          )
         )
       )
-    )
-    .limit(1);
+      .limit(1);
 
-  if (ownedNodes.length === 0) {
-    return { ok: false, error: "You cannot remove this connection." };
+    if (ownedNodes.length === 0) {
+      return { ok: false as const, error: "You cannot remove this connection." };
+    }
+
+    const detachedCheck = await tx.execute<{ start_id: string }>(sql`
+      WITH RECURSIVE
+      remaining_edges AS (
+        SELECT from_node_id AS src_id, to_node_id AS dst_id
+        FROM family_edges
+        WHERE id <> ${edge.id}::uuid
+        UNION ALL
+        SELECT to_node_id AS src_id, from_node_id AS dst_id
+        FROM family_edges
+        WHERE id <> ${edge.id}::uuid
+      ),
+      comp AS (
+        SELECT id AS start_id, id AS node_id
+        FROM family_nodes
+        WHERE id IN (${edge.fromNodeId}::uuid, ${edge.toNodeId}::uuid)
+        UNION
+        SELECT c.start_id, e.dst_id AS node_id
+        FROM comp c
+        JOIN remaining_edges e ON e.src_id = c.node_id
+      )
+      SELECT c.start_id
+      FROM comp c
+      JOIN family_nodes fn ON fn.id = c.node_id
+      GROUP BY c.start_id
+      HAVING BOOL_OR(fn.kind = 'placeholder') AND NOT BOOL_OR(fn.kind = 'user')
+      LIMIT 1
+    `);
+
+    if (detachedCheck.rows.length > 0) {
+      return {
+        ok: false as const,
+        error:
+          "Removing this connection would detach an unregistered relative branch. Remove outer connections first or delete the leaf relative.",
+      };
+    }
+
+    await tx.delete(familyEdges).where(eq(familyEdges.id, edge.id));
+    return { ok: true as const };
+  });
+
+  if (!outcome.ok) return outcome;
+
+  revalidatePath("/family");
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+export async function deletePlaceholderAction(
+  nodeId: string
+): Promise<FamilyActionResult> {
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session) return { ok: false, error: "You must be signed in." };
+  if (session.user.banned) {
+    return { ok: false, error: "Your account is currently suspended." };
   }
 
-  await db.delete(familyEdges).where(eq(familyEdges.id, edge.id));
+  const parsed = uuidSchema.safeParse(nodeId);
+  if (!parsed.success) {
+    return { ok: false, error: "Invalid relative ID." };
+  }
+
+  const outcome = await db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtext('family_graph'))`
+    );
+
+    const [node] = await tx
+      .select({
+        id: familyNodes.id,
+        kind: familyNodes.kind,
+        managedByUserId: familyNodes.managedByUserId,
+      })
+      .from(familyNodes)
+      .where(eq(familyNodes.id, parsed.data))
+      .limit(1);
+
+    if (!node || node.kind !== "placeholder") {
+      return { ok: false as const, error: "Unregistered relative not found." };
+    }
+
+    if (node.managedByUserId !== session.user.id) {
+      return {
+        ok: false as const,
+        error: "You can only delete placeholders you created.",
+      };
+    }
+
+    const connectedEdges = await tx
+      .select({ id: familyEdges.id })
+      .from(familyEdges)
+      .where(
+        or(
+          eq(familyEdges.fromNodeId, node.id),
+          eq(familyEdges.toNodeId, node.id)
+        )
+      )
+      .limit(2);
+
+    if (connectedEdges.length > 1) {
+      return {
+        ok: false as const,
+        error:
+          "Remove outer connections from this relative before deleting them.",
+      };
+    }
+
+    if (connectedEdges.length === 1) {
+      await tx
+        .delete(familyEdges)
+        .where(eq(familyEdges.id, connectedEdges[0].id));
+    }
+
+    await tx.delete(familyNodes).where(eq(familyNodes.id, node.id));
+    return { ok: true as const };
+  });
+
+  if (!outcome.ok) return outcome;
 
   revalidatePath("/family");
   revalidatePath("/", "layout");

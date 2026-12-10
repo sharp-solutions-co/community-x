@@ -34,5 +34,8 @@ export async function GET(request: Request) {
     session.user.role
   );
 
-  return NextResponse.json({ items });
+  return NextResponse.json(
+    { items },
+    { headers: { "Cache-Control": "private, no-store" } }
+  );
 }

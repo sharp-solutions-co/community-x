@@ -5,6 +5,7 @@ import { FamilyTreeWorkspace } from "@/components/family/family-tree-workspace";
 import { Skeleton } from "@/components/ui/skeleton";
 import { auth } from "@/lib/auth";
 import {
+  getFamilyDirectoryPage,
   getFamilyRequests,
   getFamilyTreeGraph,
   TREE_MAX_DEPTH,
@@ -29,12 +30,16 @@ async function FamilyContent({
     ? Math.min(Math.max(Math.trunc(rawDepth), 1), TREE_MAX_DEPTH)
     : 3;
 
-  const [graph, requests] = await Promise.all([
+  const [graph, directory, requests] = await Promise.all([
     getFamilyTreeGraph({
       viewerId: session.user.id,
       viewerName: session.user.name,
       focalNodeId: searchParams.focus ?? null,
       maxDepth,
+    }),
+    getFamilyDirectoryPage({
+      viewerId: session.user.id,
+      viewerName: session.user.name,
     }),
     getFamilyRequests(session.user.id),
   ]);
@@ -42,6 +47,7 @@ async function FamilyContent({
   return (
     <FamilyTreeWorkspace
       graph={graph}
+      initialDirectory={directory}
       requests={requests}
       currentUserId={session.user.id}
     />

@@ -2,7 +2,7 @@
 
 import { AlertCircle, Search, UserPlus } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -68,6 +68,8 @@ export function AddRelativeDialog({
   triggerVariant?: "default" | "outline";
 }) {
   const router = useRouter();
+  const searchGenerationRef = useRef(0);
+  const searchAbortRef = useRef<AbortController | null>(null);
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"member" | "placeholder">("member");
   const [relationship, setRelationship] = useState<RelativeRole>("parent");
@@ -77,6 +79,7 @@ export function AddRelativeDialog({
     []
   );
   const [searching, setSearching] = useState(false);
+  const [hasSearched, setHasSearched] = useState(false);
   const [selectedMemberId, setSelectedMemberId] = useState<string>("");
   const [requestMessage, setRequestMessage] = useState("");
 
@@ -95,31 +98,83 @@ export function AddRelativeDialog({
     (member) => member.id === selectedMemberId
   );
 
+  useEffect(() => {
+    return () => {
+      searchAbortRef.current?.abort();
+    };
+  }, []);
+
+  function handleOpenChange(nextOpen: boolean) {
+    if (!nextOpen) {
+      searchGenerationRef.current += 1;
+      searchAbortRef.current?.abort();
+      searchAbortRef.current = null;
+      setSearching(false);
+      setHasSearched(false);
+      setError(null);
+      setFieldErrors({});
+    }
+    setOpen(nextOpen);
+  }
+
   async function handleSearch() {
-    if (searchQuery.trim().length < 2) {
+    const generation = ++searchGenerationRef.current;
+    searchAbortRef.current?.abort();
+    const trimmed = searchQuery.trim();
+
+    if (trimmed.length < 2) {
+      searchAbortRef.current = null;
+      setSearching(false);
+      setHasSearched(false);
+      setSearchResults([]);
+      setSelectedMemberId("");
       setError("Enter at least 2 characters or a phone number to search.");
       return;
     }
+
+    const controller = new AbortController();
+    searchAbortRef.current = controller;
+
     setError(null);
+    setHasSearched(false);
     setSelectedMemberId("");
     setSearching(true);
     try {
       const res = await fetch(
-        `/api/family/members?q=${encodeURIComponent(searchQuery.trim())}`
+        `/api/family/members?q=${encodeURIComponent(trimmed)}`,
+        {
+          signal: controller.signal,
+          cache: "no-store",
+        }
       );
       const json = (await res.json()) as {
         items?: MemberSearchResultDTO[];
         error?: string;
       };
+      if (generation !== searchGenerationRef.current) return;
       if (!res.ok) {
+        setSearchResults([]);
+        setHasSearched(false);
         setError(json.error ?? "Could not search members.");
         return;
       }
       setSearchResults(json.items ?? []);
-    } catch {
+      setHasSearched(true);
+    } catch (err: unknown) {
+      if (
+        (err instanceof DOMException && err.name === "AbortError") ||
+        generation !== searchGenerationRef.current
+      ) {
+        return;
+      }
+      setSearchResults([]);
+      setHasSearched(false);
       setError("Could not search members right now.");
     } finally {
-      setSearching(false);
+      if (generation === searchGenerationRef.current) {
+        searchAbortRef.current = null;
+        setSearching(false);
+      }
     }
   }
 
@@ -148,6 +203,7 @@ export function AddRelativeDialog({
       setOpen(false);
       setSearchQuery("");
       setSearchResults([]);
+      setHasSearched(false);
       setSelectedMemberId("");
       setRequestMessage("");
       router.refresh();
@@ -200,7 +256,7 @@ export function AddRelativeDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger
         render={
           <Button variant={triggerVariant} className="min-h-11 w-full sm:w-auto">
@@ -303,6 +359,12 @@ export function AddRelativeDialog({
                   </Button>
                 </div>
               </Field>
+
+              {hasSearched && searchResults.length === 0 && !searching && !error && (
+                <p className="text-sm text-muted-foreground">
+                  No matching community members found.
+                </p>
+              )}
 
               {searchResults.length > 0 && (
                 <ul className="flex flex-col gap-2">

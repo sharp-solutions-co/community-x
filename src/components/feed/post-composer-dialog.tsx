@@ -3,7 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, FileText, Paperclip, Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -100,6 +100,9 @@ export function PostComposerDialog({
   const router = useRouter();
   const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadingRef = useRef(false);
+  const mountedRef = useRef(true);
+  const previewUrlsRef = useRef<Set<string>>(new Set());
   const [open, setOpen] = useState(false);
   const [type, setType] = useState<PostType>("job");
   const [title, setTitle] = useState("");
@@ -146,6 +149,24 @@ export function PostComposerDialog({
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
+  useEffect(() => {
+    mountedRef.current = true;
+    const activeUrls = previewUrlsRef.current;
+    return () => {
+      mountedRef.current = false;
+      for (const url of activeUrls) {
+        URL.revokeObjectURL(url);
+      }
+      activeUrls.clear();
+    };
+  }, []);
+
+  function revokePreviewUrl(url: string | null | undefined) {
+    if (!url) return;
+    URL.revokeObjectURL(url);
+    previewUrlsRef.current.delete(url);
+  }
+
   function resetForm() {
     setTitle("");
     setBody("");
@@ -169,7 +190,7 @@ export function PostComposerDialog({
     setLifeLocation("");
     setMemorialDetails("");
     for (const item of attachments) {
-      if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+      revokePreviewUrl(item.previewUrl);
     }
     setAttachments([]);
     setError(null);
@@ -179,7 +200,9 @@ export function PostComposerDialog({
   async function handleFilePick(event: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);
     event.target.value = "";
-    if (files.length === 0) return;
+    if (files.length === 0 || uploadingRef.current || uploadingFiles || pending) {
+      return;
+    }
 
     const remainingSlots = 4 - attachments.length;
     if (remainingSlots <= 0) {
@@ -188,9 +211,12 @@ export function PostComposerDialog({
     }
 
     const batch = files.slice(0, remainingSlots);
+    uploadingRef.current = true;
     setUploadingFiles(true);
     try {
       for (const file of batch) {
+        if (!mountedRef.current) break;
+
         const formData = new FormData();
         formData.append("file", file);
         formData.append("scope", "post");
@@ -207,9 +233,17 @@ export function PostComposerDialog({
           error?: string;
         };
 
+        if (!mountedRef.current) break;
+
         if (!res.ok || !json.receipt || !json.kind) {
           toast.error(json.error ?? `Failed to upload ${file.name}.`);
           continue;
+        }
+
+        const previewUrl =
+          json.kind === "image" ? URL.createObjectURL(file) : null;
+        if (previewUrl) {
+          previewUrlsRef.current.add(previewUrl);
         }
 
         setAttachments((prev) => [
@@ -219,24 +253,26 @@ export function PostComposerDialog({
             kind: json.kind!,
             originalName: json.originalName ?? file.name,
             byteSize: json.byteSize ?? file.size,
-            previewUrl:
-              json.kind === "image" ? URL.createObjectURL(file) : null,
+            previewUrl,
           },
         ]);
       }
     } catch {
-      toast.error("Could not upload one or more files.");
+      if (mountedRef.current) {
+        toast.error("Could not upload one or more files.");
+      }
     } finally {
-      setUploadingFiles(false);
+      uploadingRef.current = false;
+      if (mountedRef.current) {
+        setUploadingFiles(false);
+      }
     }
   }
 
   function removeAttachment(index: number) {
     setAttachments((prev) => {
       const target = prev[index];
-      if (target?.previewUrl) {
-        URL.revokeObjectURL(target.previewUrl);
-      }
+      revokePreviewUrl(target?.previewUrl);
       return prev.filter((_, i) => i !== index);
     });
   }
@@ -933,6 +969,7 @@ export function PostComposerDialog({
                 id="post-attachments"
                 type="file"
                 multiple
+                disabled={uploadingFiles || pending || attachments.length >= 4}
                 accept="image/jpeg,image/png,image/webp,application/pdf"
                 onChange={handleFilePick}
                 className="sr-only"

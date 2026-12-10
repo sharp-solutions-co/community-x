@@ -5,10 +5,19 @@ import path from "node:path";
 
 const LOCAL_UPLOAD_ROOT = path.resolve(process.cwd(), ".uploads");
 
+function isLoopbackHost(hostname: string): boolean {
+  return (
+    hostname === "localhost" ||
+    hostname === "127.0.0.1" ||
+    hostname === "[::1]"
+  );
+}
+
 function getR2Config() {
   const accountId = process.env.R2_ACCOUNT_ID?.trim();
+  const rawEndpoint = process.env.R2_ENDPOINT?.trim();
   const endpoint =
-    process.env.R2_ENDPOINT?.trim() ||
+    rawEndpoint ||
     (accountId ? `https://${accountId}.r2.cloudflarestorage.com` : undefined);
   const accessKeyId = process.env.R2_ACCESS_KEY_ID?.trim();
   const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY?.trim();
@@ -16,6 +25,21 @@ function getR2Config() {
 
   if (!endpoint || !accessKeyId || !secretAccessKey || !bucket) {
     return null;
+  }
+
+  let parsedEndpoint: URL;
+  try {
+    parsedEndpoint = new URL(endpoint);
+  } catch {
+    throw new Error("Invalid R2_ENDPOINT URL.");
+  }
+
+  const allowLoopbackHttp =
+    process.env.NODE_ENV !== "production" &&
+    parsedEndpoint.protocol === "http:" &&
+    isLoopbackHost(parsedEndpoint.hostname);
+  if (parsedEndpoint.protocol !== "https:" && !allowLoopbackHttp) {
+    throw new Error("R2_ENDPOINT must use HTTPS.");
   }
 
   return { endpoint, accessKeyId, secretAccessKey, bucket };
@@ -124,6 +148,7 @@ export async function getMediaSignedReadUrl({
     Key: storageKey,
     ResponseContentType: mimeType,
     ResponseContentDisposition: disposition,
+    ResponseCacheControl: "private, no-store",
   });
 
   return getSignedUrl(client, command, { expiresIn: 300 });

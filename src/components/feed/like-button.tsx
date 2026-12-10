@@ -58,6 +58,7 @@ export function LikeButton({
       setLiked(result.liked);
       setCount(result.likeCount);
 
+      await queryClient.cancelQueries({ queryKey: ["posts"] });
       queryClient.setQueriesData<InfiniteData<FeedPageResult>>(
         { queryKey: ["posts"] },
         (old) => {

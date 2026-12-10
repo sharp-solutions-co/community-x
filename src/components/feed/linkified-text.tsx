@@ -2,36 +2,50 @@ import { isSafeHttpUrl } from "@/lib/url";
 
 const URL_PATTERN = /(https?:\/\/[^\s<>"'`]+)/gi;
 
-function countChar(str: string, ch: string): number {
-  let count = 0;
-  for (let i = 0; i < str.length; i += 1) {
-    if (str[i] === ch) count += 1;
-  }
-  return count;
-}
-
 function stripTrailingPunctuation(raw: string): {
   url: string;
   trailing: string;
 } {
-  let url = raw;
-  let trailing = "";
-  while (url.length > 0) {
-    const last = url.slice(-1);
-    if (/[.,!?;:]/.test(last)) {
-      trailing = last + trailing;
-      url = url.slice(0, -1);
-    } else if (last === ")" && countChar(url, ")") > countChar(url, "(")) {
-      trailing = last + trailing;
-      url = url.slice(0, -1);
-    } else if (last === "]" && countChar(url, "]") > countChar(url, "[")) {
-      trailing = last + trailing;
-      url = url.slice(0, -1);
+  let openParens = 0;
+  let closeParens = 0;
+  let openBrackets = 0;
+  let closeBrackets = 0;
+
+  for (let i = 0; i < raw.length; i += 1) {
+    const ch = raw[i];
+    if (ch === "(") openParens += 1;
+    else if (ch === ")") closeParens += 1;
+    else if (ch === "[") openBrackets += 1;
+    else if (ch === "]") closeBrackets += 1;
+  }
+
+  let end = raw.length;
+  while (end > 0) {
+    const last = raw[end - 1];
+    if (
+      last === "." ||
+      last === "," ||
+      last === "!" ||
+      last === "?" ||
+      last === ";" ||
+      last === ":"
+    ) {
+      end -= 1;
+    } else if (last === ")" && closeParens > openParens) {
+      closeParens -= 1;
+      end -= 1;
+    } else if (last === "]" && closeBrackets > openBrackets) {
+      closeBrackets -= 1;
+      end -= 1;
     } else {
       break;
     }
   }
-  return { url, trailing };
+
+  return {
+    url: raw.slice(0, end),
+    trailing: raw.slice(end),
+  };
 }
 
 export function LinkifiedText({

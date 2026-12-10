@@ -84,10 +84,13 @@ export async function GET(
 
   if (!isVisible) {
     const session = await auth.api.getSession({ headers: await headers() });
+    const isSessionBanned =
+      Boolean(session?.user.banned) &&
+      (!session?.user.banExpires || new Date(session.user.banExpires) > now);
     const canBypass =
-      session &&
-      (session.user.id === row.comment.authorId ||
-        canPublishOfficialPost(session.user.role));
+      Boolean(session) &&
+      !isSessionBanned &&
+      canPublishOfficialPost(session?.user.role);
     if (!canBypass) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }

@@ -4,7 +4,7 @@ import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { ImagePlus, Link2, Send, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -27,12 +27,15 @@ type UploadedImage = {
   height: number | null;
 };
 
-function formatCommentDate(iso: string) {
+const emptySubscribe = () => () => {};
+
+function formatCommentDate(iso: string, timeZone?: string) {
   return new Intl.DateTimeFormat("en-US", {
     month: "short",
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
+    timeZone,
   }).format(new Date(iso));
 }
 
@@ -50,6 +53,15 @@ export function CommentsSection({
   const router = useRouter();
   const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadingRef = useRef(false);
+  const mountedRef = useRef(true);
+  const previewUrlRef = useRef<string | null>(null);
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
+  const timeZone = mounted ? undefined : "UTC";
 
   const [body, setBody] = useState("");
   const [externalUrl, setExternalUrl] = useState("");
@@ -59,6 +71,17 @@ export function CommentsSection({
   );
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+        previewUrlRef.current = null;
+      }
+    };
+  }, []);
 
   const query = useInfiniteQuery<CommentsPageResult>({
     queryKey: ["comments", postId],
@@ -85,8 +108,9 @@ export function CommentsSection({
   async function handleImagePick(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
-    if (!file) return;
+    if (!file || uploadingRef.current || uploading || submitting) return;
 
+    uploadingRef.current = true;
     setUploading(true);
     try {
       const formData = new FormData();
@@ -105,32 +129,44 @@ export function CommentsSection({
         error?: string;
       };
 
+      if (!mountedRef.current) return;
+
       if (!res.ok || !json.receipt) {
         toast.error(json.error ?? "Image upload failed.");
         return;
       }
 
-      if (uploadedImage?.previewUrl) {
-        URL.revokeObjectURL(uploadedImage.previewUrl);
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+        previewUrlRef.current = null;
       }
+
+      const nextPreviewUrl = URL.createObjectURL(file);
+      previewUrlRef.current = nextPreviewUrl;
 
       setUploadedImage({
         receipt: json.receipt,
-        previewUrl: URL.createObjectURL(file),
+        previewUrl: nextPreviewUrl,
         originalName: json.originalName ?? file.name,
         width: json.width ?? null,
         height: json.height ?? null,
       });
     } catch {
-      toast.error("Could not upload image.");
+      if (mountedRef.current) {
+        toast.error("Could not upload image.");
+      }
     } finally {
-      setUploading(false);
+      uploadingRef.current = false;
+      if (mountedRef.current) {
+        setUploading(false);
+      }
     }
   }
 
   function removeImage() {
-    if (uploadedImage?.previewUrl) {
-      URL.revokeObjectURL(uploadedImage.previewUrl);
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
     }
     setUploadedImage(null);
   }
@@ -164,6 +200,9 @@ export function CommentsSection({
         if (prev?.receipt === submittedReceipt) {
           if (prev?.previewUrl) {
             URL.revokeObjectURL(prev.previewUrl);
+            if (previewUrlRef.current === prev.previewUrl) {
+              previewUrlRef.current = null;
+            }
           }
           return null;
         }
@@ -254,6 +293,7 @@ export function CommentsSection({
               <input
                 ref={fileInputRef}
                 type="file"
+                disabled={uploading || submitting}
                 accept="image/jpeg,image/png,image/webp"
                 onChange={handleImagePick}
                 className="sr-only"
@@ -338,7 +378,7 @@ export function CommentsSection({
                           dateTime={comment.createdAt}
                           className="text-xs text-muted-foreground"
                         >
-                          {formatCommentDate(comment.createdAt)}
+                          {formatCommentDate(comment.createdAt, timeZone)}
                         </time>
                       </div>
 

@@ -49,18 +49,25 @@ export async function GET(
   }
 
   const row = rows[0];
+  const now = new Date();
   const isBanned =
     row.author.banned &&
-    (!row.author.banExpires || row.author.banExpires > new Date());
+    (!row.author.banExpires || row.author.banExpires > now);
   const isPubliclyVisible =
     row.post.status === "published" && row.post.deletedAt === null && !isBanned;
 
   if (!isPubliclyVisible) {
     const session = await auth.api.getSession({ headers: await headers() });
+    const isSessionBanned =
+      Boolean(session?.user.banned) &&
+      (!session?.user.banExpires || new Date(session.user.banExpires) > now);
     const canBypass =
-      session &&
-      (session.user.id === row.post.authorId ||
-        canPublishOfficialPost(session.user.role));
+      Boolean(session) &&
+      !isSessionBanned &&
+      (canPublishOfficialPost(session?.user.role) ||
+        (session?.user.id === row.post.authorId &&
+          row.post.deletedAt === null &&
+          !isBanned));
     if (!canBypass) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }

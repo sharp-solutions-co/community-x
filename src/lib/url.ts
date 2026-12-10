@@ -26,17 +26,27 @@ export function formatUrlDisplay(raw: string): string {
 }
 
 export function getSafeReturnPath(raw: string | null | undefined): string | null {
-  if (!raw) return null;
+  if (typeof raw !== "string") return null;
   const trimmed = raw.trim();
   if (
+    !trimmed ||
+    /[\u0000-\u001F\u007F\\]/.test(trimmed) ||
     !trimmed.startsWith("/") ||
-    trimmed.startsWith("//") ||
-    trimmed.startsWith("/\\")
+    trimmed.startsWith("//")
   ) {
     return null;
   }
-  if (trimmed === "/login" || trimmed === "/register") {
+  try {
+    const baseOrigin = "https://community.invalid";
+    const parsed = new URL(trimmed, baseOrigin);
+    if (parsed.origin !== baseOrigin || parsed.pathname.startsWith("//")) {
+      return null;
+    }
+    if (parsed.pathname === "/login" || parsed.pathname === "/register") {
+      return null;
+    }
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
     return null;
   }
-  return trimmed;
 }

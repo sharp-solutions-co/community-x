@@ -22,10 +22,15 @@ export const feedFilterSchema = z.enum([
 const optionalUrlSchema = z
   .string()
   .trim()
-  .refine(
-    (val) => val === "" || /^https?:\/\/.+/i.test(val),
-    "Enter a valid http:// or https:// URL."
-  )
+  .refine((val) => {
+    if (val === "") return true;
+    try {
+      const parsed = new URL(val);
+      return parsed.protocol === "http:" || parsed.protocol === "https:";
+    } catch {
+      return false;
+    }
+  }, "Enter a valid http:// or https:// URL.")
   .transform((val) => (val === "" ? null : val));
 
 const optionalTextSchema = (max: number) =>
@@ -155,7 +160,19 @@ export const createLifeEventPostSchema = z.object({
   eventDate: z
     .string()
     .trim()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a valid date (YYYY-MM-DD)."),
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a valid date (YYYY-MM-DD).")
+    .refine((val) => {
+      const [yearStr, monthStr, dayStr] = val.split("-");
+      const year = Number(yearStr);
+      const month = Number(monthStr);
+      const day = Number(dayStr);
+      const dt = new Date(Date.UTC(year, month - 1, day));
+      return (
+        dt.getUTCFullYear() === year &&
+        dt.getUTCMonth() === month - 1 &&
+        dt.getUTCDate() === day
+      );
+    }, "Enter a valid calendar date."),
   location: optionalTextSchema(160),
   memorialDetails: optionalTextSchema(600),
 });

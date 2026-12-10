@@ -50,8 +50,13 @@ export function FeedList({
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
   });
 
-  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } =
-    query;
+  const {
+    hasNextPage,
+    isFetching,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    fetchNextPage,
+  } = query;
 
   useEffect(() => {
     const node = sentinelRef.current;
@@ -62,10 +67,11 @@ export function FeedList({
         if (
           entries[0]?.isIntersecting &&
           hasNextPage &&
+          !isFetching &&
           !isFetchingNextPage &&
           !isFetchNextPageError
         ) {
-          void fetchNextPage();
+          void fetchNextPage({ cancelRefetch: false });
         }
       },
       { rootMargin: "300px" }
@@ -73,7 +79,13 @@ export function FeedList({
 
     observer.observe(node);
     return () => observer.disconnect();
-  }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
+  }, [
+    hasNextPage,
+    isFetching,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    fetchNextPage,
+  ]);
 
   const posts = query.data?.pages.flatMap((page) => page.items) ?? [];
 
@@ -140,8 +152,8 @@ export function FeedList({
         {hasNextPage && (
           <Button
             variant="outline"
-            disabled={isFetchingNextPage}
-            onClick={() => void fetchNextPage()}
+            disabled={isFetching || isFetchingNextPage}
+            onClick={() => void fetchNextPage({ cancelRefetch: false })}
             className="min-h-11 w-full sm:w-auto"
           >
             {isFetchingNextPage

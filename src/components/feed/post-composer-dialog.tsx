@@ -283,6 +283,7 @@ export function PostComposerDialog({
             </Alert>
           )}
 
+          <fieldset disabled={pending} className="contents">
           <FieldGroup>
             <Field>
               <FieldLabel htmlFor="post-type">Category</FieldLabel>
@@ -845,6 +846,7 @@ export function PostComposerDialog({
               {fieldErrors.body && <FieldError>{fieldErrors.body}</FieldError>}
             </Field>
           </FieldGroup>
+          </fieldset>
 
           <Button type="submit" disabled={pending} className="min-h-11 w-full">
             {pending ? "Publishing..." : "Publish post"}

@@ -1,5 +1,6 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { APIError } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import { admin } from "better-auth/plugins/admin";
 import { bearer } from "better-auth/plugins/bearer";
@@ -14,6 +15,7 @@ export const auth = betterAuth({
   database: drizzleAdapter(db, {
     provider: "pg",
     schema,
+    transaction: true,
   }),
   emailAndPassword: {
     enabled: true,
@@ -33,19 +35,63 @@ export const auth = betterAuth({
     user: {
       create: {
         before: async (u) => {
-          if (!u.phoneNumber && typeof u.email === "string" && u.email.endsWith("@phone.local")) {
+          let resolvedPhone =
+            typeof u.phoneNumber === "string"
+              ? normalizePhoneE164(u.phoneNumber)
+              : null;
+
+          if (
+            !resolvedPhone &&
+            typeof u.email === "string" &&
+            u.email.endsWith("@phone.local")
+          ) {
             const digits = u.email.slice(0, -"@phone.local".length);
-            const normalized = normalizePhoneE164(`+${digits}`);
-            if (normalized) {
-              return {
-                data: {
-                  ...u,
-                  phoneNumber: normalized,
-                },
-              };
-            }
+            resolvedPhone = normalizePhoneE164(`+${digits}`);
           }
-          return { data: u };
+
+          if (!resolvedPhone) {
+            throw new APIError("BAD_REQUEST", {
+              message: "A valid E.164 phone number is required.",
+            });
+          }
+
+          const resolvedVisibility =
+            u.phoneVisibility === "public" ? "public" : "private";
+
+          return {
+            data: {
+              ...u,
+              phoneNumber: resolvedPhone,
+              phoneVisibility: resolvedVisibility,
+            },
+          };
+        },
+      },
+      update: {
+        before: async (u) => {
+          const nextData = { ...u };
+
+          if (typeof u.phoneNumber === "string") {
+            const normalized = normalizePhoneE164(u.phoneNumber);
+            if (!normalized) {
+              throw new APIError("BAD_REQUEST", {
+                message: "A valid E.164 phone number is required.",
+              });
+            }
+            nextData.phoneNumber = normalized;
+          }
+
+          if (
+            u.phoneVisibility !== undefined &&
+            u.phoneVisibility !== "public" &&
+            u.phoneVisibility !== "private"
+          ) {
+            throw new APIError("BAD_REQUEST", {
+              message: "Phone visibility must be public or private.",
+            });
+          }
+
+          return { data: nextData };
         },
       },
     },
@@ -59,7 +105,6 @@ export const auth = betterAuth({
       requireVerification: false,
       phoneNumberValidator: (phone) => normalizePhoneE164(phone) !== null,
       sendOTP: async ({ phoneNumber: phone, code }) => {
-        // Live SMS/WhatsApp OTP is deferred; log in non-production for local testing.
         if (process.env.NODE_ENV !== "production") {
           console.info(`[auth:otp-stub] phone=${phone} code=${code}`);
         }

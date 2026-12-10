@@ -277,25 +277,43 @@ export async function getModerationQueues({
   };
 }
 
-export async function getOpenReportsQueue(): Promise<OpenReportItem[]> {
-  const rows = await db
-    .select({
-      id: reports.id,
-      targetType: reports.targetType,
-      targetId: reports.targetId,
-      reason: reports.reason,
-      details: reports.details,
-      createdAt: reports.createdAt,
-      reporterId: reports.reporterId,
-      reporterName: user.name,
-    })
-    .from(reports)
-    .innerJoin(user, eq(reports.reporterId, user.id))
-    .where(eq(reports.status, "open"))
-    .orderBy(desc(reports.createdAt))
-    .limit(50);
+export async function getOpenReportsQueue({
+  page = 1,
+  pageSize = 20,
+}: {
+  page?: number;
+  pageSize?: number;
+} = {}): Promise<{ items: OpenReportItem[]; total: number }> {
+  const safePage = Math.max(1, Math.trunc(page));
+  const safePageSize = Math.min(Math.max(Math.trunc(pageSize), 1), 50);
+  const offset = (safePage - 1) * safePageSize;
 
-  if (rows.length === 0) return [];
+  const [rows, totalRes] = await Promise.all([
+    db
+      .select({
+        id: reports.id,
+        targetType: reports.targetType,
+        targetId: reports.targetId,
+        reason: reports.reason,
+        details: reports.details,
+        createdAt: reports.createdAt,
+        reporterId: reports.reporterId,
+        reporterName: user.name,
+      })
+      .from(reports)
+      .innerJoin(user, eq(reports.reporterId, user.id))
+      .where(eq(reports.status, "open"))
+      .orderBy(desc(reports.createdAt), desc(reports.id))
+      .limit(safePageSize)
+      .offset(offset),
+    db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(reports)
+      .where(eq(reports.status, "open")),
+  ]);
+
+  const total = totalRes[0]?.count ?? 0;
+  if (rows.length === 0) return { items: [], total };
 
   const postIds = rows
     .filter((r) => r.targetType === "post")
@@ -383,7 +401,7 @@ export async function getOpenReportsQueue(): Promise<OpenReportItem[]> {
     countMap.set(`${row.targetType}:${row.targetId}`, row.count);
   }
 
-  return rows.map((r) => {
+  const items = rows.map((r) => {
     const openCountForTarget = countMap.get(`${r.targetType}:${r.targetId}`) ?? 1;
 
     if (r.targetType === "post") {
@@ -456,17 +474,20 @@ export async function getOpenReportsQueue(): Promise<OpenReportItem[]> {
       },
     };
   });
+
+  return { items, total };
 }
 
 export async function getModerationUsers(
   search?: string
 ): Promise<ModerationUserItem[]> {
   const trimmed = search?.trim() ?? "";
+  const escaped = trimmed.replace(/[%_\\]/g, "\\$&");
   const whereClause =
     trimmed.length > 0
       ? or(
-          ilike(user.name, `%${trimmed}%`),
-          ilike(user.phoneNumber, `%${trimmed}%`)
+          ilike(user.name, `%${escaped}%`),
+          ilike(user.phoneNumber, `%${escaped}%`)
         )
       : undefined;
 

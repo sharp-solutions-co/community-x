@@ -1,6 +1,7 @@
 "use server";
 
 import { and, eq, isNull } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { z } from "zod";
@@ -42,6 +43,13 @@ export type ModerationActionResult =
 
 const uuidSchema = z.string().uuid();
 
+function isActiveUserRecord(u: {
+  banned: boolean;
+  banExpires: Date | null;
+}): boolean {
+  return !u.banned || (u.banExpires !== null && u.banExpires <= new Date());
+}
+
 export async function createReportAction(
   input: CreateReportInput
 ): Promise<ModerationActionResult> {
@@ -81,58 +89,104 @@ export async function createReportAction(
 
   let canonicalTargetId = targetId;
 
-  if (targetType === "post") {
-    const [target] = await db
-      .select({ id: posts.id, authorId: posts.authorId })
-      .from(posts)
-      .where(
-        and(
-          eq(posts.id, targetId),
-          eq(posts.status, "published"),
-          isNull(posts.deletedAt)
+  const insertOutcome = await db.transaction(async (tx) => {
+    if (targetType === "post") {
+      const [target] = await tx
+        .select({
+          id: posts.id,
+          authorId: posts.authorId,
+          authorBanned: user.banned,
+          authorBanExpires: user.banExpires,
+        })
+        .from(posts)
+        .innerJoin(user, eq(posts.authorId, user.id))
+        .where(
+          and(
+            eq(posts.id, targetId),
+            eq(posts.status, "published"),
+            isNull(posts.deletedAt)
+          )
         )
-      )
-      .limit(1);
+        .for("share", { of: posts })
+        .limit(1);
 
-    if (!target) return { ok: false, error: "Post not found." };
-    if (target.authorId === session.user.id) {
-      return { ok: false, error: "You cannot report your own post." };
-    }
-    canonicalTargetId = target.id;
-  } else if (targetType === "comment") {
-    const [target] = await db
-      .select({ id: comments.id, authorId: comments.authorId })
-      .from(comments)
-      .where(
-        and(
-          eq(comments.id, targetId),
-          eq(comments.status, "published"),
-          isNull(comments.deletedAt)
+      if (
+        !target ||
+        !isActiveUserRecord({
+          banned: target.authorBanned,
+          banExpires: target.authorBanExpires,
+        })
+      ) {
+        return { ok: false as const, error: "Post not found." };
+      }
+      if (target.authorId === session.user.id) {
+        return { ok: false as const, error: "You cannot report your own post." };
+      }
+      canonicalTargetId = target.id;
+    } else if (targetType === "comment") {
+      const postAuthor = alias(user, "post_author");
+      const [target] = await tx
+        .select({
+          id: comments.id,
+          authorId: comments.authorId,
+          commentAuthorBanned: user.banned,
+          commentAuthorBanExpires: user.banExpires,
+          postStatus: posts.status,
+          postDeletedAt: posts.deletedAt,
+          postAuthorBanned: postAuthor.banned,
+          postAuthorBanExpires: postAuthor.banExpires,
+        })
+        .from(comments)
+        .innerJoin(posts, eq(comments.postId, posts.id))
+        .innerJoin(user, eq(comments.authorId, user.id))
+        .innerJoin(postAuthor, eq(posts.authorId, postAuthor.id))
+        .where(
+          and(
+            eq(comments.id, targetId),
+            eq(comments.status, "published"),
+            isNull(comments.deletedAt),
+            eq(posts.status, "published"),
+            isNull(posts.deletedAt)
+          )
         )
-      )
-      .limit(1);
+        .for("share", { of: [comments, posts] })
+        .limit(1);
 
-    if (!target) return { ok: false, error: "Comment not found." };
-    if (target.authorId === session.user.id) {
-      return { ok: false, error: "You cannot report your own comment." };
+      if (
+        !target ||
+        !isActiveUserRecord({
+          banned: target.commentAuthorBanned,
+          banExpires: target.commentAuthorBanExpires,
+        }) ||
+        !isActiveUserRecord({
+          banned: target.postAuthorBanned,
+          banExpires: target.postAuthorBanExpires,
+        })
+      ) {
+        return { ok: false as const, error: "Comment not found." };
+      }
+      if (target.authorId === session.user.id) {
+        return {
+          ok: false as const,
+          error: "You cannot report your own comment.",
+        };
+      }
+      canonicalTargetId = target.id;
+    } else {
+      if (targetId === session.user.id) {
+        return { ok: false as const, error: "You cannot report yourself." };
+      }
+      const [target] = await tx
+        .select({ id: user.id })
+        .from(user)
+        .where(eq(user.id, targetId))
+        .limit(1);
+
+      if (!target) return { ok: false as const, error: "User not found." };
+      canonicalTargetId = target.id;
     }
-    canonicalTargetId = target.id;
-  } else {
-    if (targetId === session.user.id) {
-      return { ok: false, error: "You cannot report yourself." };
-    }
-    const [target] = await db
-      .select({ id: user.id })
-      .from(user)
-      .where(eq(user.id, targetId))
-      .limit(1);
 
-    if (!target) return { ok: false, error: "User not found." };
-    canonicalTargetId = target.id;
-  }
-
-  try {
-    await db.insert(reports).values({
+    await tx.insert(reports).values({
       targetType,
       targetId: canonicalTargetId,
       reporterId: session.user.id,
@@ -140,7 +194,9 @@ export async function createReportAction(
       details,
       status: "open",
     });
-  } catch (err: unknown) {
+
+    return { ok: true as const };
+  }).catch((err: unknown) => {
     const topCode =
       typeof err === "object" && err !== null && "code" in err
         ? String((err as { code?: unknown }).code)
@@ -155,11 +211,18 @@ export async function createReportAction(
         : "";
     if (topCode === "23505" || causeCode === "23505") {
       return {
-        ok: false,
+        ok: false as const,
         error: "You already have an open report for this item.",
       };
     }
-    return { ok: false, error: "Could not submit report. Please try again." };
+    return {
+      ok: false as const,
+      error: "Could not submit report. Please try again.",
+    };
+  });
+
+  if (!insertOutcome.ok) {
+    return insertOutcome;
   }
 
   revalidatePath("/moderation");
@@ -398,6 +461,7 @@ export async function banUserAction(
       .select({ id: user.id, role: user.role })
       .from(user)
       .where(eq(user.id, userId))
+      .for("update")
       .limit(1);
 
     if (!targetUser) {
@@ -502,6 +566,7 @@ export async function unbanUserAction(
       .select({ id: user.id, role: user.role })
       .from(user)
       .where(eq(user.id, userId))
+      .for("update")
       .limit(1);
 
     if (!targetUser) {
@@ -586,6 +651,7 @@ export async function changeUserRoleAction(
       .select({ id: user.id, role: user.role })
       .from(user)
       .where(eq(user.id, userId))
+      .for("update")
       .limit(1);
 
     if (!targetUser) {

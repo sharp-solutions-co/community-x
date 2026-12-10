@@ -23,9 +23,9 @@ async function PostDetailContent({
     auth.api.getSession({ headers: await headers() }),
   ]);
 
-  const viewerId = session?.user.id ?? null;
-  const viewerRole =
-    session && !isActivelyBanned(session.user) ? session.user.role : null;
+  const viewerBanned = session ? isActivelyBanned(session.user) : false;
+  const viewerId = session && !viewerBanned ? session.user.id : null;
+  const viewerRole = session && !viewerBanned ? session.user.role : null;
   const [post, initialComments] = await Promise.all([
     getPostById(id, viewerId, { viewerRole }),
     getPostComments({ postId: id, limit: 20, viewerId, viewerRole }),
@@ -36,26 +36,48 @@ async function PostDetailContent({
   }
 
   const isPublished = post.status === "published";
+  const isPubliclyVisible = isPublished && post.author.isActive;
+  const canInteract = isPubliclyVisible && !viewerBanned;
 
   return (
     <div className="flex flex-col gap-6">
-      {!isPublished && (
+      {!isPubliclyVisible && (
         <div
           role="status"
           className="rounded-lg border bg-muted/60 px-4 py-3 text-sm text-foreground"
         >
-          Preview mode: this post is currently <strong>{post.status}</strong>{" "}
-          and is not visible in the public feed. Likes, comments, and reports are
-          disabled.
+          {!isPublished ? (
+            <>
+              Preview mode: this post is currently{" "}
+              <strong>{post.status}</strong> and is not visible in the public
+              feed. Likes, comments, and reports are disabled.
+            </>
+          ) : (
+            <>
+              Moderation view: this post&apos;s author is currently suspended,
+              so the post is hidden from the public feed. Likes, comments, and
+              reports are disabled.
+            </>
+          )}
         </div>
       )}
-      <PostCard post={post} currentUserId={viewerId} />
+      <PostCard
+        post={post}
+        currentUserId={canInteract ? viewerId : null}
+      />
       <CommentsSection
         postId={post.id}
         initialPage={initialComments}
         currentUserId={viewerId}
-        canModerate={canPublishOfficialPost(session?.user.role)}
-        canComment={isPublished}
+        canModerate={canPublishOfficialPost(viewerRole)}
+        canComment={canInteract}
+        disabledReason={
+          !isPublished
+            ? "Comments are disabled while this post is not published."
+            : !post.author.isActive
+              ? "Comments are disabled while this post's author is suspended."
+              : undefined
+        }
       />
     </div>
   );

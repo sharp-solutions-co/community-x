@@ -46,12 +46,14 @@ export function CommentsSection({
   currentUserId,
   canModerate,
   canComment = true,
+  disabledReason,
 }: {
   postId: string;
   initialPage: CommentsPageResult;
   currentUserId: string | null;
   canModerate: boolean;
   canComment?: boolean;
+  disabledReason?: string;
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -250,7 +252,8 @@ export function CommentsSection({
         <CardContent className="flex flex-col gap-6">
           {!canComment ? (
             <p className="text-sm text-muted-foreground">
-              Comments are disabled while this post is not published.
+              {disabledReason ??
+                "Comments are disabled while this post is not published."}
             </p>
           ) : currentUserId ? (
             <form onSubmit={handleSubmit} className="flex flex-col gap-3">
@@ -390,13 +393,15 @@ export function CommentsSection({
                       </div>
 
                       <div className="flex items-center gap-1">
-                        {currentUserId && currentUserId !== comment.author.id && (
-                          <ReportDialog
-                            targetType="comment"
-                            targetId={comment.id}
-                            iconOnly
-                          />
-                        )}
+                        {canComment &&
+                          currentUserId &&
+                          currentUserId !== comment.author.id && (
+                            <ReportDialog
+                              targetType="comment"
+                              targetId={comment.id}
+                              iconOnly
+                            />
+                          )}
                         {canDelete && (
                           <Button
                             type="button"

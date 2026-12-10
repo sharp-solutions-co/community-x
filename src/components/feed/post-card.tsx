@@ -83,6 +83,8 @@ export function PostCard({
   const meta = typeMeta[post.type];
   const Icon = meta.icon;
 
+  const canInteract = post.status === "published" && post.author.isActive;
+
   return (
     <article aria-labelledby={`post-title-${post.id}`}>
       <Card>
@@ -274,7 +276,7 @@ export function PostCard({
               postId={post.id}
               initialLiked={post.likedByMe}
               initialCount={post.likeCount}
-              disabled={post.status !== "published"}
+              disabled={!canInteract}
             />
             <Link
               href={`/posts/${post.id}#comments`}
@@ -302,7 +304,7 @@ export function PostCard({
                 Posted {formatDateTime(post.createdAt, timeZone)}
               </span>
             )}
-            {post.status === "published" &&
+            {canInteract &&
               currentUserId &&
               currentUserId !== post.author.id && (
               <>

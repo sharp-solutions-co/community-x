@@ -46,6 +46,7 @@ export type FeedPostDTO = {
     name: string;
     role: string;
     phoneNumber: string | null;
+    isActive: boolean;
   };
   attachments: PostAttachmentDTO[];
   likeCount: number;
@@ -177,6 +178,8 @@ type RawJoinedPostRow = {
     role: string;
     phoneNumber: string;
     phoneVisibility: "public" | "private";
+    banned?: boolean;
+    banExpires?: Date | null;
   };
   job: FeedPostDTO["job"];
   eventNews: {
@@ -296,6 +299,7 @@ async function enrichFeedPosts(
   }
 
   const viewerLikedSet = new Set(viewerLikeRows.map((r) => r.postId));
+  const now = new Date();
 
   return rows.map((row) => ({
     id: row.post.id,
@@ -319,6 +323,10 @@ async function enrichFeedPosts(
       )
         ? row.author.phoneNumber
         : null,
+      isActive: !(
+        Boolean(row.author.banned) &&
+        (!row.author.banExpires || row.author.banExpires > now)
+      ),
     },
     attachments: attachmentsByPost.get(row.post.id) ?? [],
     likeCount: likesByPost.get(row.post.id) ?? 0,
@@ -400,6 +408,8 @@ export async function getFeedPage({
         role: user.role,
         phoneNumber: user.phoneNumber,
         phoneVisibility: user.phoneVisibility,
+        banned: user.banned,
+        banExpires: user.banExpires,
       },
       job: {
         intent: jobPosts.intent,
@@ -539,6 +549,8 @@ export async function getPostById(
         role: user.role,
         phoneNumber: user.phoneNumber,
         phoneVisibility: user.phoneVisibility,
+        banned: user.banned,
+        banExpires: user.banExpires,
       },
       job: {
         intent: jobPosts.intent,

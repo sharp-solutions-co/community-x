@@ -17,7 +17,13 @@ const validTabs = new Set(["pending", "reports", "users", "audit"]);
 async function ModerationContent({
   searchParamsPromise,
 }: {
-  searchParamsPromise: Promise<{ tab?: string; q?: string; hq?: string; hp?: string }>;
+  searchParamsPromise: Promise<{
+    tab?: string;
+    q?: string;
+    hq?: string;
+    hp?: string;
+    rp?: string;
+  }>;
 }) {
   const [session, sp] = await Promise.all([
     auth.api.getSession({ headers: await headers() }),
@@ -38,13 +44,16 @@ async function ModerationContent({
   const parsedHp = Number(sp.hp ?? "1");
   const initialHiddenPage =
     Number.isFinite(parsedHp) && parsedHp >= 1 ? Math.trunc(parsedHp) : 1;
+  const parsedRp = Number(sp.rp ?? "1");
+  const initialReportsPage =
+    Number.isFinite(parsedRp) && parsedRp >= 1 ? Math.trunc(parsedRp) : 1;
 
-  const [queues, openReports, users, auditLogs] = await Promise.all([
+  const [queues, reportsQueue, users, auditLogs] = await Promise.all([
     getModerationQueues({
       hiddenQuery: initialHiddenQuery,
       hiddenPage: initialHiddenPage,
     }),
-    getOpenReportsQueue(),
+    getOpenReportsQueue({ page: initialReportsPage }),
     getModerationUsers(initialSearch),
     getModerationAuditLogs(),
   ]);
@@ -57,13 +66,15 @@ async function ModerationContent({
       initialSearch={initialSearch}
       initialHiddenQuery={initialHiddenQuery}
       initialHiddenPage={initialHiddenPage}
+      initialReportsPage={initialReportsPage}
       pendingPosts={queues.pendingPosts}
       pendingComments={queues.pendingComments}
       hiddenPosts={queues.hiddenPosts}
       hiddenComments={queues.hiddenComments}
       hiddenPostsTotal={queues.hiddenPostsTotal}
       hiddenCommentsTotal={queues.hiddenCommentsTotal}
-      openReports={openReports}
+      openReports={reportsQueue.items}
+      openReportsTotal={reportsQueue.total}
       users={users}
       auditLogs={auditLogs}
     />
@@ -73,7 +84,13 @@ async function ModerationContent({
 export default function ModerationPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; q?: string; hq?: string; hp?: string }>;
+  searchParams: Promise<{
+    tab?: string;
+    q?: string;
+    hq?: string;
+    hp?: string;
+    rp?: string;
+  }>;
 }) {
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 py-6">

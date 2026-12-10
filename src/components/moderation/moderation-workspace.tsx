@@ -88,6 +88,7 @@ export function ModerationWorkspace({
   initialSearch,
   initialHiddenQuery,
   initialHiddenPage,
+  initialReportsPage,
   pendingPosts,
   pendingComments,
   hiddenPosts,
@@ -95,6 +96,7 @@ export function ModerationWorkspace({
   hiddenPostsTotal,
   hiddenCommentsTotal,
   openReports,
+  openReportsTotal,
   users,
   auditLogs,
 }: {
@@ -104,6 +106,7 @@ export function ModerationWorkspace({
   initialSearch: string;
   initialHiddenQuery: string;
   initialHiddenPage: number;
+  initialReportsPage: number;
   pendingPosts: PendingPostItem[];
   pendingComments: PendingCommentItem[];
   hiddenPosts: PendingPostItem[];
@@ -111,6 +114,7 @@ export function ModerationWorkspace({
   hiddenPostsTotal: number;
   hiddenCommentsTotal: number;
   openReports: OpenReportItem[];
+  openReportsTotal: number;
   users: ModerationUserItem[];
   auditLogs: ModerationAuditItem[];
 }) {
@@ -136,6 +140,7 @@ export function ModerationWorkspace({
     1,
     Math.ceil(Math.max(hiddenPostsTotal, hiddenCommentsTotal) / 20)
   );
+  const reportsMaxPage = Math.max(1, Math.ceil(openReportsTotal / 20));
   const actorIsAdmin = isAdmin(currentUserRole);
 
   function openBanDialog(target: { id: string; name: string }) {
@@ -158,13 +163,15 @@ export function ModerationWorkspace({
     tab: string,
     search?: string,
     hq?: string,
-    hp?: number
+    hp?: number,
+    rp?: number
   ) {
     const params = new URLSearchParams();
     if (tab !== "pending") params.set("tab", tab);
     if (search && search.trim().length > 0) params.set("q", search.trim());
     if (hq && hq.trim().length > 0) params.set("hq", hq.trim());
     if (hp && hp > 1) params.set("hp", String(hp));
+    if (rp && rp > 1) params.set("rp", String(rp));
     const qs = params.toString();
     router.push(qs ? `/moderation?${qs}` : "/moderation");
   }
@@ -263,13 +270,16 @@ export function ModerationWorkspace({
         reason: banReason,
         durationDays: banDuration,
       });
-      if (banOpRef.current !== opToken) return;
       if (!result.ok) {
-        setBanError(result.error);
+        if (banOpRef.current === opToken) {
+          setBanError(result.error);
+        }
         return;
       }
       toast.success(`${target.name} has been suspended.`);
-      closeBanDialog();
+      if (banOpRef.current === opToken) {
+        closeBanDialog();
+      }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["posts"] }),
         queryClient.invalidateQueries({ queryKey: ["comments"] }),
@@ -358,8 +368,8 @@ export function ModerationWorkspace({
           </TabsTrigger>
           <TabsTrigger value="reports" className="min-h-11 shrink-0 gap-1.5">
             <span>Reports</span>
-            {openReports.length > 0 && (
-              <Badge variant="destructive">{openReports.length}</Badge>
+            {openReportsTotal > 0 && (
+              <Badge variant="destructive">{openReportsTotal}</Badge>
             )}
           </TabsTrigger>
           <TabsTrigger value="users" className="min-h-11 shrink-0">
@@ -599,7 +609,7 @@ export function ModerationWorkspace({
                   </div>
                 ))}
               </div>
-              {hiddenMaxPage > 1 && (
+              {(hiddenMaxPage > 1 || initialHiddenPage > 1) && (
                 <div className="mt-3 flex items-center justify-between gap-2">
                   <Button
                     type="button"
@@ -610,7 +620,7 @@ export function ModerationWorkspace({
                         "pending",
                         userSearch,
                         hiddenSearch,
-                        initialHiddenPage - 1
+                        Math.min(hiddenMaxPage, initialHiddenPage - 1)
                       )
                     }
                     className="min-h-11"
@@ -645,8 +655,30 @@ export function ModerationWorkspace({
         <TabsContent value="reports" className="flex flex-col gap-4 pt-3">
           {openReports.length === 0 ? (
             <Card>
-              <CardContent className="py-8 text-center text-sm text-muted-foreground">
-                No open reports to review.
+              <CardContent className="flex flex-col items-center gap-3 py-8 text-center text-sm text-muted-foreground">
+                <p>
+                  {openReportsTotal > 0 && initialReportsPage > 1
+                    ? "No open reports on this page."
+                    : "No open reports to review."}
+                </p>
+                {openReportsTotal > 0 && initialReportsPage > 1 && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() =>
+                      navigateTab(
+                        "reports",
+                        userSearch,
+                        hiddenSearch,
+                        initialHiddenPage,
+                        reportsMaxPage
+                      )
+                    }
+                    className="min-h-11"
+                  >
+                    Go to page {reportsMaxPage}
+                  </Button>
+                )}
               </CardContent>
             </Card>
           ) : (
@@ -817,6 +849,47 @@ export function ModerationWorkspace({
               })}
             </div>
           )}
+          {(reportsMaxPage > 1 || initialReportsPage > 1) && (
+            <div className="flex items-center justify-between gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={initialReportsPage <= 1}
+                onClick={() =>
+                  navigateTab(
+                    "reports",
+                    userSearch,
+                    hiddenSearch,
+                    initialHiddenPage,
+                    Math.min(reportsMaxPage, initialReportsPage - 1)
+                  )
+                }
+                className="min-h-11"
+              >
+                Previous
+              </Button>
+              <span className="text-xs text-muted-foreground">
+                Page {initialReportsPage} of {reportsMaxPage}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={initialReportsPage >= reportsMaxPage}
+                onClick={() =>
+                  navigateTab(
+                    "reports",
+                    userSearch,
+                    hiddenSearch,
+                    initialHiddenPage,
+                    initialReportsPage + 1
+                  )
+                }
+                className="min-h-11"
+              >
+                Next
+              </Button>
+            </div>
+          )}
         </TabsContent>
 
         <TabsContent value="users" className="flex flex-col gap-4 pt-3">
@@ -947,6 +1020,47 @@ export function ModerationWorkspace({
               })}
             </div>
           )}
+          {(reportsMaxPage > 1 || initialReportsPage > 1) && (
+            <div className="flex items-center justify-between gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={initialReportsPage <= 1}
+                onClick={() =>
+                  navigateTab(
+                    "reports",
+                    userSearch,
+                    hiddenSearch,
+                    initialHiddenPage,
+                    Math.min(reportsMaxPage, initialReportsPage - 1)
+                  )
+                }
+                className="min-h-11"
+              >
+                Previous
+              </Button>
+              <span className="text-xs text-muted-foreground">
+                Page {initialReportsPage} of {reportsMaxPage}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={initialReportsPage >= reportsMaxPage}
+                onClick={() =>
+                  navigateTab(
+                    "reports",
+                    userSearch,
+                    hiddenSearch,
+                    initialHiddenPage,
+                    initialReportsPage + 1
+                  )
+                }
+                className="min-h-11"
+              >
+                Next
+              </Button>
+            </div>
+          )}
         </TabsContent>
 
         <TabsContent value="audit" className="flex flex-col gap-3 pt-3">
@@ -1053,10 +1167,7 @@ export function ModerationWorkspace({
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => {
-                  setBanTarget(null);
-                  setBanError(null);
-                }}
+                onClick={closeBanDialog}
                 className="min-h-11"
               >
                 Cancel

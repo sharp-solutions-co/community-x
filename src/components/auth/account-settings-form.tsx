@@ -49,15 +49,11 @@ export function AccountSettingsForm({
   const [draftPublicPhone, setDraftPublicPhone] = useState<boolean | null>(null);
   const [state, formAction, pending] = useActionState(
     async (prevState: ActionState, formData: FormData) => {
-      const submittedVisibility = formData.get("phoneVisibility");
-      const submittedDraft =
-        formData.get("visibilityChanged") === "true"
-          ? submittedVisibility === "public"
-          : null;
+      const submittedPublic = formData.get("phoneVisibility") === "public";
       const result = await updateAccountAction(prevState, formData);
       if (result.success) {
         setDraftPublicPhone((current) =>
-          current === submittedDraft ? null : current
+          current === submittedPublic ? null : current
         );
       }
       return result;

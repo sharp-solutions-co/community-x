@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
-import { rateLimit } from "@/db/schema";
+import { actionRateLimit } from "@/db/schema";
 
 type RateLimitResult = {
   allowed: boolean;
@@ -16,7 +16,7 @@ export async function consumeRateLimit(
   const windowStart = now - windowMs;
 
   const [row] = await db
-    .insert(rateLimit)
+    .insert(actionRateLimit)
     .values({
       id: crypto.randomUUID(),
       key,
@@ -24,15 +24,15 @@ export async function consumeRateLimit(
       lastRequest: now,
     })
     .onConflictDoUpdate({
-      target: rateLimit.key,
+      target: actionRateLimit.key,
       set: {
-        count: sql`CASE WHEN ${rateLimit.lastRequest} <= ${windowStart} THEN 1 ELSE ${rateLimit.count} + 1 END`,
-        lastRequest: sql`CASE WHEN ${rateLimit.lastRequest} <= ${windowStart} THEN ${now} ELSE ${rateLimit.lastRequest} END`,
+        count: sql`CASE WHEN ${actionRateLimit.lastRequest} <= ${windowStart} THEN 1 ELSE ${actionRateLimit.count} + 1 END`,
+        lastRequest: sql`CASE WHEN ${actionRateLimit.lastRequest} <= ${windowStart} THEN ${now} ELSE ${actionRateLimit.lastRequest} END`,
       },
     })
     .returning({
-      count: rateLimit.count,
-      lastRequest: rateLimit.lastRequest,
+      count: actionRateLimit.count,
+      lastRequest: actionRateLimit.lastRequest,
     });
 
   if (!row) {

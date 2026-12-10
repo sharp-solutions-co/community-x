@@ -1,4 +1,17 @@
-import { bigint, boolean, integer, pgEnum, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import {
+  bigint,
+  boolean,
+  check,
+  date,
+  index,
+  integer,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 export const phoneVisibilityEnum = pgEnum("phone_visibility", [
   "public",
@@ -9,6 +22,56 @@ export const userRoleEnum = pgEnum("user_role", [
   "ADMIN",
   "MODERATOR",
   "USER",
+]);
+
+export const postTypeEnum = pgEnum("post_type", [
+  "job",
+  "event",
+  "news",
+  "matrimonial",
+  "newborn",
+  "obituary",
+]);
+
+export const postStatusEnum = pgEnum("post_status", [
+  "published",
+  "pending",
+  "hidden",
+]);
+
+export const jobIntentEnum = pgEnum("job_intent", ["hiring", "seeking"]);
+
+export const jobEmploymentTypeEnum = pgEnum("job_employment_type", [
+  "full_time",
+  "part_time",
+  "contract",
+  "freelance",
+  "internship",
+]);
+
+export const jobWorkModeEnum = pgEnum("job_work_mode", [
+  "onsite",
+  "remote",
+  "hybrid",
+]);
+
+export const matrimonialLookingForEnum = pgEnum("matrimonial_looking_for", [
+  "bride",
+  "groom",
+]);
+
+export const matrimonialPostedForEnum = pgEnum("matrimonial_posted_for", [
+  "self",
+  "son",
+  "daughter",
+  "sibling",
+  "relative",
+]);
+
+export const maritalStatusEnum = pgEnum("marital_status", [
+  "never_married",
+  "divorced",
+  "widowed",
 ]);
 
 export const user = pgTable("user", {
@@ -83,4 +146,114 @@ export const actionRateLimit = pgTable("action_rate_limit", {
   key: text("key").notNull().unique(),
   count: integer("count").notNull(),
   lastRequest: bigint("last_request", { mode: "number" }).notNull(),
+});
+
+export const posts = pgTable(
+  "posts",
+  {
+    id: uuid("id").default(sql`uuidv7()`).primaryKey(),
+    authorId: text("author_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    type: postTypeEnum("type").notNull(),
+    status: postStatusEnum("status").notNull().default("published"),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { precision: 3, withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { precision: 3, withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    deletedAt: timestamp("deleted_at", { precision: 3, withTimezone: true }),
+  },
+  (t) => [
+    index("posts_main_feed_idx")
+      .on(t.createdAt.desc(), t.id.desc())
+      .where(
+        sql`${t.status} = 'published' AND ${t.deletedAt} IS NULL AND ${t.type} IN ('job', 'event', 'news', 'matrimonial')`
+      ),
+    index("posts_type_feed_idx")
+      .on(t.type, t.createdAt.desc(), t.id.desc())
+      .where(sql`${t.status} = 'published' AND ${t.deletedAt} IS NULL`),
+    index("posts_author_idx").on(t.authorId, t.createdAt.desc()),
+    index("posts_moderation_idx").on(t.status, t.createdAt.desc()),
+  ]
+);
+
+export const jobPosts = pgTable("job_posts", {
+  postId: uuid("post_id")
+    .primaryKey()
+    .references(() => posts.id, { onDelete: "cascade" }),
+  intent: jobIntentEnum("intent").notNull(),
+  companyOrPerson: text("company_or_person"),
+  location: text("location"),
+  workMode: jobWorkModeEnum("work_mode").notNull().default("onsite"),
+  employmentType: jobEmploymentTypeEnum("employment_type")
+    .notNull()
+    .default("full_time"),
+  compensation: text("compensation"),
+  contactNote: text("contact_note"),
+  isClosed: boolean("is_closed").notNull().default(false),
+});
+
+export const eventNewsPosts = pgTable(
+  "event_news_posts",
+  {
+    postId: uuid("post_id")
+      .primaryKey()
+      .references(() => posts.id, { onDelete: "cascade" }),
+    startsAt: timestamp("starts_at", { precision: 3, withTimezone: true }),
+    endsAt: timestamp("ends_at", { precision: 3, withTimezone: true }),
+    venue: text("venue"),
+    externalUrl: text("external_url"),
+    isPinned: boolean("is_pinned").notNull().default(false),
+  },
+  (t) => [
+    check(
+      "event_news_dates_check",
+      sql`${t.endsAt} IS NULL OR ${t.startsAt} IS NULL OR ${t.endsAt} >= ${t.startsAt}`
+    ),
+  ]
+);
+
+export const matrimonialPosts = pgTable(
+  "matrimonial_posts",
+  {
+    postId: uuid("post_id")
+      .primaryKey()
+      .references(() => posts.id, { onDelete: "cascade" }),
+    lookingFor: matrimonialLookingForEnum("looking_for").notNull(),
+    postedFor: matrimonialPostedForEnum("posted_for").notNull().default("self"),
+    age: integer("age").notNull(),
+    maritalStatus: maritalStatusEnum("marital_status")
+      .notNull()
+      .default("never_married"),
+    city: text("city"),
+    education: text("education"),
+    occupation: text("occupation"),
+    preferences: text("preferences"),
+    adultConsentConfirmed: boolean("adult_consent_confirmed")
+      .notNull()
+      .default(false),
+    isClosed: boolean("is_closed").notNull().default(false),
+  },
+  (t) => [
+    check("matrimonial_age_check", sql`${t.age} >= 18 AND ${t.age} <= 100`),
+    check(
+      "matrimonial_consent_check",
+      sql`${t.adultConsentConfirmed} = true`
+    ),
+  ]
+);
+
+export const lifeEvents = pgTable("life_events", {
+  postId: uuid("post_id")
+    .primaryKey()
+    .references(() => posts.id, { onDelete: "cascade" }),
+  honoreeName: text("honoree_name").notNull(),
+  familyName: text("family_name"),
+  eventDate: date("event_date", { mode: "string" }).notNull(),
+  location: text("location"),
+  memorialDetails: text("memorial_details"),
 });

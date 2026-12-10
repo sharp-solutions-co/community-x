@@ -109,19 +109,48 @@ export async function createPostAction(
     verifiedAttachments.push(verified);
   }
 
-  const postStatus: "published" | "pending" =
-    data.type === "matrimonial" && !isModeratorOrAdmin(session.user.role)
-      ? "pending"
-      : "published";
-
   try {
-    const postId = await db.transaction(async (tx) => {
+    const outcome = await db.transaction(async (tx) => {
+      const [actor] = await tx
+        .select({
+          role: user.role,
+          banned: user.banned,
+          banExpires: user.banExpires,
+        })
+        .from(user)
+        .where(eq(user.id, session.user.id))
+        .for("share")
+        .limit(1);
+
+      if (!actor || isActivelyBanned(actor)) {
+        return {
+          ok: false as const,
+          error: "Your account is currently suspended.",
+        };
+      }
+
+      if (
+        officialOnlyTypes.has(data.type) &&
+        !canPublishOfficialPost(actor.role)
+      ) {
+        return {
+          ok: false as const,
+          error:
+            "Only admins and moderators can publish events, news, or life event announcements.",
+        };
+      }
+
+      const resolvedStatus: "published" | "pending" =
+        data.type === "matrimonial" && !isModeratorOrAdmin(actor.role)
+          ? "pending"
+          : "published";
+
       const [inserted] = await tx
         .insert(posts)
         .values({
           authorId: session.user.id,
           type: data.type,
-          status: postStatus,
+          status: resolvedStatus,
           title: data.title,
           body: data.body,
           externalUrl: data.externalUrl,
@@ -196,13 +225,21 @@ export async function createPostAction(
         });
       }
 
-      return inserted.id;
+      return {
+        ok: true as const,
+        postId: inserted.id,
+        status: resolvedStatus,
+      };
     });
+
+    if (!outcome.ok) {
+      return outcome;
+    }
 
     revalidatePath("/");
     revalidatePath("/moderation");
     revalidatePath("/", "layout");
-    return { ok: true, postId, status: postStatus };
+    return { ok: true, postId: outcome.postId, status: outcome.status };
   } catch {
     return {
       ok: false,

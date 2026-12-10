@@ -545,8 +545,8 @@ export async function getModerationUsers(
         u.role,
         u.banned,
         u.ban_reason,
-        u.ban_expires,
-        u.created_at
+        u.ban_expires AT TIME ZONE 'UTC' AS ban_expires,
+        u.created_at AT TIME ZONE 'UTC' AS created_at
       FROM "user" u
       WHERE (
         u.name ILIKE ${`%${escaped}%`} ESCAPE '\\'

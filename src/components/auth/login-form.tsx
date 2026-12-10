@@ -104,7 +104,15 @@ export function LoginForm() {
                 autoComplete="tel"
                 placeholder="+14155550100"
                 value={phoneNumber}
-                onChange={(e) => setPhoneNumber(e.target.value)}
+                onChange={(e) => {
+                  setPhoneNumber(e.target.value);
+                  if (fieldErrors.phoneNumber) {
+                    setFieldErrors((prev) => ({ ...prev, phoneNumber: "" }));
+                  }
+                  if (formError) {
+                    setFormError(null);
+                  }
+                }}
                 aria-invalid={Boolean(fieldErrors.phoneNumber)}
                 aria-describedby={
                   fieldErrors.phoneNumber ? "login-phone-error" : undefined
@@ -130,7 +138,15 @@ export function LoginForm() {
                 type="password"
                 autoComplete="current-password"
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (fieldErrors.password) {
+                    setFieldErrors((prev) => ({ ...prev, password: "" }));
+                  }
+                  if (formError) {
+                    setFormError(null);
+                  }
+                }}
                 aria-invalid={Boolean(fieldErrors.password)}
                 aria-describedby={
                   fieldErrors.password ? "login-password-error" : undefined

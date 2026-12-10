@@ -12,7 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { ReportDialog } from "@/components/moderation/report-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -50,10 +50,13 @@ import type {
   DmThreadResult,
 } from "@/modules/dm/queries";
 
-function formatShortTime(iso: string): string {
+const emptySubscribe = () => () => {};
+
+function formatShortTime(iso: string, timeZone?: string): string {
   return new Intl.DateTimeFormat("en-US", {
     dateStyle: "short",
     timeStyle: "short",
+    timeZone,
   }).format(new Date(iso));
 }
 
@@ -74,6 +77,12 @@ export function MessagesWorkspace({
   activeConversationId: string | null;
   activeRecipientId: string | null;
 }) {
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
+  const timeZone = mounted ? undefined : "UTC";
   const router = useRouter();
   const queryClient = useQueryClient();
   const [sseConnected, setSseConnected] = useState(false);
@@ -86,6 +95,9 @@ export function MessagesWorkspace({
   >({});
   const [olderCursorByKey, setOlderCursorByKey] = useState<
     Record<string, string | null | undefined>
+  >({});
+  const [gapStateByKey, setGapStateByKey] = useState<
+    Record<string, { cursor: string; stopAtSeq: number } | null | undefined>
   >({});
   const [prevBaseByKey, setPrevBaseByKey] = useState<
     Record<string, DmThreadResult["messages"]>
@@ -214,11 +226,14 @@ export function MessagesWorkspace({
     const prevBase = prevBaseByKey[draftKey] ?? [];
     setPrevBaseByKey((prev) => ({ ...prev, [draftKey]: currentBase }));
     if (
-      (draftKey in olderMessagesByKey || draftKey in olderCursorByKey) &&
+      (draftKey in olderMessagesByKey ||
+        draftKey in olderCursorByKey ||
+        draftKey in gapStateByKey) &&
       prevBase.length > 0 &&
       currentBase.length > 0
     ) {
       const firstNewSeq = currentBase[0].seq;
+      const lastPrevSeq = prevBase[prevBase.length - 1].seq;
       const displaced = prevBase.filter((m) => m.seq < firstNewSeq);
       if (displaced.length > 0) {
         setOlderMessagesByKey((prev) => {
@@ -231,6 +246,19 @@ export function MessagesWorkspace({
           return { ...prev, [draftKey]: merged };
         });
       }
+      if (firstNewSeq > lastPrevSeq + 1 && thread?.hasMore && thread.nextCursor) {
+        const nextGapCursor = thread.nextCursor;
+        setGapStateByKey((prev) => {
+          const existingGap = prev[draftKey];
+          return {
+            ...prev,
+            [draftKey]: {
+              cursor: nextGapCursor,
+              stopAtSeq: existingGap?.stopAtSeq ?? lastPrevSeq,
+            },
+          };
+        });
+      }
     }
   }
 
@@ -241,10 +269,21 @@ export function MessagesWorkspace({
     const seen = new Set(olderMessages.map((m) => m.id));
     return [...olderMessages, ...base.filter((m) => !seen.has(m.id))];
   })();
+  const activeGap = draftKey ? (gapStateByKey[draftKey] ?? null) : null;
   const effectiveCursor =
-    draftKey && draftKey in olderCursorByKey
+    activeGap?.cursor ??
+    (draftKey && draftKey in olderCursorByKey
       ? olderCursorByKey[draftKey]
-      : (thread?.nextCursor ?? null);
+      : (thread?.nextCursor ?? null));
+
+  const listUnreadCount = listQuery.data?.unreadCount;
+  useEffect(() => {
+    if (typeof listUnreadCount === "number") {
+      queryClient.setQueryData(["dm", "unread-count"], {
+        unreadCount: listUnreadCount,
+      });
+    }
+  }, [listUnreadCount, queryClient]);
 
   useEffect(() => {
     const lastMsg = thread?.messages.at(-1);
@@ -340,11 +379,13 @@ export function MessagesWorkspace({
     const targetKey = draftKey;
     const loadGen = ++olderLoadGenRef.current;
     const snapshotBase = thread?.messages ?? [];
+    const usedGap = activeGap;
+    const cursorToFetch = effectiveCursor;
     setLoadingOlder(true);
     try {
       const params = new URLSearchParams({
         c: activeConv.id,
-        cursor: effectiveCursor,
+        cursor: cursorToFetch,
       });
       const res = await fetch(`/api/messages?${params.toString()}`, {
         cache: "no-store",
@@ -364,10 +405,47 @@ export function MessagesWorkspace({
         );
         return { ...prev, [targetKey]: combined };
       });
-      setOlderCursorByKey((prev) => ({
-        ...prev,
-        [targetKey]: data.hasMore ? data.nextCursor : null,
-      }));
+      if (usedGap) {
+        const earliestFetchedSeq = data.messages[0]?.seq ?? null;
+        const gapClosed =
+          !data.hasMore ||
+          data.messages.length === 0 ||
+          (earliestFetchedSeq !== null &&
+            earliestFetchedSeq <= usedGap.stopAtSeq + 1);
+        if (gapClosed) {
+          setGapStateByKey((prev) => ({
+            ...prev,
+            [targetKey]: null,
+          }));
+          setOlderCursorByKey((prev) => {
+            const existingOlder = prev[targetKey];
+            if (
+              existingOlder !== undefined &&
+              existingOlder !== null &&
+              (!data.hasMore ||
+                (data.nextCursor !== null &&
+                  Number(data.nextCursor) < Number(existingOlder)))
+            ) {
+              return {
+                ...prev,
+                [targetKey]: data.hasMore ? data.nextCursor : null,
+              };
+            }
+            return prev;
+          });
+        } else if (data.nextCursor) {
+          const nextCursor = data.nextCursor;
+          setGapStateByKey((prev) => ({
+            ...prev,
+            [targetKey]: { cursor: nextCursor, stopAtSeq: usedGap.stopAtSeq },
+          }));
+        }
+      } else {
+        setOlderCursorByKey((prev) => ({
+          ...prev,
+          [targetKey]: data.hasMore ? data.nextCursor : null,
+        }));
+      }
     } catch {
       toast.error("Could not load older messages.");
     } finally {
@@ -925,7 +1003,7 @@ export function MessagesWorkspace({
                           )}
                         </div>
                         <span className="px-1 text-[11px] text-muted-foreground">
-                          {formatShortTime(msg.createdAt)}
+                          {formatShortTime(msg.createdAt, timeZone)}
                         </span>
                       </div>
                     );
@@ -967,6 +1045,9 @@ export function MessagesWorkspace({
                     onKeyDown={(e) => {
                       if (e.key === "Enter" && !e.shiftKey) {
                         e.preventDefault();
+                        if (e.nativeEvent.isComposing || e.keyCode === 229) {
+                          return;
+                        }
                         void handleSend();
                       }
                     }}

@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { db } from "@/db";
@@ -87,16 +87,26 @@ export async function sendMessageAction(
   const outcome = await db.transaction(async (tx) => {
     await acquirePairLock(tx, session.user.id, recipientId);
 
-    const [recipient] = await tx
+    const lockedUsers = await tx
       .select({
         id: user.id,
         banned: user.banned,
         banExpires: user.banExpires,
       })
       .from(user)
-      .where(eq(user.id, recipientId))
-      .limit(1);
+      .where(inArray(user.id, [lowId, highId]))
+      .orderBy(asc(user.id))
+      .for("share");
 
+    const sender = lockedUsers.find((u) => u.id === session.user.id);
+    if (!sender || isActivelyBanned(sender)) {
+      return {
+        ok: false as const,
+        error: "Your account is currently suspended.",
+      };
+    }
+
+    const recipient = lockedUsers.find((u) => u.id === recipientId);
     if (!recipient || isActivelyBanned(recipient)) {
       return { ok: false as const, error: "Recipient is unavailable." };
     }

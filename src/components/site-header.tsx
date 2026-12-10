@@ -25,7 +25,10 @@ export async function SiteHeader() {
   const [pendingFamilyCount, unreadDmCount, modCounts] = await Promise.all([
     session ? getPendingFamilyRequestCount(session.user.id) : Promise.resolve(0),
     session && !isActivelyBanned(session.user)
-      ? getUnreadDmCount(session.user.id)
+      ? getUnreadDmCount(session.user.id).catch((err: unknown) => {
+          console.error("Failed to load unread DM count:", err);
+          return 0;
+        })
       : Promise.resolve(0),
     session && canMod
       ? getModerationBadgeCounts().catch((err: unknown) => {

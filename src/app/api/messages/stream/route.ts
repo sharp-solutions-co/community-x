@@ -133,7 +133,7 @@ export async function GET(request: Request) {
               ) {
                 cleanup();
                 try {
-                  controller.close();
+                  controller.error(new Error("Unauthorized"));
                 } catch {
                   return;
                 }

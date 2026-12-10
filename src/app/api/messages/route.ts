@@ -4,9 +4,8 @@ import { auth } from "@/lib/auth";
 import { isActivelyBanned } from "@/lib/permissions";
 import {
   getConversationThread,
+  getMessagesWorkspaceData,
   getUnreadDmCount,
-  listBlockedUsers,
-  listDmConversations,
 } from "@/modules/dm/queries";
 
 const noStoreHeaders = {
@@ -64,17 +63,12 @@ export async function GET(request: Request) {
     return NextResponse.json(thread, { headers: noStoreHeaders });
   }
 
-  const [inboxConversations, requestConversations, blockedUsers, unreadCount] =
-    await Promise.all([
-      listDmConversations(session.user.id, undefined, "inbox"),
-      listDmConversations(session.user.id, undefined, "requests"),
-      listBlockedUsers(session.user.id),
-      getUnreadDmCount(session.user.id),
-    ]);
+  const { conversations, blockedUsers, unreadCount } =
+    await getMessagesWorkspaceData(session.user.id);
 
   return NextResponse.json(
     {
-      conversations: [...inboxConversations, ...requestConversations],
+      conversations,
       blockedUsers,
       unreadCount,
     },

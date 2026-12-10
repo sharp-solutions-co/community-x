@@ -70,8 +70,13 @@ export function canonicalPair(a: string, b: string): [string, string] {
     : [b, a];
 }
 
-export async function getUnreadDmCount(userId: string): Promise<number> {
-  const res = await db.execute<{ count: number }>(sql`
+type DmDbExecutor = Pick<typeof db, "select" | "execute">;
+
+export async function getUnreadDmCount(
+  userId: string,
+  executor: DmDbExecutor = db
+): Promise<number> {
+  const res = await executor.execute<{ count: number }>(sql`
     SELECT COUNT(*)::int AS count
     FROM messages m
     JOIN conversations c ON c.id = m.conversation_id
@@ -91,7 +96,8 @@ export async function getUnreadDmCount(userId: string): Promise<number> {
   return res.rows[0]?.count ?? 0;
 }
 
-export async function listDmConversations(
+async function runListDmConversations(
+  executor: DmDbExecutor,
   viewerId: string,
   onlyConversationId?: string,
   bucket?: "inbox" | "requests"
@@ -121,7 +127,7 @@ export async function listDmConversations(
           )
         : participantCondition;
 
-  const convRows = await db
+  const convRows = await executor
     .select({
       id: conversations.id,
       userLowId: conversations.userLowId,
@@ -155,64 +161,71 @@ export async function listDmConversations(
   );
   const convIds = convRows.map((c) => c.id);
 
-  const [counterparts, blocks, lastMsgs, unreadRes] = await Promise.all([
-    db
-      .select({
-        id: user.id,
-        name: user.name,
-        role: user.role,
-        banned: user.banned,
-        banExpires: user.banExpires,
-      })
-      .from(user)
-      .where(inArray(user.id, counterpartIds)),
-    db
-      .select({
-        blockerId: userBlocks.blockerId,
-        blockedId: userBlocks.blockedId,
-      })
-      .from(userBlocks)
-      .where(
-        or(
-          and(
-            eq(userBlocks.blockerId, viewerId),
-            inArray(userBlocks.blockedId, counterpartIds)
-          ),
-          and(
-            inArray(userBlocks.blockerId, counterpartIds),
-            eq(userBlocks.blockedId, viewerId)
-          )
+  const counterparts = await executor
+    .select({
+      id: user.id,
+      name: user.name,
+      role: user.role,
+      banned: user.banned,
+      banExpires: user.banExpires,
+    })
+    .from(user)
+    .where(inArray(user.id, counterpartIds));
+
+  const blocks = await executor
+    .select({
+      blockerId: userBlocks.blockerId,
+      blockedId: userBlocks.blockedId,
+    })
+    .from(userBlocks)
+    .where(
+      or(
+        and(
+          eq(userBlocks.blockerId, viewerId),
+          inArray(userBlocks.blockedId, counterpartIds)
+        ),
+        and(
+          inArray(userBlocks.blockerId, counterpartIds),
+          eq(userBlocks.blockedId, viewerId)
         )
-      ),
-    db.execute<{ conversation_id: string; body: string }>(sql`
-      SELECT DISTINCT ON (m.conversation_id)
-        m.conversation_id,
-        m.body
-      FROM messages m
-      WHERE m.conversation_id = ANY(ARRAY[${sql.join(
-        convIds.map((id) => sql`${id}::uuid`),
-        sql`, `
-      )}])
-        AND m.deleted_at IS NULL
-      ORDER BY m.conversation_id, m.seq DESC
-    `),
-    db.execute<{ conversation_id: string; unread_count: number }>(sql`
-      SELECT
-        m.conversation_id,
-        COUNT(*)::int AS unread_count
-      FROM messages m
-      JOIN conversation_participants cp
-        ON cp.conversation_id = m.conversation_id AND cp.user_id = ${viewerId}
-      WHERE m.conversation_id = ANY(ARRAY[${sql.join(
-        convIds.map((id) => sql`${id}::uuid`),
-        sql`, `
-      )}])
-        AND m.deleted_at IS NULL
-        AND m.sender_id <> ${viewerId}
-        AND m.seq > cp.last_read_seq
-      GROUP BY m.conversation_id
-    `),
-  ]);
+      )
+    );
+
+  const lastMsgs = await executor.execute<{
+    conversation_id: string;
+    body: string;
+  }>(sql`
+    SELECT DISTINCT ON (m.conversation_id)
+      m.conversation_id,
+      m.body
+    FROM messages m
+    WHERE m.conversation_id = ANY(ARRAY[${sql.join(
+      convIds.map((id) => sql`${id}::uuid`),
+      sql`, `
+    )}])
+      AND m.deleted_at IS NULL
+    ORDER BY m.conversation_id, m.seq DESC
+  `);
+
+  const unreadRes = await executor.execute<{
+    conversation_id: string;
+    unread_count: number;
+  }>(sql`
+    SELECT
+      m.conversation_id,
+      COUNT(*)::int AS unread_count
+    FROM messages m
+    JOIN conversation_participants cp
+      ON cp.conversation_id = m.conversation_id AND cp.user_id = ${viewerId}
+    WHERE m.conversation_id = ANY(ARRAY[${sql.join(
+      convIds.map((id) => sql`${id}::uuid`),
+      sql`, `
+    )}])
+      AND m.deleted_at IS NULL
+      AND m.sender_id <> ${viewerId}
+      AND m.seq > cp.last_read_seq
+    GROUP BY m.conversation_id
+  `);
 
   const userMap = new Map(counterparts.map((u) => [u.id, u]));
   const previewMap = new Map(
@@ -260,18 +273,80 @@ export async function listDmConversations(
   });
 }
 
+export async function listDmConversations(
+  viewerId: string,
+  onlyConversationId?: string,
+  bucket?: "inbox" | "requests",
+  executor?: DmDbExecutor
+): Promise<DmConversationItem[]> {
+  if (executor) {
+    return runListDmConversations(
+      executor,
+      viewerId,
+      onlyConversationId,
+      bucket
+    );
+  }
+  return db.transaction(
+    async (tx) =>
+      runListDmConversations(tx, viewerId, onlyConversationId, bucket),
+    { isolationLevel: "repeatable read", accessMode: "read only" }
+  );
+}
+
 export async function getConversationThread({
   viewerId,
   conversationId,
   recipientId,
   cursor,
   limit = 40,
+  executor,
 }: {
   viewerId: string;
   conversationId?: string | null;
   recipientId?: string | null;
   cursor?: string | null;
   limit?: number;
+  executor?: DmDbExecutor;
+}): Promise<DmThreadResult | null> {
+  if (executor) {
+    return runGetConversationThread({
+      viewerId,
+      conversationId,
+      recipientId,
+      cursor,
+      limit,
+      executor,
+    });
+  }
+  return db.transaction(
+    async (tx) =>
+      runGetConversationThread({
+        viewerId,
+        conversationId,
+        recipientId,
+        cursor,
+        limit,
+        executor: tx,
+      }),
+    { isolationLevel: "repeatable read", accessMode: "read only" }
+  );
+}
+
+async function runGetConversationThread({
+  viewerId,
+  conversationId,
+  recipientId,
+  cursor,
+  limit = 40,
+  executor,
+}: {
+  viewerId: string;
+  conversationId?: string | null;
+  recipientId?: string | null;
+  cursor?: string | null;
+  limit?: number;
+  executor: DmDbExecutor;
 }): Promise<DmThreadResult | null> {
   const uuidRegex =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -285,7 +360,7 @@ export async function getConversationThread({
 
   if (!targetConvId && recipientId && recipientId !== viewerId) {
     const [low, high] = canonicalPair(viewerId, recipientId);
-    const [existing] = await db
+    const [existing] = await executor
       .select({ id: conversations.id })
       .from(conversations)
       .where(
@@ -296,7 +371,7 @@ export async function getConversationThread({
     if (existing) {
       targetConvId = existing.id;
     } else {
-      const [cp] = await db
+      const [cp] = await executor
         .select({
           id: user.id,
           name: user.name,
@@ -310,7 +385,7 @@ export async function getConversationThread({
 
       if (!cp) return null;
 
-      const blockRows = await db
+      const blockRows = await executor
         .select({ blockerId: userBlocks.blockerId })
         .from(userBlocks)
         .where(
@@ -348,7 +423,12 @@ export async function getConversationThread({
 
   if (!targetConvId) return null;
 
-  const [conv] = await listDmConversations(viewerId, targetConvId);
+  const [conv] = await listDmConversations(
+    viewerId,
+    targetConvId,
+    undefined,
+    executor
+  );
   if (!conv) return null;
 
   const safeLimit = Math.min(Math.max(Math.trunc(limit), 1), 100);
@@ -364,7 +444,7 @@ export async function getConversationThread({
     }
   }
 
-  const msgRows = await db
+  const msgRows = await executor
     .select({
       id: messages.id,
       conversationId: messages.conversationId,
@@ -431,7 +511,7 @@ export async function searchDmMembers(
           eq(user.banned, false),
           and(
             eq(user.banned, true),
-            sql`${user.banExpires} IS NOT NULL AND ${user.banExpires} < NOW()`
+            sql`${user.banExpires} IS NOT NULL AND (${user.banExpires} AT TIME ZONE 'UTC') < NOW()`
           )
         ),
         sql`NOT EXISTS (
@@ -447,9 +527,10 @@ export async function searchDmMembers(
 }
 
 export async function listBlockedUsers(
-  viewerId: string
+  viewerId: string,
+  executor: DmDbExecutor = db
 ): Promise<DmBlockedUserItem[]> {
-  const rows = await db
+  const rows = await executor
     .select({
       id: user.id,
       name: user.name,
@@ -467,4 +548,54 @@ export async function listBlockedUsers(
     role: row.role,
     blockedAt: row.blockedAt.toISOString(),
   }));
+}
+
+export async function getMessagesWorkspaceData(
+  viewerId: string,
+  threadTarget?: {
+    conversationId?: string | null;
+    recipientId?: string | null;
+  }
+): Promise<{
+  conversations: DmConversationItem[];
+  blockedUsers: DmBlockedUserItem[];
+  unreadCount: number;
+  initialThread: DmThreadResult | null;
+}> {
+  return db.transaction(
+    async (tx) => {
+      const inboxConversations = await listDmConversations(
+        viewerId,
+        undefined,
+        "inbox",
+        tx
+      );
+      const requestConversations = await listDmConversations(
+        viewerId,
+        undefined,
+        "requests",
+        tx
+      );
+      const blockedUsers = await listBlockedUsers(viewerId, tx);
+      const unreadCount = await getUnreadDmCount(viewerId, tx);
+      const initialThread =
+        threadTarget &&
+        (threadTarget.conversationId || threadTarget.recipientId)
+          ? await getConversationThread({
+              viewerId,
+              conversationId: threadTarget.conversationId,
+              recipientId: threadTarget.recipientId,
+              executor: tx,
+            })
+          : null;
+
+      return {
+        conversations: [...inboxConversations, ...requestConversations],
+        blockedUsers,
+        unreadCount,
+        initialThread,
+      };
+    },
+    { isolationLevel: "repeatable read", accessMode: "read only" }
+  );
 }

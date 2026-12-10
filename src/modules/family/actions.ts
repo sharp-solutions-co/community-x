@@ -269,6 +269,18 @@ export async function requestMemberConnectionAction(
     return { ok: false, error: "You cannot connect to yourself." };
   }
 
+  const allowedAnchorPrecheck = await canManageNode(
+    data.anchorNodeId,
+    session.user.id
+  );
+  if (!allowedAnchorPrecheck) {
+    return {
+      ok: false,
+      error:
+        "You can only send requests from your own node or placeholders you manage.",
+    };
+  }
+
   const [targetUser] = await db
     .select({
       id: user.id,
@@ -434,6 +446,12 @@ export async function respondToFamilyRequestAction(input: {
   const { requestId, decision } = parsed.data;
 
   const outcome = await db.transaction(async (tx) => {
+    if (decision === "accepted") {
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtext('family_graph'))`
+      );
+    }
+
     const [pendingReq] = await tx
       .select({
         id: familyConnectionRequests.id,

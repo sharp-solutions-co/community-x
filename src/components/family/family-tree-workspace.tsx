@@ -13,7 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -174,6 +174,8 @@ export function FamilyTreeWorkspace({
   const [dirError, setDirError] = useState<string | null>(null);
   const dirGenerationRef = useRef(0);
   const dirAbortRef = useRef<AbortController | null>(null);
+  const prevEffectDirectoryRef = useRef(initialDirectory);
+  const dirActiveQueryRef = useRef(dirActiveQuery);
 
   if (prevInitialDirectory !== initialDirectory) {
     setPrevInitialDirectory(initialDirectory);
@@ -181,8 +183,74 @@ export function FamilyTreeWorkspace({
       setDirItems(initialDirectory.items);
       setDirNextCursor(initialDirectory.nextCursor);
       setDirTotalCount(initialDirectory.totalCount);
+      setDirError(null);
+      setDirLoading(false);
+    } else {
+      setDirError(null);
+      setDirLoading(true);
     }
   }
+
+  const executeDirectoryFetch = useCallback(
+    async (query: string, cursor: string | null, append: boolean) => {
+      const generation = ++dirGenerationRef.current;
+      dirAbortRef.current?.abort();
+      const controller = new AbortController();
+      dirAbortRef.current = controller;
+
+      try {
+        const params = new URLSearchParams();
+        if (query.trim().length > 0) params.set("q", query.trim());
+        if (cursor) params.set("cursor", cursor);
+        const res = await fetch(`/api/family/directory?${params.toString()}`, {
+          signal: controller.signal,
+          cache: "no-store",
+        });
+        const json = (await res.json()) as Partial<FamilyDirectoryPageDTO> & {
+          error?: string;
+        };
+        if (generation !== dirGenerationRef.current) return;
+        if (!res.ok || !Array.isArray(json.items)) {
+          setDirError(json.error ?? "Could not load directory.");
+          return;
+        }
+        setDirActiveQuery(query.trim());
+        setDirItems((prev) => (append ? [...prev, ...json.items!] : json.items!));
+        setDirNextCursor(json.nextCursor ?? null);
+        setDirTotalCount(json.totalCount ?? json.items.length);
+      } catch (err: unknown) {
+        if (
+          (err instanceof DOMException && err.name === "AbortError") ||
+          generation !== dirGenerationRef.current
+        ) {
+          return;
+        }
+        setDirError("Could not load directory right now.");
+      } finally {
+        if (generation === dirGenerationRef.current) {
+          dirAbortRef.current = null;
+          setDirLoading(false);
+        }
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    dirActiveQueryRef.current = dirActiveQuery;
+  }, [dirActiveQuery]);
+
+  useEffect(() => {
+    if (prevEffectDirectoryRef.current === initialDirectory) return;
+    prevEffectDirectoryRef.current = initialDirectory;
+    dirGenerationRef.current += 1;
+    dirAbortRef.current?.abort();
+    dirAbortRef.current = null;
+
+    if (dirActiveQueryRef.current !== "") {
+      void executeDirectoryFetch(dirActiveQueryRef.current, null, false);
+    }
+  }, [initialDirectory, executeDirectoryFetch]);
 
   useEffect(() => {
     return () => {
@@ -270,47 +338,9 @@ export function FamilyTreeWorkspace({
     cursor: string | null,
     append: boolean
   ) {
-    const generation = ++dirGenerationRef.current;
-    dirAbortRef.current?.abort();
-    const controller = new AbortController();
-    dirAbortRef.current = controller;
-
     setDirLoading(true);
     setDirError(null);
-    try {
-      const params = new URLSearchParams();
-      if (query.trim().length > 0) params.set("q", query.trim());
-      if (cursor) params.set("cursor", cursor);
-      const res = await fetch(`/api/family/directory?${params.toString()}`, {
-        signal: controller.signal,
-        cache: "no-store",
-      });
-      const json = (await res.json()) as Partial<FamilyDirectoryPageDTO> & {
-        error?: string;
-      };
-      if (generation !== dirGenerationRef.current) return;
-      if (!res.ok || !Array.isArray(json.items)) {
-        setDirError(json.error ?? "Could not load directory.");
-        return;
-      }
-      setDirActiveQuery(query.trim());
-      setDirItems((prev) => (append ? [...prev, ...json.items!] : json.items!));
-      setDirNextCursor(json.nextCursor ?? null);
-      setDirTotalCount(json.totalCount ?? json.items.length);
-    } catch (err: unknown) {
-      if (
-        (err instanceof DOMException && err.name === "AbortError") ||
-        generation !== dirGenerationRef.current
-      ) {
-        return;
-      }
-      setDirError("Could not load directory right now.");
-    } finally {
-      if (generation === dirGenerationRef.current) {
-        dirAbortRef.current = null;
-        setDirLoading(false);
-      }
-    }
+    await executeDirectoryFetch(query, cursor, append);
   }
 
   function navigateTree(focalId: string, depth: number) {

@@ -493,7 +493,7 @@ export async function getFamilyDirectoryPage({
           : sql``;
 
       const cursorFilter = decodedCursor
-        ? sql`AND (b.depth, LOWER(COALESCE(u.name, fn.display_name)), fn.id) > (${decodedCursor.depth}::int, ${decodedCursor.sortName}, ${decodedCursor.id}::uuid)`
+        ? sql`AND (f.depth, f.sort_name, f.id) > (${decodedCursor.depth}::int, ${decodedCursor.sortName}, ${decodedCursor.id}::uuid)`
         : sql``;
 
       const result = await tx.execute<{
@@ -845,82 +845,89 @@ export async function searchCommunityMembersForFamily(
   if (trimmed.length < 2) return [];
 
   const normalizedPhone = normalizePhoneE164(trimmed);
-  let allowAdminPhoneMatch = false;
-  let authorizedPhoneOwnerId: string | null = null;
-  let requiresPublicVisibility = false;
+  const escaped = trimmed.replace(/[%_\\]/g, "\\$&");
+  const nameCondition = ilike(user.name, `%${escaped}%`);
 
-  if (normalizedPhone) {
-    if (viewerRole === "ADMIN") {
-      allowAdminPhoneMatch = true;
-    } else {
-      const [phoneOwner] = await db
-        .select({
-          id: user.id,
-          phoneVisibility: user.phoneVisibility,
-        })
-        .from(user)
-        .where(eq(user.phoneNumber, normalizedPhone))
-        .limit(1);
+  return db.transaction(
+    async (tx) => {
+      let allowAdminPhoneMatch = false;
+      let authorizedPhoneOwnerId: string | null = null;
+      let requiresPublicVisibility = false;
 
-      if (phoneOwner) {
-        if (phoneOwner.phoneVisibility === "public") {
-          authorizedPhoneOwnerId = phoneOwner.id;
-          requiresPublicVisibility = true;
+      if (normalizedPhone) {
+        if (viewerRole === "ADMIN") {
+          allowAdminPhoneMatch = true;
         } else {
-          const connected = await getConnectedFamilyUserIds(viewerId, [
-            phoneOwner.id,
-          ]);
-          if (connected.has(phoneOwner.id)) {
-            authorizedPhoneOwnerId = phoneOwner.id;
+          const [phoneOwner] = await tx
+            .select({
+              id: user.id,
+              phoneVisibility: user.phoneVisibility,
+            })
+            .from(user)
+            .where(eq(user.phoneNumber, normalizedPhone))
+            .limit(1);
+
+          if (phoneOwner) {
+            if (phoneOwner.phoneVisibility === "public") {
+              authorizedPhoneOwnerId = phoneOwner.id;
+              requiresPublicVisibility = true;
+            } else {
+              const connected = await getConnectedFamilyUserIds(
+                viewerId,
+                [phoneOwner.id],
+                FAMILY_PHONE_DEPTH,
+                tx
+              );
+              if (connected.has(phoneOwner.id)) {
+                authorizedPhoneOwnerId = phoneOwner.id;
+              }
+            }
           }
         }
       }
-    }
-  }
 
-  const escaped = trimmed.replace(/[%_\\]/g, "\\$&");
-  const nameCondition = ilike(user.name, `%${escaped}%`);
-  const phoneCondition =
-    normalizedPhone && allowAdminPhoneMatch
-      ? eq(user.phoneNumber, normalizedPhone)
-      : normalizedPhone && authorizedPhoneOwnerId
-        ? requiresPublicVisibility
-          ? and(
-              eq(user.id, authorizedPhoneOwnerId),
-              eq(user.phoneNumber, normalizedPhone),
-              eq(user.phoneVisibility, "public")
-            )
-          : and(
-              eq(user.id, authorizedPhoneOwnerId),
-              eq(user.phoneNumber, normalizedPhone)
-            )
-        : null;
+      const phoneCondition =
+        normalizedPhone && allowAdminPhoneMatch
+          ? eq(user.phoneNumber, normalizedPhone)
+          : normalizedPhone && authorizedPhoneOwnerId
+            ? requiresPublicVisibility
+              ? and(
+                  eq(user.id, authorizedPhoneOwnerId),
+                  eq(user.phoneNumber, normalizedPhone),
+                  eq(user.phoneVisibility, "public")
+                )
+              : and(
+                  eq(user.id, authorizedPhoneOwnerId),
+                  eq(user.phoneNumber, normalizedPhone)
+                )
+            : null;
 
-  const matchCondition = phoneCondition
-    ? or(phoneCondition, nameCondition)
-    : nameCondition;
+      const matchCondition = phoneCondition
+        ? or(phoneCondition, nameCondition)
+        : nameCondition;
 
-  const rows = await db
-    .select({
-      id: user.id,
-      name: user.name,
-      role: user.role,
-    })
-    .from(user)
-    .where(
-      and(
-        ne(user.id, viewerId),
-        or(
-          eq(user.banned, false),
+      return tx
+        .select({
+          id: user.id,
+          name: user.name,
+          role: user.role,
+        })
+        .from(user)
+        .where(
           and(
-            eq(user.banned, true),
-            sql`${user.banExpires} IS NOT NULL AND ${user.banExpires} < NOW()`
+            ne(user.id, viewerId),
+            or(
+              eq(user.banned, false),
+              and(
+                eq(user.banned, true),
+                sql`${user.banExpires} IS NOT NULL AND ${user.banExpires} < NOW()`
+              )
+            ),
+            matchCondition
           )
-        ),
-        matchCondition
-      )
-    )
-    .limit(10);
-
-  return rows;
+        )
+        .limit(10);
+    },
+    { isolationLevel: "repeatable read", accessMode: "read only" }
+  );
 }

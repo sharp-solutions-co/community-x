@@ -45,14 +45,24 @@ export function AccountSettingsForm({
   initialPhoneVisibility,
   role,
 }: AccountSettingsProps) {
+  const [name, setName] = useState(initialName);
+  const [draftPublicPhone, setDraftPublicPhone] = useState<boolean | null>(null);
   const [state, formAction, pending] = useActionState(
-    updateAccountAction,
+    async (prevState: ActionState, formData: FormData) => {
+      const result = await updateAccountAction(prevState, formData);
+      if (result.success) {
+        setDraftPublicPhone(null);
+      }
+      return result;
+    },
     initialState
   );
-  const [name, setName] = useState(initialName);
-  const [isPublicPhone, setIsPublicPhone] = useState(
-    initialPhoneVisibility === "public"
-  );
+  const savedPublicPhone = state.savedPhoneVisibility
+    ? state.savedPhoneVisibility === "public"
+    : initialPhoneVisibility === "public";
+  const isPublicPhone = draftPublicPhone ?? savedPublicPhone;
+  const visibilityChanged =
+    draftPublicPhone !== null && draftPublicPhone !== savedPublicPhone;
 
   useEffect(() => {
     if (state.success && state.savedAt) {
@@ -105,6 +115,11 @@ export function AccountSettingsForm({
             name="phoneVisibility"
             value={isPublicPhone ? "public" : "private"}
           />
+          <input
+            type="hidden"
+            name="visibilityChanged"
+            value={visibilityChanged ? "true" : "false"}
+          />
 
           <FieldGroup>
             <Field data-invalid={Boolean(state.fieldErrors?.name)}>
@@ -116,11 +131,14 @@ export function AccountSettingsForm({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 aria-invalid={Boolean(state.fieldErrors?.name)}
+                aria-describedby={
+                  state.fieldErrors?.name ? "account-name-error" : undefined
+                }
                 className="min-h-11 text-base sm:text-sm"
                 required
               />
               {state.fieldErrors?.name && (
-                <FieldError>{state.fieldErrors.name}</FieldError>
+                <FieldError id="account-name-error">{state.fieldErrors.name}</FieldError>
               )}
             </Field>
 
@@ -138,7 +156,7 @@ export function AccountSettingsForm({
               <Switch
                 id="account-phone-visibility"
                 checked={isPublicPhone}
-                onCheckedChange={setIsPublicPhone}
+                onCheckedChange={setDraftPublicPhone}
               />
             </Field>
           </FieldGroup>

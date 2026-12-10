@@ -1,0 +1,28 @@
+import { headers } from "next/headers";
+import { NextResponse } from "next/server";
+import { auth } from "@/lib/auth";
+import { getFeedPage } from "@/modules/feed/queries";
+import { feedFilterSchema } from "@/modules/feed/schemas";
+
+export async function GET(request: Request) {
+  const { searchParams } = new URL(request.url);
+  const rawFilter = searchParams.get("filter") ?? "all";
+  const parsedFilter = feedFilterSchema.safeParse(rawFilter);
+  const filter = parsedFilter.success ? parsedFilter.data : "all";
+  const cursor = searchParams.get("cursor");
+  const rawLimit = Number(searchParams.get("limit") ?? "15");
+  const limit = Number.isFinite(rawLimit) ? rawLimit : 15;
+
+  const session = await auth.api.getSession({
+    headers: await headers(),
+  });
+
+  const page = await getFeedPage({
+    filter,
+    cursor,
+    limit,
+    viewerId: session?.user.id ?? null,
+  });
+
+  return NextResponse.json(page);
+}

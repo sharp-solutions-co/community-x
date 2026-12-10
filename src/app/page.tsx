@@ -2,110 +2,104 @@ import { cn } from "cn";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Badge } from "@/components/ui/badge";
+import { FeedList } from "@/components/feed/feed-list";
+import { LifeEventsSidebar } from "@/components/feed/life-events-sidebar";
+import { PostComposerDialog } from "@/components/feed/post-composer-dialog";
 import { buttonVariants } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { auth } from "@/lib/auth";
+import { canPublishOfficialPost } from "@/lib/permissions";
+import { getFeedPage, getLifeEventsSidebar } from "@/modules/feed/queries";
 
-async function AccountStatusCard() {
+async function FeedWorkspace() {
   const session = await auth.api.getSession({
     headers: await headers(),
   });
 
-  if (!session) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-xl">Welcome to Community X</CardTitle>
-          <CardDescription>
-            Sign in with your phone number or register to join your community
-            feed, family tree, jobs, and events.
-          </CardDescription>
-        </CardHeader>
-        <CardFooter className="flex flex-col gap-3 sm:flex-row">
-          <Link
-            href="/register"
-            className={cn(
-              buttonVariants({ variant: "default" }),
-              "min-h-11 w-full sm:w-auto"
-            )}
-          >
-            Create account
-          </Link>
-          <Link
-            href="/login"
-            className={cn(
-              buttonVariants({ variant: "outline" }),
-              "min-h-11 w-full sm:w-auto"
-            )}
-          >
-            Sign in
-          </Link>
-        </CardFooter>
-      </Card>
-    );
-  }
+  const viewerId = session?.user.id ?? null;
+  const canPublishOfficial = canPublishOfficialPost(session?.user.role);
+
+  const [initialPage, sidebar] = await Promise.all([
+    getFeedPage({ filter: "all", limit: 15, viewerId }),
+    getLifeEventsSidebar(),
+  ]);
 
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle className="text-xl">
-            Signed in as {session.user.name}
-          </CardTitle>
-          <Badge variant="secondary">{session.user.role ?? "USER"}</Badge>
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-3 rounded-xl border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
+            Community Feed
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Jobs, events, news, matrimonial listings, and family announcements.
+          </p>
         </div>
-        <CardDescription>
-          Your account is active. Community feed, family tree, and messaging
-          modules will appear here next.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <p className="text-sm text-muted-foreground">
-          Phone privacy:{" "}
-          <span className="font-medium text-foreground">
-            {session.user.phoneVisibility ?? "private"}
-          </span>
-        </p>
-      </CardContent>
-      <CardFooter>
-        <Link
-          href="/account"
-          className={cn(
-            buttonVariants({ variant: "outline" }),
-            "min-h-11 w-full sm:w-auto"
-          )}
-        >
-          Manage account & privacy
-        </Link>
-      </CardFooter>
-    </Card>
+
+        {session ? (
+          <PostComposerDialog canPublishOfficial={canPublishOfficial} />
+        ) : (
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Link
+              href="/login"
+              className={cn(
+                buttonVariants({ variant: "outline" }),
+                "min-h-11 w-full sm:w-auto"
+              )}
+            >
+              Sign in to post
+            </Link>
+            <Link
+              href="/register"
+              className={cn(
+                buttonVariants({ variant: "default" }),
+                "min-h-11 w-full sm:w-auto"
+              )}
+            >
+              Join community
+            </Link>
+          </div>
+        )}
+      </div>
+
+      <div className="lg:hidden">
+        <LifeEventsSidebar
+          newborns={sidebar.newborns}
+          obituaries={sidebar.obituaries}
+        />
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="lg:col-span-8">
+          <FeedList initialPage={initialPage} initialFilter="all" />
+        </div>
+
+        <div className="hidden lg:col-span-4 lg:block">
+          <div className="sticky top-20">
+            <LifeEventsSidebar
+              newborns={sidebar.newborns}
+              obituaries={sidebar.obituaries}
+            />
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 
 export default function HomePage() {
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-8">
-      <section className="flex flex-col gap-2">
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-          Community Portal
-        </h1>
-        <p className="text-sm text-muted-foreground sm:text-base">
-          Connecting families, local jobs, events, announcements, and trusted
-          community updates.
-        </p>
-      </section>
-
-      <Suspense fallback={<Skeleton className="h-44 w-full rounded-xl" />}>
-        <AccountStatusCard />
+    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 py-6">
+      <Suspense
+        fallback={
+          <div className="flex flex-col gap-4">
+            <Skeleton className="h-24 w-full rounded-xl" />
+            <Skeleton className="h-48 w-full rounded-xl" />
+            <Skeleton className="h-48 w-full rounded-xl" />
+          </div>
+        }
+      >
+        <FeedWorkspace />
       </Suspense>
     </div>
   );

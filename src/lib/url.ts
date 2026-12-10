@@ -24,3 +24,19 @@ export function formatUrlDisplay(raw: string): string {
     return raw;
   }
 }
+
+export function getSafeReturnPath(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (
+    !trimmed.startsWith("/") ||
+    trimmed.startsWith("//") ||
+    trimmed.startsWith("/\\")
+  ) {
+    return null;
+  }
+  if (trimmed === "/login" || trimmed === "/register") {
+    return null;
+  }
+  return trimmed;
+}

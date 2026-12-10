@@ -1,6 +1,6 @@
 "use server";
 
-import { and, count, eq, isNull } from "drizzle-orm";
+import { and, count, eq, isNull, or, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { db } from "@/db";
@@ -13,6 +13,7 @@ import {
   postAttachments,
   postLikes,
   posts,
+  user,
 } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { verifyMediaReceipt, type MediaUploadReceiptPayload } from "@/lib/media-receipt";
@@ -231,23 +232,34 @@ export async function togglePostLikeAction(
     return { ok: false, error: "Post not found." };
   }
 
-  const target = await db
-    .select({ id: posts.id })
-    .from(posts)
-    .where(
-      and(
-        eq(posts.id, postId),
-        eq(posts.status, "published"),
-        isNull(posts.deletedAt)
-      )
+  const activeAuthorCondition = or(
+    eq(user.banned, false),
+    and(
+      eq(user.banned, true),
+      sql`${user.banExpires} IS NOT NULL AND ${user.banExpires} < NOW()`
     )
-    .limit(1);
-
-  if (target.length === 0) {
-    return { ok: false, error: "Post not found." };
-  }
+  );
 
   const result = await db.transaction(async (tx) => {
+    const target = await tx
+      .select({ id: posts.id })
+      .from(posts)
+      .innerJoin(user, eq(posts.authorId, user.id))
+      .where(
+        and(
+          eq(posts.id, postId),
+          eq(posts.status, "published"),
+          isNull(posts.deletedAt),
+          activeAuthorCondition
+        )
+      )
+      .for("update", { of: posts })
+      .limit(1);
+
+    if (target.length === 0) {
+      return null;
+    }
+
     const deleted = await tx
       .delete(postLikes)
       .where(
@@ -274,6 +286,10 @@ export async function togglePostLikeAction(
       likeCount: Number(countRow?.value ?? 0),
     };
   });
+
+  if (!result) {
+    return { ok: false, error: "Post not found." };
+  }
 
   revalidatePath(`/posts/${postId}`);
   return { ok: true, liked: result.liked, likeCount: result.likeCount };
@@ -327,11 +343,19 @@ export async function createCommentAction(
   const target = await db
     .select({ id: posts.id })
     .from(posts)
+    .innerJoin(user, eq(posts.authorId, user.id))
     .where(
       and(
         eq(posts.id, data.postId),
         eq(posts.status, "published"),
-        isNull(posts.deletedAt)
+        isNull(posts.deletedAt),
+        or(
+          eq(user.banned, false),
+          and(
+            eq(user.banned, true),
+            sql`${user.banExpires} IS NOT NULL AND ${user.banExpires} < NOW()`
+          )
+        )
       )
     )
     .limit(1);

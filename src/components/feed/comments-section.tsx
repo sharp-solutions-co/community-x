@@ -139,13 +139,17 @@ export function CommentsSection({
     event.preventDefault();
     if (submitting || uploading) return;
 
+    const submittedBody = body;
+    const submittedExternalUrl = externalUrl;
+    const submittedReceipt = uploadedImage?.receipt ?? null;
+
     setSubmitting(true);
     try {
       const result = await createCommentAction({
         postId,
-        body,
-        externalUrl,
-        imageReceipt: uploadedImage?.receipt ?? null,
+        body: submittedBody,
+        externalUrl: submittedExternalUrl,
+        imageReceipt: submittedReceipt,
       });
 
       if (!result.ok) {
@@ -153,10 +157,18 @@ export function CommentsSection({
         return;
       }
 
-      setBody("");
-      setExternalUrl("");
+      setBody((prev) => (prev === submittedBody ? "" : prev));
+      setExternalUrl((prev) => (prev === submittedExternalUrl ? "" : prev));
       setShowLinkInput(false);
-      removeImage();
+      setUploadedImage((prev) => {
+        if (prev?.receipt === submittedReceipt) {
+          if (prev?.previewUrl) {
+            URL.revokeObjectURL(prev.previewUrl);
+          }
+          return null;
+        }
+        return prev;
+      });
       toast.success("Comment posted.");
       await queryClient.invalidateQueries({ queryKey: ["comments", postId] });
       await queryClient.invalidateQueries({ queryKey: ["posts"] });
@@ -199,6 +211,7 @@ export function CommentsSection({
               <Textarea
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
+                disabled={submitting}
                 rows={3}
                 placeholder="Write a comment..."
                 aria-label="Comment text"
@@ -210,6 +223,7 @@ export function CommentsSection({
                   type="url"
                   value={externalUrl}
                   onChange={(e) => setExternalUrl(e.target.value)}
+                  disabled={submitting}
                   placeholder="https://example.com"
                   aria-label="Optional link URL"
                   className="min-h-11 text-base sm:text-sm"
@@ -227,6 +241,7 @@ export function CommentsSection({
                     type="button"
                     variant="destructive"
                     size="icon"
+                    disabled={submitting}
                     onClick={removeImage}
                     aria-label="Remove attached image"
                     className="absolute top-1 right-1 min-h-11 min-w-11"
@@ -249,7 +264,7 @@ export function CommentsSection({
                   <Button
                     type="button"
                     variant="outline"
-                    disabled={uploading}
+                    disabled={uploading || submitting}
                     onClick={() => fileInputRef.current?.click()}
                     className="min-h-11"
                   >
@@ -259,6 +274,7 @@ export function CommentsSection({
                   <Button
                     type="button"
                     variant="outline"
+                    disabled={submitting}
                     onClick={() => setShowLinkInput((prev) => !prev)}
                     className="min-h-11"
                   >
@@ -283,7 +299,7 @@ export function CommentsSection({
                 Sign in to leave a comment or attach an image.
               </p>
               <Link
-                href="/login"
+                href={`/login?next=${encodeURIComponent(`/posts/${postId}#comments`)}`}
                 className={buttonVariants({
                   variant: "outline",
                   className: "min-h-11 w-full sm:w-auto",

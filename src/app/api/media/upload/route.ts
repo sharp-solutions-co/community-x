@@ -3,12 +3,13 @@ import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import sharp from "sharp";
 import { auth } from "@/lib/auth";
-import { signMediaReceipt } from "@/lib/media-receipt";
+import { getMediaSigningSecret, signMediaReceipt } from "@/lib/media-receipt";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { putMediaObject, sanitizeFilename } from "@/lib/storage";
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
+const MAX_UPLOAD_BODY_BYTES = MAX_PDF_BYTES + 256 * 1024;
 const MAX_INPUT_PIXELS = 25_000_000;
 
 const ALLOWED_IMAGE_MIMES = new Set([
@@ -42,9 +43,51 @@ export async function POST(request: Request) {
     );
   }
 
+  try {
+    getMediaSigningSecret();
+  } catch {
+    return NextResponse.json(
+      { error: "Media uploads are not configured." },
+      { status: 503 }
+    );
+  }
+
+  const contentLengthRaw = request.headers.get("content-length");
+  if (contentLengthRaw) {
+    const contentLength = Number(contentLengthRaw);
+    if (Number.isFinite(contentLength) && contentLength > MAX_UPLOAD_BODY_BYTES) {
+      return NextResponse.json(
+        { error: "Upload payload exceeds maximum allowed size." },
+        { status: 413 }
+      );
+    }
+  }
+
   let formData: FormData;
   try {
-    formData = await request.formData();
+    if (request.body) {
+      const reader = request.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let totalBytes = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        totalBytes += value.byteLength;
+        if (totalBytes > MAX_UPLOAD_BODY_BYTES) {
+          await reader.cancel();
+          return NextResponse.json(
+            { error: "Upload payload exceeds maximum allowed size." },
+            { status: 413 }
+          );
+        }
+        chunks.push(value);
+      }
+      formData = await new Response(Buffer.concat(chunks), {
+        headers: request.headers,
+      }).formData();
+    } else {
+      formData = await request.formData();
+    }
   } catch {
     return NextResponse.json(
       { error: "Invalid multipart form data." },

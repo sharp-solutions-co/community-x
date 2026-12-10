@@ -27,7 +27,8 @@ const optionalUrlSchema = z
     (val) => val === "" || (isSafeHttpUrl(val) && /^https?:\/\//i.test(val)),
     "Enter a valid http:// or https:// URL."
   )
-  .transform((val) => (val === "" ? null : new URL(val).href));
+  .transform((val) => (val === "" ? null : new URL(val).toString()))
+  .default(null);
 
 const optionalTextSchema = (max: number) =>
   z
@@ -47,7 +48,7 @@ const basePostFields = {
     .trim()
     .min(10, "Details must be at least 10 characters.")
     .max(5000, "Details must be 5000 characters or fewer."),
-  externalUrl: optionalUrlSchema.default(""),
+  externalUrl: optionalUrlSchema,
   attachmentReceipts: z.array(z.string().min(1)).max(4).default([]),
 };
 
@@ -88,7 +89,7 @@ export const createEventPostSchema = z
       .optional()
       .default(""),
     venue: optionalTextSchema(160),
-    externalUrl: optionalUrlSchema.default(""),
+    externalUrl: optionalUrlSchema,
     isPinned: z.boolean().default(false),
   })
   .superRefine((data, ctx) => {
@@ -122,7 +123,7 @@ export const createEventPostSchema = z
 export const createNewsPostSchema = z.object({
   type: z.literal("news"),
   ...basePostFields,
-  externalUrl: optionalUrlSchema.default(""),
+  externalUrl: optionalUrlSchema,
   isPinned: z.boolean().default(false),
 });
 
@@ -191,7 +192,7 @@ export const createCommentSchema = z
       .trim()
       .max(2000, "Comment must be 2000 characters or fewer.")
       .default(""),
-    externalUrl: optionalUrlSchema.default(""),
+    externalUrl: optionalUrlSchema,
     imageReceipt: z.string().min(1).nullable().default(null),
   })
   .refine(

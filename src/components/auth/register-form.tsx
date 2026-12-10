@@ -30,7 +30,7 @@ import {
 
 const initialState: ActionState = {};
 
-export function RegisterForm() {
+export function RegisterForm({ nextPath = null }: { nextPath?: string | null }) {
   const [state, formAction, pending] = useActionState(
     registerWithPhoneAction,
     initialState
@@ -65,6 +65,11 @@ export function RegisterForm() {
             value={isPublicPhone ? "public" : "private"}
           />
 
+          <input
+            type="hidden"
+            name="next"
+            value={nextPath ?? ""}
+          />
           <FieldGroup>
             <Field data-invalid={Boolean(state.fieldErrors?.name)}>
               <FieldLabel htmlFor="register-name">Full name</FieldLabel>
@@ -172,7 +177,11 @@ export function RegisterForm() {
         <p className="text-sm text-muted-foreground">
           Already have an account?{" "}
           <Link
-            href="/login"
+            href={
+              nextPath
+                ? `/login?next=${encodeURIComponent(nextPath)}`
+                : "/login"
+            }
             className="inline-flex min-h-11 items-center px-1 font-medium text-foreground underline underline-offset-4 hover:text-primary"
           >
             Sign in

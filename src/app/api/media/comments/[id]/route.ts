@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
@@ -20,6 +21,8 @@ export async function GET(
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
+  const postAuthor = alias(user, "post_author");
+
   const rows = await db
     .select({
       comment: {
@@ -37,10 +40,15 @@ export async function GET(
         banned: user.banned,
         banExpires: user.banExpires,
       },
+      postAuthor: {
+        banned: postAuthor.banned,
+        banExpires: postAuthor.banExpires,
+      },
     })
     .from(comments)
     .innerJoin(posts, eq(comments.postId, posts.id))
     .innerJoin(user, eq(comments.authorId, user.id))
+    .innerJoin(postAuthor, eq(posts.authorId, postAuthor.id))
     .where(eq(comments.id, id))
     .limit(1);
 
@@ -59,15 +67,20 @@ export async function GET(
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
+  const now = new Date();
   const isBanned =
     row.author.banned &&
-    (!row.author.banExpires || row.author.banExpires > new Date());
+    (!row.author.banExpires || row.author.banExpires > now);
+  const isPostAuthorBanned =
+    row.postAuthor.banned &&
+    (!row.postAuthor.banExpires || row.postAuthor.banExpires > now);
   const isVisible =
     row.post.status === "published" &&
     row.post.deletedAt === null &&
     row.comment.status === "published" &&
     row.comment.deletedAt === null &&
-    !isBanned;
+    !isBanned &&
+    !isPostAuthorBanned;
 
   if (!isVisible) {
     const session = await auth.api.getSession({ headers: await headers() });
@@ -102,7 +115,7 @@ export async function GET(
         "Content-Type": mimeType,
         "Content-Disposition": "inline",
         "X-Content-Type-Options": "nosniff",
-        "Cache-Control": "private, max-age=300",
+        "Cache-Control": "private, no-store",
       },
     });
   } catch {

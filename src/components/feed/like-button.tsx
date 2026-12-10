@@ -18,9 +18,20 @@ export function LikeButton({
   initialCount: number;
 }) {
   const queryClient = useQueryClient();
+  const [prevProps, setPrevProps] = useState({ initialLiked, initialCount });
   const [liked, setLiked] = useState(initialLiked);
   const [count, setCount] = useState(initialCount);
   const [pending, setPending] = useState(false);
+
+  if (
+    !pending &&
+    (prevProps.initialLiked !== initialLiked ||
+      prevProps.initialCount !== initialCount)
+  ) {
+    setPrevProps({ initialLiked, initialCount });
+    setLiked(initialLiked);
+    setCount(initialCount);
+  }
 
   async function handleToggle() {
     if (pending) return;
@@ -43,6 +54,7 @@ export function LikeButton({
         return;
       }
 
+      setPrevProps({ initialLiked, initialCount });
       setLiked(result.liked);
       setCount(result.likeCount);
 

@@ -9,6 +9,7 @@ import { user } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { phoneToPlaceholderEmail } from "@/lib/phone";
 import { consumeRateLimit, extractClientIp } from "@/lib/rate-limit";
+import { getSafeReturnPath } from "@/lib/url";
 import { registerSchema, updateAccountSchema } from "./schemas";
 
 export type ActionState = {
@@ -123,7 +124,12 @@ export async function registerWithPhoneAction(
     return { error: "Could not create your account. Please try again." };
   }
 
-  redirect("/account");
+  const nextPath = getSafeReturnPath(
+    typeof formData.get("next") === "string"
+      ? (formData.get("next") as string)
+      : null
+  );
+  redirect(nextPath ?? "/account");
 }
 
 export async function updateAccountAction(

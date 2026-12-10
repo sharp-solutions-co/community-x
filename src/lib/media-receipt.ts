@@ -21,8 +21,9 @@ const receiptPayloadSchema = z.object({
 
 export type MediaUploadReceiptPayload = z.infer<typeof receiptPayloadSchema>;
 
-function getSigningSecret(): string {
-  const secret = process.env.BETTER_AUTH_SECRET?.trim();
+export function getMediaSigningSecret(): string {
+  const secret =
+    process.env.BETTER_AUTH_SECRET?.trim() || process.env.AUTH_SECRET?.trim();
   if (!secret) {
     throw new Error("BETTER_AUTH_SECRET is required for media receipts.");
   }
@@ -33,7 +34,7 @@ export function signMediaReceipt(payload: MediaUploadReceiptPayload): string {
   const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString(
     "base64url"
   );
-  const sig = createHmac("sha256", getSigningSecret())
+  const sig = createHmac("sha256", getMediaSigningSecret())
     .update(encoded)
     .digest("base64url");
   return `${encoded}.${sig}`;
@@ -48,7 +49,7 @@ export function verifyMediaReceipt(
   const [encoded, providedSig] = parts;
   if (!encoded || !providedSig) return null;
 
-  const expectedSig = createHmac("sha256", getSigningSecret())
+  const expectedSig = createHmac("sha256", getMediaSigningSecret())
     .update(encoded)
     .digest("base64url");
 

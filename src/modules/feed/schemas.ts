@@ -24,14 +24,18 @@ const optionalUrlSchema = z
   .trim()
   .refine((val) => {
     if (val === "") return true;
+    if (!/^https?:\/\//i.test(val)) return false;
     try {
       const parsed = new URL(val);
-      return parsed.protocol === "http:" || parsed.protocol === "https:";
+      return (
+        (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+        Boolean(parsed.hostname)
+      );
     } catch {
       return false;
     }
   }, "Enter a valid http:// or https:// URL.")
-  .transform((val) => (val === "" ? null : val));
+  .transform((val) => (val === "" ? null : new URL(val).href));
 
 const optionalTextSchema = (max: number) =>
   z

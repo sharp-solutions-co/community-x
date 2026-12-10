@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isSafeHttpUrl } from "@/lib/url";
 
 export const postTypeSchema = z.enum([
   "job",
@@ -22,19 +23,10 @@ export const feedFilterSchema = z.enum([
 const optionalUrlSchema = z
   .string()
   .trim()
-  .refine((val) => {
-    if (val === "") return true;
-    if (!/^https?:\/\//i.test(val)) return false;
-    try {
-      const parsed = new URL(val);
-      return (
-        (parsed.protocol === "http:" || parsed.protocol === "https:") &&
-        Boolean(parsed.hostname)
-      );
-    } catch {
-      return false;
-    }
-  }, "Enter a valid http:// or https:// URL.")
+  .refine(
+    (val) => val === "" || (isSafeHttpUrl(val) && /^https?:\/\//i.test(val)),
+    "Enter a valid http:// or https:// URL."
+  )
   .transform((val) => (val === "" ? null : new URL(val).href));
 
 const optionalTextSchema = (max: number) =>
@@ -55,6 +47,8 @@ const basePostFields = {
     .trim()
     .min(10, "Details must be at least 10 characters.")
     .max(5000, "Details must be 5000 characters or fewer."),
+  externalUrl: optionalUrlSchema.default(""),
+  attachmentReceipts: z.array(z.string().min(1)).max(4).default([]),
 };
 
 export const createJobPostSchema = z.object({
@@ -189,6 +183,26 @@ export const createPostSchema = z.discriminatedUnion("type", [
   createLifeEventPostSchema,
 ]);
 
+export const createCommentSchema = z
+  .object({
+    postId: z.string().uuid("Invalid post ID."),
+    body: z
+      .string()
+      .trim()
+      .max(2000, "Comment must be 2000 characters or fewer.")
+      .default(""),
+    externalUrl: optionalUrlSchema.default(""),
+    imageReceipt: z.string().min(1).nullable().default(null),
+  })
+  .refine(
+    (data) => data.body.length > 0 || data.imageReceipt !== null,
+    {
+      message: "Write a comment or attach an image.",
+      path: ["body"],
+    }
+  );
+
 export type PostType = z.infer<typeof postTypeSchema>;
 export type FeedFilter = z.infer<typeof feedFilterSchema>;
 export type CreatePostInput = z.infer<typeof createPostSchema>;
+export type CreateCommentInput = z.infer<typeof createCommentSchema>;

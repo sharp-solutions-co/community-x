@@ -1,11 +1,14 @@
-import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import {
+  comments,
   eventNewsPosts,
   jobPosts,
   lifeEvents,
   matrimonialPosts,
+  postAttachments,
+  postLikes,
   posts,
   user,
 } from "@/db/schema";
@@ -17,11 +20,23 @@ const cursorPayloadSchema = z.object({
   id: z.string().uuid(),
 });
 
+export type PostAttachmentDTO = {
+  id: string;
+  kind: "image" | "pdf";
+  originalName: string;
+  mimeType: string;
+  byteSize: number;
+  width: number | null;
+  height: number | null;
+  url: string;
+};
+
 export type FeedPostDTO = {
   id: string;
   type: PostType;
   title: string;
   body: string;
+  externalUrl: string | null;
   createdAt: string;
   author: {
     id: string;
@@ -29,6 +44,10 @@ export type FeedPostDTO = {
     role: string;
     phoneNumber: string | null;
   };
+  attachments: PostAttachmentDTO[];
+  likeCount: number;
+  commentCount: number;
+  likedByMe: boolean;
   job: {
     intent: "hiring" | "seeking";
     companyOrPerson: string | null;
@@ -76,6 +95,27 @@ export type FeedPageResult = {
   nextCursor: string | null;
 };
 
+export type CommentDTO = {
+  id: string;
+  postId: string;
+  body: string;
+  externalUrl: string | null;
+  imageUrl: string | null;
+  imageWidth: number | null;
+  imageHeight: number | null;
+  createdAt: string;
+  author: {
+    id: string;
+    name: string;
+    role: string;
+  };
+};
+
+export type CommentsPageResult = {
+  items: CommentDTO[];
+  nextCursor: string | null;
+};
+
 export type LifeEventSidebarItem = {
   id: string;
   type: "newborn" | "obituary";
@@ -112,8 +152,177 @@ export function decodeCursor(
 
 const activeAuthorCondition = or(
   eq(user.banned, false),
-  and(eq(user.banned, true), sql`${user.banExpires} IS NOT NULL AND ${user.banExpires} < NOW()`)
+  and(
+    eq(user.banned, true),
+    sql`${user.banExpires} IS NOT NULL AND ${user.banExpires} < NOW()`
+  )
 );
+
+type RawJoinedPostRow = {
+  post: {
+    id: string;
+    type: PostType;
+    title: string;
+    body: string;
+    externalUrl: string | null;
+    createdAt: Date;
+  };
+  author: {
+    id: string;
+    name: string;
+    role: string;
+    phoneNumber: string;
+    phoneVisibility: "public" | "private";
+  };
+  job: FeedPostDTO["job"];
+  eventNews: {
+    startsAt: Date | null;
+    endsAt: Date | null;
+    venue: string | null;
+    externalUrl: string | null;
+    isPinned: boolean;
+  } | null;
+  matrimonial: FeedPostDTO["matrimonial"];
+  lifeEvent: FeedPostDTO["lifeEvent"];
+};
+
+async function enrichFeedPosts(
+  rows: RawJoinedPostRow[],
+  viewerId?: string | null
+): Promise<FeedPostDTO[]> {
+  if (rows.length === 0) return [];
+
+  const postIds = rows.map((r) => r.post.id);
+
+  const [attachmentRows, likeCountRows, commentCountRows, viewerLikeRows] =
+    await Promise.all([
+      db
+        .select({
+          id: postAttachments.id,
+          postId: postAttachments.postId,
+          kind: postAttachments.kind,
+          originalName: postAttachments.originalName,
+          mimeType: postAttachments.mimeType,
+          byteSize: postAttachments.byteSize,
+          width: postAttachments.width,
+          height: postAttachments.height,
+        })
+        .from(postAttachments)
+        .where(inArray(postAttachments.postId, postIds))
+        .orderBy(asc(postAttachments.sortOrder), asc(postAttachments.id)),
+      db
+        .select({
+          postId: postLikes.postId,
+          count: count(),
+        })
+        .from(postLikes)
+        .where(inArray(postLikes.postId, postIds))
+        .groupBy(postLikes.postId),
+      db
+        .select({
+          postId: comments.postId,
+          count: count(),
+        })
+        .from(comments)
+        .innerJoin(user, eq(comments.authorId, user.id))
+        .where(
+          and(
+            inArray(comments.postId, postIds),
+            eq(comments.status, "published"),
+            isNull(comments.deletedAt),
+            activeAuthorCondition
+          )
+        )
+        .groupBy(comments.postId),
+      viewerId
+        ? db
+            .select({ postId: postLikes.postId })
+            .from(postLikes)
+            .where(
+              and(
+                inArray(postLikes.postId, postIds),
+                eq(postLikes.userId, viewerId)
+              )
+            )
+        : Promise.resolve([]),
+    ]);
+
+  const attachmentsByPost = new Map<string, PostAttachmentDTO[]>();
+  for (const att of attachmentRows) {
+    const list = attachmentsByPost.get(att.postId) ?? [];
+    list.push({
+      id: att.id,
+      kind: att.kind,
+      originalName: att.originalName,
+      mimeType: att.mimeType,
+      byteSize: att.byteSize,
+      width: att.width,
+      height: att.height,
+      url: `/api/media/attachments/${att.id}`,
+    });
+    attachmentsByPost.set(att.postId, list);
+  }
+
+  const likesByPost = new Map<string, number>();
+  for (const row of likeCountRows) {
+    likesByPost.set(row.postId, Number(row.count));
+  }
+
+  const commentsByPost = new Map<string, number>();
+  for (const row of commentCountRows) {
+    commentsByPost.set(row.postId, Number(row.count));
+  }
+
+  const viewerLikedSet = new Set(viewerLikeRows.map((r) => r.postId));
+
+  return rows.map((row) => ({
+    id: row.post.id,
+    type: row.post.type,
+    title: row.post.title,
+    body: row.post.body,
+    externalUrl: row.post.externalUrl ?? row.eventNews?.externalUrl ?? null,
+    createdAt: row.post.createdAt.toISOString(),
+    author: {
+      id: row.author.id,
+      name: row.author.name,
+      role: row.author.role,
+      phoneNumber: canViewPhone(viewerId, {
+        id: row.author.id,
+        phoneVisibility: row.author.phoneVisibility,
+      })
+        ? row.author.phoneNumber
+        : null,
+    },
+    attachments: attachmentsByPost.get(row.post.id) ?? [],
+    likeCount: likesByPost.get(row.post.id) ?? 0,
+    commentCount: commentsByPost.get(row.post.id) ?? 0,
+    likedByMe: viewerLikedSet.has(row.post.id),
+    job: row.post.type === "job" && row.job ? row.job : null,
+    eventNews:
+      (row.post.type === "event" || row.post.type === "news") && row.eventNews
+        ? {
+            startsAt: row.eventNews.startsAt
+              ? row.eventNews.startsAt.toISOString()
+              : null,
+            endsAt: row.eventNews.endsAt
+              ? row.eventNews.endsAt.toISOString()
+              : null,
+            venue: row.eventNews.venue,
+            externalUrl: row.eventNews.externalUrl,
+            isPinned: row.eventNews.isPinned,
+          }
+        : null,
+    matrimonial:
+      row.post.type === "matrimonial" && row.matrimonial
+        ? row.matrimonial
+        : null,
+    lifeEvent:
+      (row.post.type === "newborn" || row.post.type === "obituary") &&
+      row.lifeEvent
+        ? row.lifeEvent
+        : null,
+  }));
+}
 
 export async function getFeedPage({
   filter = "all",
@@ -154,6 +363,7 @@ export async function getFeedPage({
         type: posts.type,
         title: posts.title,
         body: posts.body,
+        externalUrl: posts.externalUrl,
         createdAt: posts.createdAt,
       },
       author: {
@@ -212,49 +422,7 @@ export async function getFeedPage({
   const hasMore = rows.length > safeLimit;
   const pageRows = hasMore ? rows.slice(0, safeLimit) : rows;
   const lastRow = pageRows.at(-1);
-
-  const items: FeedPostDTO[] = pageRows.map((row) => ({
-    id: row.post.id,
-    type: row.post.type,
-    title: row.post.title,
-    body: row.post.body,
-    createdAt: row.post.createdAt.toISOString(),
-    author: {
-      id: row.author.id,
-      name: row.author.name,
-      role: row.author.role,
-      phoneNumber: canViewPhone(viewerId, {
-        id: row.author.id,
-        phoneVisibility: row.author.phoneVisibility,
-      })
-        ? row.author.phoneNumber
-        : null,
-    },
-    job: row.post.type === "job" && row.job ? row.job : null,
-    eventNews:
-      (row.post.type === "event" || row.post.type === "news") && row.eventNews
-        ? {
-            startsAt: row.eventNews.startsAt
-              ? row.eventNews.startsAt.toISOString()
-              : null,
-            endsAt: row.eventNews.endsAt
-              ? row.eventNews.endsAt.toISOString()
-              : null,
-            venue: row.eventNews.venue,
-            externalUrl: row.eventNews.externalUrl,
-            isPinned: row.eventNews.isPinned,
-          }
-        : null,
-    matrimonial:
-      row.post.type === "matrimonial" && row.matrimonial
-        ? row.matrimonial
-        : null,
-    lifeEvent:
-      (row.post.type === "newborn" || row.post.type === "obituary") &&
-      row.lifeEvent
-        ? row.lifeEvent
-        : null,
-  }));
+  const items = await enrichFeedPosts(pageRows, viewerId);
 
   return {
     items,
@@ -325,6 +493,7 @@ export async function getPostById(
         type: posts.type,
         title: posts.title,
         body: posts.body,
+        externalUrl: posts.externalUrl,
         createdAt: posts.createdAt,
       },
       author: {
@@ -358,6 +527,7 @@ export async function getPostById(
         maritalStatus: matrimonialPosts.maritalStatus,
         city: matrimonialPosts.city,
         education: matrimonialPosts.education,
+        profession: matrimonialPosts.occupation,
         occupation: matrimonialPosts.occupation,
         preferences: matrimonialPosts.preferences,
         isClosed: matrimonialPosts.isClosed,
@@ -387,48 +557,100 @@ export async function getPostById(
     .limit(1);
 
   if (rows.length === 0) return null;
-  const row = rows[0];
+  const [enriched] = await enrichFeedPosts(rows, viewerId);
+  return enriched ?? null;
+}
+
+export async function getPostComments({
+  postId,
+  cursor,
+  limit = 20,
+}: {
+  postId: string;
+  cursor?: string | null;
+  limit?: number;
+}): Promise<CommentsPageResult | null> {
+  const isUuid =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      postId
+    );
+  if (!isUuid) return null;
+
+  const parent = await db
+    .select({ id: posts.id })
+    .from(posts)
+    .innerJoin(user, eq(posts.authorId, user.id))
+    .where(
+      and(
+        eq(posts.id, postId),
+        eq(posts.status, "published"),
+        isNull(posts.deletedAt),
+        activeAuthorCondition
+      )
+    )
+    .limit(1);
+
+  if (parent.length === 0) return null;
+
+  const safeLimit = Math.min(Math.max(Math.trunc(limit), 1), 50);
+  const decodedCursor = decodeCursor(cursor);
+
+  const conditions = [
+    eq(comments.postId, postId),
+    eq(comments.status, "published"),
+    isNull(comments.deletedAt),
+    activeAuthorCondition,
+  ];
+
+  if (decodedCursor) {
+    conditions.push(
+      sql`(${comments.createdAt}, ${comments.id}) > (${decodedCursor.createdAt.toISOString()}::timestamptz, ${decodedCursor.id}::uuid)`
+    );
+  }
+
+  const rows = await db
+    .select({
+      id: comments.id,
+      postId: comments.postId,
+      body: comments.body,
+      externalUrl: comments.externalUrl,
+      imageStorageKey: comments.imageStorageKey,
+      imageWidth: comments.imageWidth,
+      imageHeight: comments.imageHeight,
+      createdAt: comments.createdAt,
+      authorId: user.id,
+      authorName: user.name,
+      authorRole: user.role,
+    })
+    .from(comments)
+    .innerJoin(user, eq(comments.authorId, user.id))
+    .where(and(...conditions))
+    .orderBy(asc(comments.createdAt), asc(comments.id))
+    .limit(safeLimit + 1);
+
+  const hasMore = rows.length > safeLimit;
+  const pageRows = hasMore ? rows.slice(0, safeLimit) : rows;
+  const lastRow = pageRows.at(-1);
 
   return {
-    id: row.post.id,
-    type: row.post.type,
-    title: row.post.title,
-    body: row.post.body,
-    createdAt: row.post.createdAt.toISOString(),
-    author: {
-      id: row.author.id,
-      name: row.author.name,
-      role: row.author.role,
-      phoneNumber: canViewPhone(viewerId, {
-        id: row.author.id,
-        phoneVisibility: row.author.phoneVisibility,
-      })
-        ? row.author.phoneNumber
-        : null,
-    },
-    job: row.post.type === "job" && row.job ? row.job : null,
-    eventNews:
-      (row.post.type === "event" || row.post.type === "news") && row.eventNews
-        ? {
-            startsAt: row.eventNews.startsAt
-              ? row.eventNews.startsAt.toISOString()
-              : null,
-            endsAt: row.eventNews.endsAt
-              ? row.eventNews.endsAt.toISOString()
-              : null,
-            venue: row.eventNews.venue,
-            externalUrl: row.eventNews.externalUrl,
-            isPinned: row.eventNews.isPinned,
-          }
-        : null,
-    matrimonial:
-      row.post.type === "matrimonial" && row.matrimonial
-        ? row.matrimonial
-        : null,
-    lifeEvent:
-      (row.post.type === "newborn" || row.post.type === "obituary") &&
-      row.lifeEvent
-        ? row.lifeEvent
+    items: pageRows.map((row) => ({
+      id: row.id,
+      postId: row.postId,
+      body: row.body,
+      externalUrl: row.externalUrl,
+      imageUrl: row.imageStorageKey ? `/api/media/comments/${row.id}` : null,
+      imageWidth: row.imageWidth,
+      imageHeight: row.imageHeight,
+      createdAt: row.createdAt.toISOString(),
+      author: {
+        id: row.authorId,
+        name: row.authorName,
+        role: row.authorRole,
+      },
+    })),
+    nextCursor:
+      hasMore && lastRow
+        ? encodeCursor(lastRow.createdAt, lastRow.id)
         : null,
   };
 }

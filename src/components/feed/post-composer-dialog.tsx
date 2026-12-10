@@ -1,9 +1,9 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, Plus } from "lucide-react";
+import { AlertCircle, FileText, Paperclip, Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -84,6 +84,14 @@ const maritalStatusItems: Record<string, string> = {
   widowed: "Widowed",
 };
 
+type UploadedAttachment = {
+  receipt: string;
+  kind: "image" | "pdf";
+  originalName: string;
+  byteSize: number;
+  previewUrl: string | null;
+};
+
 export function PostComposerDialog({
   canPublishOfficial,
 }: {
@@ -91,10 +99,13 @@ export function PostComposerDialog({
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [open, setOpen] = useState(false);
   const [type, setType] = useState<PostType>("job");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
+  const [attachments, setAttachments] = useState<UploadedAttachment[]>([]);
+  const [uploadingFiles, setUploadingFiles] = useState(false);
 
   const [jobIntent, setJobIntent] = useState<"hiring" | "seeking">("hiring");
   const [companyOrPerson, setCompanyOrPerson] = useState("");
@@ -157,15 +168,87 @@ export function PostComposerDialog({
     setEventDate("");
     setLifeLocation("");
     setMemorialDetails("");
+    for (const item of attachments) {
+      if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+    }
+    setAttachments([]);
     setError(null);
     setFieldErrors({});
   }
 
+  async function handleFilePick(event: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    if (files.length === 0) return;
+
+    const remainingSlots = 4 - attachments.length;
+    if (remainingSlots <= 0) {
+      toast.error("You can attach up to 4 files per post.");
+      return;
+    }
+
+    const batch = files.slice(0, remainingSlots);
+    setUploadingFiles(true);
+    try {
+      for (const file of batch) {
+        const formData = new FormData();
+        formData.append("file", file);
+        formData.append("scope", "post");
+
+        const res = await fetch("/api/media/upload", {
+          method: "POST",
+          body: formData,
+        });
+        const json = (await res.json()) as {
+          receipt?: string;
+          kind?: "image" | "pdf";
+          originalName?: string;
+          byteSize?: number;
+          error?: string;
+        };
+
+        if (!res.ok || !json.receipt || !json.kind) {
+          toast.error(json.error ?? `Failed to upload ${file.name}.`);
+          continue;
+        }
+
+        setAttachments((prev) => [
+          ...prev,
+          {
+            receipt: json.receipt!,
+            kind: json.kind!,
+            originalName: json.originalName ?? file.name,
+            byteSize: json.byteSize ?? file.size,
+            previewUrl:
+              json.kind === "image" ? URL.createObjectURL(file) : null,
+          },
+        ]);
+      }
+    } catch {
+      toast.error("Could not upload one or more files.");
+    } finally {
+      setUploadingFiles(false);
+    }
+  }
+
+  function removeAttachment(index: number) {
+    setAttachments((prev) => {
+      const target = prev[index];
+      if (target?.previewUrl) {
+        URL.revokeObjectURL(target.previewUrl);
+      }
+      return prev.filter((_, i) => i !== index);
+    });
+  }
+
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (pending || uploadingFiles) return;
     setError(null);
     setFieldErrors({});
     setPending(true);
+
+    const attachmentReceipts = attachments.map((att) => att.receipt);
 
     let payload: CreatePostInput;
     if (type === "job") {
@@ -173,6 +256,8 @@ export function PostComposerDialog({
         type: "job",
         title,
         body,
+        externalUrl,
+        attachmentReceipts,
         intent: jobIntent,
         companyOrPerson,
         location: jobLocation,
@@ -192,6 +277,7 @@ export function PostComposerDialog({
         type: "event",
         title,
         body,
+        attachmentReceipts,
         startsAt: toIso(startsAt),
         endsAt: toIso(endsAt),
         venue,
@@ -203,6 +289,7 @@ export function PostComposerDialog({
         type: "news",
         title,
         body,
+        attachmentReceipts,
         externalUrl,
         isPinned: false,
       };
@@ -211,6 +298,8 @@ export function PostComposerDialog({
         type: "matrimonial",
         title,
         body,
+        externalUrl,
+        attachmentReceipts,
         lookingFor,
         postedFor,
         age: Number(age),
@@ -226,6 +315,8 @@ export function PostComposerDialog({
         type,
         title,
         body,
+        externalUrl,
+        attachmentReceipts,
         honoreeName,
         familyName,
         eventDate,
@@ -524,41 +615,7 @@ export function PostComposerDialog({
                     <FieldError>{fieldErrors.venue}</FieldError>
                   )}
                 </Field>
-
-                <Field data-invalid={Boolean(fieldErrors.externalUrl)}>
-                  <FieldLabel htmlFor="event-url">Link (optional)</FieldLabel>
-                  <Input
-                    id="event-url"
-                    type="url"
-                    value={externalUrl}
-                    onChange={(e) => setExternalUrl(e.target.value)}
-                    placeholder="https://..."
-                    aria-invalid={Boolean(fieldErrors.externalUrl)}
-                    className="min-h-11 text-base sm:text-sm"
-                  />
-                  {fieldErrors.externalUrl && (
-                    <FieldError>{fieldErrors.externalUrl}</FieldError>
-                  )}
-                </Field>
               </>
-            )}
-
-            {type === "news" && (
-              <Field data-invalid={Boolean(fieldErrors.externalUrl)}>
-                <FieldLabel htmlFor="news-url">Reference link (optional)</FieldLabel>
-                <Input
-                  id="news-url"
-                  type="url"
-                  value={externalUrl}
-                  onChange={(e) => setExternalUrl(e.target.value)}
-                  placeholder="https://..."
-                  aria-invalid={Boolean(fieldErrors.externalUrl)}
-                  className="min-h-11 text-base sm:text-sm"
-                />
-                {fieldErrors.externalUrl && (
-                  <FieldError>{fieldErrors.externalUrl}</FieldError>
-                )}
-              </Field>
             )}
 
             {type === "matrimonial" && (
@@ -845,10 +902,96 @@ export function PostComposerDialog({
               />
               {fieldErrors.body && <FieldError>{fieldErrors.body}</FieldError>}
             </Field>
+
+            <Field data-invalid={Boolean(fieldErrors.externalUrl)}>
+              <FieldLabel htmlFor="post-external-url">Link (optional)</FieldLabel>
+              <Input
+                id="post-external-url"
+                type="url"
+                value={externalUrl}
+                onChange={(e) => setExternalUrl(e.target.value)}
+                placeholder="https://..."
+                aria-invalid={Boolean(fieldErrors.externalUrl)}
+                className="min-h-11 text-base sm:text-sm"
+              />
+              {fieldErrors.externalUrl && (
+                <FieldError>{fieldErrors.externalUrl}</FieldError>
+              )}
+            </Field>
+
+            <Field>
+              <FieldLabel htmlFor="post-attachments">
+                Images or PDFs (optional, max 4)
+              </FieldLabel>
+              <input
+                ref={fileInputRef}
+                id="post-attachments"
+                type="file"
+                multiple
+                accept="image/jpeg,image/png,image/webp,application/pdf"
+                onChange={handleFilePick}
+                className="sr-only"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                disabled={uploadingFiles || attachments.length >= 4}
+                onClick={() => fileInputRef.current?.click()}
+                className="min-h-11 w-full sm:w-fit"
+              >
+                <Paperclip data-icon="inline-start" />
+                {uploadingFiles
+                  ? "Uploading..."
+                  : `Attach images or PDFs (${attachments.length}/4)`}
+              </Button>
+              <FieldDescription>
+                JPEG, PNG, WebP (up to 5 MB) or PDF (up to 10 MB). Videos are not allowed.
+              </FieldDescription>
+
+              {attachments.length > 0 && (
+                <ul className="flex flex-col gap-2 pt-1">
+                  {attachments.map((item, idx) => (
+                    <li
+                      key={item.receipt}
+                      className="flex items-center justify-between gap-2 rounded-lg border p-2"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        {item.previewUrl ? (
+                          <img
+                            src={item.previewUrl}
+                            alt={item.originalName}
+                            className="size-10 shrink-0 rounded object-cover"
+                          />
+                        ) : (
+                          <FileText className="size-5 shrink-0 text-primary" />
+                        )}
+                        <span className="truncate text-sm">
+                          {item.originalName}
+                        </span>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => removeAttachment(idx)}
+                        aria-label={`Remove ${item.originalName}`}
+                        className="min-h-11 min-w-11 shrink-0"
+                      >
+                        <X />
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Field>
           </FieldGroup>
           </fieldset>
 
-          <Button type="submit" disabled={pending} className="min-h-11 w-full">
+          <Button
+            type="submit"
+            disabled={pending || uploadingFiles}
+            className="min-h-11 w-full"
+          >
             {pending ? "Publishing..." : "Publish post"}
           </Button>
         </form>

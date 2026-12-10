@@ -3,10 +3,12 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { CommentsSection } from "@/components/feed/comments-section";
 import { PostCard } from "@/components/feed/post-card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { auth } from "@/lib/auth";
-import { getPostById } from "@/modules/feed/queries";
+import { canPublishOfficialPost } from "@/lib/permissions";
+import { getPostById, getPostComments } from "@/modules/feed/queries";
 
 async function PostDetailContent({
   paramsPromise,
@@ -18,12 +20,27 @@ async function PostDetailContent({
     auth.api.getSession({ headers: await headers() }),
   ]);
 
-  const post = await getPostById(id, session?.user.id ?? null);
-  if (!post) {
+  const viewerId = session?.user.id ?? null;
+  const [post, initialComments] = await Promise.all([
+    getPostById(id, viewerId),
+    getPostComments({ postId: id, limit: 20 }),
+  ]);
+
+  if (!post || !initialComments) {
     notFound();
   }
 
-  return <PostCard post={post} />;
+  return (
+    <div className="flex flex-col gap-6">
+      <PostCard post={post} />
+      <CommentsSection
+        postId={post.id}
+        initialPage={initialComments}
+        currentUserId={viewerId}
+        canModerate={canPublishOfficialPost(session?.user.role)}
+      />
+    </div>
+  );
 }
 
 export default function PostDetailPage({

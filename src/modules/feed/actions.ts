@@ -1,22 +1,45 @@
 "use server";
 
+import { and, count, eq, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { db } from "@/db";
 import {
+  comments,
   eventNewsPosts,
   jobPosts,
   lifeEvents,
   matrimonialPosts,
+  postAttachments,
+  postLikes,
   posts,
 } from "@/db/schema";
 import { auth } from "@/lib/auth";
+import { verifyMediaReceipt, type MediaUploadReceiptPayload } from "@/lib/media-receipt";
 import { canPublishOfficialPost } from "@/lib/permissions";
-import { type CreatePostInput, createPostSchema } from "./schemas";
+import { consumeRateLimit } from "@/lib/rate-limit";
+import {
+  type CreateCommentInput,
+  createCommentSchema,
+  type CreatePostInput,
+  createPostSchema,
+} from "./schemas";
 
 export type CreatePostResult =
   | { ok: true; postId: string }
   | { ok: false; error: string; fieldErrors?: Record<string, string> };
+
+export type ToggleLikeResult =
+  | { ok: true; liked: boolean; likeCount: number }
+  | { ok: false; error: string };
+
+export type CreateCommentResult =
+  | { ok: true; commentId: string }
+  | { ok: false; error: string; fieldErrors?: Record<string, string> };
+
+export type DeleteCommentResult =
+  | { ok: true }
+  | { ok: false; error: string };
 
 const officialOnlyTypes = new Set(["event", "news", "newborn", "obituary"]);
 
@@ -59,76 +82,357 @@ export async function createPostAction(
   ) {
     return {
       ok: false,
-      error: "Only admins and moderators can publish events, news, or life event announcements.",
+      error:
+        "Only admins and moderators can publish events, news, or life event announcements.",
     };
   }
 
-  const postId = await db.transaction(async (tx) => {
-    const [inserted] = await tx
-      .insert(posts)
-      .values({
-        authorId: session.user.id,
-        type: data.type,
-        status: "published",
-        title: data.title,
-        body: data.body,
-      })
-      .returning({ id: posts.id });
-
-    if (data.type === "job") {
-      await tx.insert(jobPosts).values({
-        postId: inserted.id,
-        intent: data.intent,
-        companyOrPerson: data.companyOrPerson,
-        location: data.location,
-        workMode: data.workMode,
-        employmentType: data.employmentType,
-        compensation: data.compensation,
-        contactNote: data.contactNote,
-      });
-    } else if (data.type === "event") {
-      await tx.insert(eventNewsPosts).values({
-        postId: inserted.id,
-        startsAt: new Date(data.startsAt),
-        endsAt: data.endsAt ? new Date(data.endsAt) : null,
-        venue: data.venue,
-        externalUrl: data.externalUrl,
-        isPinned: data.isPinned,
-      });
-    } else if (data.type === "news") {
-      await tx.insert(eventNewsPosts).values({
-        postId: inserted.id,
-        externalUrl: data.externalUrl,
-        isPinned: data.isPinned,
-      });
-    } else if (data.type === "matrimonial") {
-      await tx.insert(matrimonialPosts).values({
-        postId: inserted.id,
-        lookingFor: data.lookingFor,
-        postedFor: data.postedFor,
-        age: data.age,
-        maritalStatus: data.maritalStatus,
-        city: data.city,
-        education: data.education,
-        occupation: data.occupation,
-        preferences: data.preferences,
-        adultConsentConfirmed: data.adultConsentConfirmed,
-      });
-    } else {
-      await tx.insert(lifeEvents).values({
-        postId: inserted.id,
-        honoreeName: data.honoreeName,
-        familyName: data.familyName,
-        eventDate: data.eventDate,
-        location: data.location,
-        memorialDetails:
-          data.type === "obituary" ? data.memorialDetails : null,
-      });
+  const verifiedAttachments: MediaUploadReceiptPayload[] = [];
+  const seenKeys = new Set<string>();
+  for (const token of data.attachmentReceipts) {
+    const verified = verifyMediaReceipt(token, {
+      uploaderId: session.user.id,
+      scope: "post",
+    });
+    if (!verified || seenKeys.has(verified.key)) {
+      return {
+        ok: false,
+        error: "One or more uploaded attachments expired or are invalid. Please re-upload.",
+      };
     }
+    seenKeys.add(verified.key);
+    verifiedAttachments.push(verified);
+  }
 
-    return inserted.id;
+  try {
+    const postId = await db.transaction(async (tx) => {
+      const [inserted] = await tx
+        .insert(posts)
+        .values({
+          authorId: session.user.id,
+          type: data.type,
+          status: "published",
+          title: data.title,
+          body: data.body,
+          externalUrl: data.externalUrl,
+        })
+        .returning({ id: posts.id });
+
+      if (verifiedAttachments.length > 0) {
+        await tx.insert(postAttachments).values(
+          verifiedAttachments.map((att, index) => ({
+            postId: inserted.id,
+            uploaderId: session.user.id,
+            kind: att.kind,
+            storageKey: att.key,
+            originalName: att.originalName,
+            mimeType: att.mimeType,
+            byteSize: att.byteSize,
+            width: att.width,
+            height: att.height,
+            sortOrder: index,
+          }))
+        );
+      }
+
+      if (data.type === "job") {
+        await tx.insert(jobPosts).values({
+          postId: inserted.id,
+          intent: data.intent,
+          companyOrPerson: data.companyOrPerson,
+          location: data.location,
+          workMode: data.workMode,
+          employmentType: data.employmentType,
+          compensation: data.compensation,
+          contactNote: data.contactNote,
+        });
+      } else if (data.type === "event") {
+        await tx.insert(eventNewsPosts).values({
+          postId: inserted.id,
+          startsAt: new Date(data.startsAt),
+          endsAt: data.endsAt ? new Date(data.endsAt) : null,
+          venue: data.venue,
+          externalUrl: data.externalUrl,
+          isPinned: data.isPinned,
+        });
+      } else if (data.type === "news") {
+        await tx.insert(eventNewsPosts).values({
+          postId: inserted.id,
+          externalUrl: data.externalUrl,
+          isPinned: data.isPinned,
+        });
+      } else if (data.type === "matrimonial") {
+        await tx.insert(matrimonialPosts).values({
+          postId: inserted.id,
+          lookingFor: data.lookingFor,
+          postedFor: data.postedFor,
+          age: data.age,
+          maritalStatus: data.maritalStatus,
+          city: data.city,
+          education: data.education,
+          occupation: data.occupation,
+          preferences: data.preferences,
+          adultConsentConfirmed: data.adultConsentConfirmed,
+        });
+      } else {
+        await tx.insert(lifeEvents).values({
+          postId: inserted.id,
+          honoreeName: data.honoreeName,
+          familyName: data.familyName,
+          eventDate: data.eventDate,
+          location: data.location,
+          memorialDetails:
+            data.type === "obituary" ? data.memorialDetails : null,
+        });
+      }
+
+      return inserted.id;
+    });
+
+    revalidatePath("/");
+    return { ok: true, postId };
+  } catch {
+    return {
+      ok: false,
+      error: "Could not publish your post. Please try again.",
+    };
+  }
+}
+
+export async function togglePostLikeAction(
+  postId: string
+): Promise<ToggleLikeResult> {
+  const session = await auth.api.getSession({
+    headers: await headers(),
   });
 
+  if (!session) {
+    return { ok: false, error: "Sign in to like posts." };
+  }
+
+  if (session.user.banned) {
+    return { ok: false, error: "Your account is currently suspended." };
+  }
+
+  const limit = await consumeRateLimit(
+    `post:like:${session.user.id}`,
+    60,
+    60 * 1000
+  );
+  if (!limit.allowed) {
+    return { ok: false, error: "Too many requests. Please slow down." };
+  }
+
+  const isUuid =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      postId
+    );
+  if (!isUuid) {
+    return { ok: false, error: "Post not found." };
+  }
+
+  const target = await db
+    .select({ id: posts.id })
+    .from(posts)
+    .where(
+      and(
+        eq(posts.id, postId),
+        eq(posts.status, "published"),
+        isNull(posts.deletedAt)
+      )
+    )
+    .limit(1);
+
+  if (target.length === 0) {
+    return { ok: false, error: "Post not found." };
+  }
+
+  const result = await db.transaction(async (tx) => {
+    const deleted = await tx
+      .delete(postLikes)
+      .where(
+        and(eq(postLikes.postId, postId), eq(postLikes.userId, session.user.id))
+      )
+      .returning({ postId: postLikes.postId });
+
+    let liked = false;
+    if (deleted.length === 0) {
+      await tx
+        .insert(postLikes)
+        .values({ postId, userId: session.user.id })
+        .onConflictDoNothing();
+      liked = true;
+    }
+
+    const [countRow] = await tx
+      .select({ value: count() })
+      .from(postLikes)
+      .where(eq(postLikes.postId, postId));
+
+    return {
+      liked,
+      likeCount: Number(countRow?.value ?? 0),
+    };
+  });
+
+  revalidatePath(`/posts/${postId}`);
+  return { ok: true, liked: result.liked, likeCount: result.likeCount };
+}
+
+export async function createCommentAction(
+  input: CreateCommentInput
+): Promise<CreateCommentResult> {
+  const session = await auth.api.getSession({
+    headers: await headers(),
+  });
+
+  if (!session) {
+    return { ok: false, error: "You must be signed in to comment." };
+  }
+
+  if (session.user.banned) {
+    return { ok: false, error: "Your account is currently suspended." };
+  }
+
+  const limit = await consumeRateLimit(
+    `comment:create:${session.user.id}`,
+    20,
+    5 * 60 * 1000
+  );
+  if (!limit.allowed) {
+    return {
+      ok: false,
+      error: "You are commenting too fast. Please wait a moment.",
+    };
+  }
+
+  const parsed = createCommentSchema.safeParse(input);
+  if (!parsed.success) {
+    const fieldErrors: Record<string, string> = {};
+    for (const issue of parsed.error.issues) {
+      const key = String(issue.path[0] ?? "form");
+      if (!fieldErrors[key]) {
+        fieldErrors[key] = issue.message;
+      }
+    }
+    return {
+      ok: false,
+      error: "Please check your comment.",
+      fieldErrors,
+    };
+  }
+
+  const data = parsed.data;
+
+  const target = await db
+    .select({ id: posts.id })
+    .from(posts)
+    .where(
+      and(
+        eq(posts.id, data.postId),
+        eq(posts.status, "published"),
+        isNull(posts.deletedAt)
+      )
+    )
+    .limit(1);
+
+  if (target.length === 0) {
+    return { ok: false, error: "Post not found." };
+  }
+
+  let verifiedImage: MediaUploadReceiptPayload | null = null;
+  if (data.imageReceipt) {
+    verifiedImage = verifyMediaReceipt(data.imageReceipt, {
+      uploaderId: session.user.id,
+      scope: "comment",
+    });
+    if (!verifiedImage || verifiedImage.kind !== "image") {
+      return {
+        ok: false,
+        error: "Uploaded image expired or is invalid. Please re-upload.",
+      };
+    }
+  }
+
+  try {
+    const [inserted] = await db
+      .insert(comments)
+      .values({
+        postId: data.postId,
+        authorId: session.user.id,
+        body: data.body,
+        externalUrl: data.externalUrl,
+        imageStorageKey: verifiedImage?.key ?? null,
+        imageMimeType: verifiedImage?.mimeType ?? null,
+        imageByteSize: verifiedImage?.byteSize ?? null,
+        imageWidth: verifiedImage?.width ?? null,
+        imageHeight: verifiedImage?.height ?? null,
+        status: "published",
+      })
+      .returning({ id: comments.id });
+
+    revalidatePath(`/posts/${data.postId}`);
+    revalidatePath("/");
+
+    return { ok: true, commentId: inserted.id };
+  } catch {
+    return { ok: false, error: "Could not post your comment. Please try again." };
+  }
+}
+
+export async function deleteCommentAction(
+  commentId: string
+): Promise<DeleteCommentResult> {
+  const session = await auth.api.getSession({
+    headers: await headers(),
+  });
+
+  if (!session) {
+    return { ok: false, error: "Unauthorized" };
+  }
+
+  if (session.user.banned) {
+    return { ok: false, error: "Your account is currently suspended." };
+  }
+
+  const isUuid =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      commentId
+    );
+  if (!isUuid) {
+    return { ok: false, error: "Comment not found." };
+  }
+
+  const rows = await db
+    .select({
+      id: comments.id,
+      postId: comments.postId,
+      authorId: comments.authorId,
+    })
+    .from(comments)
+    .where(and(eq(comments.id, commentId), isNull(comments.deletedAt)))
+    .limit(1);
+
+  if (rows.length === 0) {
+    return { ok: false, error: "Comment not found." };
+  }
+
+  const target = rows[0];
+  const canDelete =
+    target.authorId === session.user.id ||
+    canPublishOfficialPost(session.user.role);
+
+  if (!canDelete) {
+    return { ok: false, error: "You cannot delete this comment." };
+  }
+
+  await db
+    .update(comments)
+    .set({ deletedAt: new Date(), updatedAt: new Date() })
+    .where(eq(comments.id, commentId));
+
+  revalidatePath(`/posts/${target.postId}`);
   revalidatePath("/");
-  return { ok: true, postId };
+
+  return { ok: true };
 }

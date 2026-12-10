@@ -1,0 +1,159 @@
+"use client";
+
+import { AlertCircle, LogIn } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { toast } from "sonner";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { authClient } from "@/lib/auth-client";
+import { loginSchema } from "@/modules/auth/schemas";
+
+export function LoginForm() {
+  const router = useRouter();
+  const [phoneNumber, setPhoneNumber] = useState("");
+  const [password, setPassword] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFormError(null);
+    setFieldErrors({});
+
+    const parsed = loginSchema.safeParse({ phoneNumber, password });
+    if (!parsed.success) {
+      const nextErrors: Record<string, string> = {};
+      for (const issue of parsed.error.issues) {
+        const key = String(issue.path[0] ?? "form");
+        if (!nextErrors[key]) {
+          nextErrors[key] = issue.message;
+        }
+      }
+      setFieldErrors(nextErrors);
+      return;
+    }
+
+    setPending(true);
+    try {
+      const result = await authClient.signIn.phoneNumber({
+        phoneNumber: parsed.data.phoneNumber,
+        password: parsed.data.password,
+      });
+
+      if (result.error) {
+        setFormError(result.error.message ?? "Invalid phone number or password.");
+        setPending(false);
+        return;
+      }
+
+      toast.success("Welcome back.");
+      router.push("/account");
+      router.refresh();
+    } catch {
+      setFormError("Unable to sign in right now. Please try again.");
+      setPending(false);
+    }
+  }
+
+  return (
+    <Card className="w-full max-w-md">
+      <CardHeader>
+        <CardTitle className="text-xl">Sign in</CardTitle>
+        <CardDescription>
+          Enter your registered phone number and password.
+        </CardDescription>
+      </CardHeader>
+
+      <CardContent>
+        <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
+          {formError && (
+            <Alert variant="destructive">
+              <AlertCircle />
+              <AlertTitle>Sign in failed</AlertTitle>
+              <AlertDescription>{formError}</AlertDescription>
+            </Alert>
+          )}
+
+          <FieldGroup>
+            <Field data-invalid={Boolean(fieldErrors.phoneNumber)}>
+              <FieldLabel htmlFor="login-phone">Phone number</FieldLabel>
+              <Input
+                id="login-phone"
+                name="phoneNumber"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                placeholder="+14155550100"
+                value={phoneNumber}
+                onChange={(e) => setPhoneNumber(e.target.value)}
+                aria-invalid={Boolean(fieldErrors.phoneNumber)}
+                className="min-h-11 text-base sm:text-sm"
+                required
+              />
+              <FieldDescription>
+                Include country code (e.g. +14155550100).
+              </FieldDescription>
+              {fieldErrors.phoneNumber && (
+                <FieldError>{fieldErrors.phoneNumber}</FieldError>
+              )}
+            </Field>
+
+            <Field data-invalid={Boolean(fieldErrors.password)}>
+              <FieldLabel htmlFor="login-password">Password</FieldLabel>
+              <Input
+                id="login-password"
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                aria-invalid={Boolean(fieldErrors.password)}
+                className="min-h-11 text-base sm:text-sm"
+                required
+              />
+              {fieldErrors.password && (
+                <FieldError>{fieldErrors.password}</FieldError>
+              )}
+            </Field>
+          </FieldGroup>
+
+          <Button type="submit" disabled={pending} className="min-h-11 w-full">
+            <LogIn data-icon="inline-start" />
+            {pending ? "Signing in..." : "Sign in"}
+          </Button>
+        </form>
+      </CardContent>
+
+      <CardFooter className="justify-center border-t pt-4">
+        <p className="text-sm text-muted-foreground">
+          New to Community X?{" "}
+          <Link
+            href="/register"
+            className="inline-flex min-h-11 items-center px-1 font-medium text-foreground underline underline-offset-4 hover:text-primary"
+          >
+            Create an account
+          </Link>
+        </p>
+      </CardFooter>
+    </Card>
+  );
+}

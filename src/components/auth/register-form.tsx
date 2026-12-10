@@ -1,0 +1,169 @@
+"use client";
+
+import { AlertCircle, UserPlus } from "lucide-react";
+import Link from "next/link";
+import { useActionState, useState } from "react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import {
+  type ActionState,
+  registerWithPhoneAction,
+} from "@/modules/auth/actions";
+
+const initialState: ActionState = {};
+
+export function RegisterForm() {
+  const [state, formAction, pending] = useActionState(
+    registerWithPhoneAction,
+    initialState
+  );
+  const [name, setName] = useState("");
+  const [phoneNumber, setPhoneNumber] = useState("");
+  const [password, setPassword] = useState("");
+  const [isPublicPhone, setIsPublicPhone] = useState(false);
+
+  return (
+    <Card className="w-full max-w-md">
+      <CardHeader>
+        <CardTitle className="text-xl">Create account</CardTitle>
+        <CardDescription>
+          One phone number per account. You control whether others can see it.
+        </CardDescription>
+      </CardHeader>
+
+      <CardContent>
+        <form action={formAction} noValidate className="flex flex-col gap-5">
+          {state.error && (
+            <Alert variant="destructive">
+              <AlertCircle />
+              <AlertTitle>Registration failed</AlertTitle>
+              <AlertDescription>{state.error}</AlertDescription>
+            </Alert>
+          )}
+
+          <input
+            type="hidden"
+            name="phoneVisibility"
+            value={isPublicPhone ? "public" : "private"}
+          />
+
+          <FieldGroup>
+            <Field data-invalid={Boolean(state.fieldErrors?.name)}>
+              <FieldLabel htmlFor="register-name">Full name</FieldLabel>
+              <Input
+                id="register-name"
+                name="name"
+                type="text"
+                autoComplete="name"
+                placeholder="Aarav Patel"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                aria-invalid={Boolean(state.fieldErrors?.name)}
+                className="min-h-11 text-base sm:text-sm"
+                required
+              />
+              {state.fieldErrors?.name && (
+                <FieldError>{state.fieldErrors.name}</FieldError>
+              )}
+            </Field>
+
+            <Field data-invalid={Boolean(state.fieldErrors?.phoneNumber)}>
+              <FieldLabel htmlFor="register-phone">Phone number</FieldLabel>
+              <Input
+                id="register-phone"
+                name="phoneNumber"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                placeholder="+14155550100"
+                value={phoneNumber}
+                onChange={(e) => setPhoneNumber(e.target.value)}
+                aria-invalid={Boolean(state.fieldErrors?.phoneNumber)}
+                className="min-h-11 text-base sm:text-sm"
+                required
+              />
+              <FieldDescription>
+                Required with country code. Strictly 1 phone = 1 account.
+              </FieldDescription>
+              {state.fieldErrors?.phoneNumber && (
+                <FieldError>{state.fieldErrors.phoneNumber}</FieldError>
+              )}
+            </Field>
+
+            <Field data-invalid={Boolean(state.fieldErrors?.password)}>
+              <FieldLabel htmlFor="register-password">Password</FieldLabel>
+              <Input
+                id="register-password"
+                name="password"
+                type="password"
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                aria-invalid={Boolean(state.fieldErrors?.password)}
+                className="min-h-11 text-base sm:text-sm"
+                required
+              />
+              <FieldDescription>Minimum 8 characters.</FieldDescription>
+              {state.fieldErrors?.password && (
+                <FieldError>{state.fieldErrors.password}</FieldError>
+              )}
+            </Field>
+
+            <Field orientation="horizontal" className="rounded-lg border p-3.5">
+              <FieldContent>
+                <FieldLabel htmlFor="register-phone-visibility">
+                  Make phone number public
+                </FieldLabel>
+                <FieldDescription>
+                  {isPublicPhone
+                    ? "Public: all community members can see your phone number."
+                    : "Private: only connected family members and admins can see it."}
+                </FieldDescription>
+              </FieldContent>
+              <Switch
+                id="register-phone-visibility"
+                checked={isPublicPhone}
+                onCheckedChange={setIsPublicPhone}
+              />
+            </Field>
+          </FieldGroup>
+
+          <Button type="submit" disabled={pending} className="min-h-11 w-full">
+            <UserPlus data-icon="inline-start" />
+            {pending ? "Creating account..." : "Create account"}
+          </Button>
+        </form>
+      </CardContent>
+
+      <CardFooter className="justify-center border-t pt-4">
+        <p className="text-sm text-muted-foreground">
+          Already have an account?{" "}
+          <Link
+            href="/login"
+            className="inline-flex min-h-11 items-center px-1 font-medium text-foreground underline underline-offset-4 hover:text-primary"
+          >
+            Sign in
+          </Link>
+        </p>
+      </CardFooter>
+    </Card>
+  );
+}

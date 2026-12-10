@@ -51,13 +51,13 @@ export async function registerWithPhoneAction(
 
   const windowMs = 10 * 60 * 1000;
   try {
-    if (clientIp) {
-      const ipLimit = await consumeRateLimit(`register:ip:${clientIp}`, 10, windowMs);
-      if (!ipLimit.allowed) {
-        return {
-          error: `Too many registration attempts. Please try again in ${ipLimit.retryAfterSeconds} seconds.`,
-        };
-      }
+    const ipKey = clientIp ? `register:ip:${clientIp}` : "register:ip:unknown";
+    const ipMax = clientIp ? 10 : 20;
+    const ipLimit = await consumeRateLimit(ipKey, ipMax, windowMs);
+    if (!ipLimit.allowed) {
+      return {
+        error: `Too many registration attempts. Please try again in ${ipLimit.retryAfterSeconds} seconds.`,
+      };
     }
 
     const phoneLimit = await consumeRateLimit(`register:phone:${phoneNumber}`, 5, windowMs);

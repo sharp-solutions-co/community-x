@@ -106,6 +106,9 @@ export function LoginForm() {
                 value={phoneNumber}
                 onChange={(e) => setPhoneNumber(e.target.value)}
                 aria-invalid={Boolean(fieldErrors.phoneNumber)}
+                aria-describedby={
+                  fieldErrors.phoneNumber ? "login-phone-error" : undefined
+                }
                 className="min-h-11 text-base sm:text-sm"
                 required
               />
@@ -113,7 +116,9 @@ export function LoginForm() {
                 Include country code (e.g. +14155550100).
               </FieldDescription>
               {fieldErrors.phoneNumber && (
-                <FieldError>{fieldErrors.phoneNumber}</FieldError>
+                <FieldError id="login-phone-error">
+                  {fieldErrors.phoneNumber}
+                </FieldError>
               )}
             </Field>
 
@@ -127,11 +132,16 @@ export function LoginForm() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 aria-invalid={Boolean(fieldErrors.password)}
+                aria-describedby={
+                  fieldErrors.password ? "login-password-error" : undefined
+                }
                 className="min-h-11 text-base sm:text-sm"
                 required
               />
               {fieldErrors.password && (
-                <FieldError>{fieldErrors.password}</FieldError>
+                <FieldError id="login-password-error">
+                  {fieldErrors.password}
+                </FieldError>
               )}
             </Field>
           </FieldGroup>

@@ -77,11 +77,16 @@ export function RegisterForm() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 aria-invalid={Boolean(state.fieldErrors?.name)}
+                aria-describedby={
+                  state.fieldErrors?.name ? "register-name-error" : undefined
+                }
                 className="min-h-11 text-base sm:text-sm"
                 required
               />
               {state.fieldErrors?.name && (
-                <FieldError>{state.fieldErrors.name}</FieldError>
+                <FieldError id="register-name-error">
+                  {state.fieldErrors.name}
+                </FieldError>
               )}
             </Field>
 
@@ -97,6 +102,9 @@ export function RegisterForm() {
                 value={phoneNumber}
                 onChange={(e) => setPhoneNumber(e.target.value)}
                 aria-invalid={Boolean(state.fieldErrors?.phoneNumber)}
+                aria-describedby={
+                  state.fieldErrors?.phoneNumber ? "register-phone-error" : undefined
+                }
                 className="min-h-11 text-base sm:text-sm"
                 required
               />
@@ -104,7 +112,9 @@ export function RegisterForm() {
                 Required with country code. Strictly 1 phone = 1 account.
               </FieldDescription>
               {state.fieldErrors?.phoneNumber && (
-                <FieldError>{state.fieldErrors.phoneNumber}</FieldError>
+                <FieldError id="register-phone-error">
+                  {state.fieldErrors.phoneNumber}
+                </FieldError>
               )}
             </Field>
 
@@ -118,12 +128,17 @@ export function RegisterForm() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 aria-invalid={Boolean(state.fieldErrors?.password)}
+                aria-describedby={
+                  state.fieldErrors?.password ? "register-password-error" : undefined
+                }
                 className="min-h-11 text-base sm:text-sm"
                 required
               />
               <FieldDescription>Minimum 8 characters.</FieldDescription>
               {state.fieldErrors?.password && (
-                <FieldError>{state.fieldErrors.password}</FieldError>
+                <FieldError id="register-password-error">
+                  {state.fieldErrors.password}
+                </FieldError>
               )}
             </Field>
 

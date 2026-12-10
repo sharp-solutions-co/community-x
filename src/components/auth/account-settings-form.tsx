@@ -49,9 +49,16 @@ export function AccountSettingsForm({
   const [draftPublicPhone, setDraftPublicPhone] = useState<boolean | null>(null);
   const [state, formAction, pending] = useActionState(
     async (prevState: ActionState, formData: FormData) => {
+      const submittedVisibility = formData.get("phoneVisibility");
+      const submittedDraft =
+        formData.get("visibilityChanged") === "true"
+          ? submittedVisibility === "public"
+          : null;
       const result = await updateAccountAction(prevState, formData);
       if (result.success) {
-        setDraftPublicPhone(null);
+        setDraftPublicPhone((current) =>
+          current === submittedDraft ? null : current
+        );
       }
       return result;
     },
@@ -157,6 +164,7 @@ export function AccountSettingsForm({
                 id="account-phone-visibility"
                 checked={isPublicPhone}
                 onCheckedChange={setDraftPublicPhone}
+                disabled={pending}
               />
             </Field>
           </FieldGroup>

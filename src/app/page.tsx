@@ -71,7 +71,11 @@ async function FeedWorkspace() {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="lg:col-span-8">
-          <FeedList initialPage={initialPage} initialFilter="all" />
+          <FeedList
+            initialPage={initialPage}
+            initialFilter="all"
+            viewerId={session?.user.id ?? null}
+          />
         </div>
 
         <div className="hidden lg:col-span-4 lg:block">

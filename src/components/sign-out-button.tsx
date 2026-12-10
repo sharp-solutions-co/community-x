@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { LogOut } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -15,6 +16,7 @@ export function SignOutButton({
   fullWidth?: boolean;
 }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [pending, setPending] = useState(false);
 
   async function handleSignOut() {
@@ -26,6 +28,7 @@ export function SignOutButton({
         setPending(false);
         return;
       }
+      queryClient.clear();
       toast.success("Signed out.");
       router.push("/login");
       router.refresh();

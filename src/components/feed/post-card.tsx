@@ -11,6 +11,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import Link from "next/link";
+import { useSyncExternalStore } from "react";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -21,20 +22,24 @@ import {
 } from "@/components/ui/card";
 import type { FeedPostDTO } from "@/modules/feed/queries";
 
-function formatShortDate(iso: string) {
+const emptySubscribe = () => () => {};
+
+function formatShortDate(iso: string, timeZone?: string) {
   return new Intl.DateTimeFormat("en-US", {
     month: "short",
     day: "numeric",
     year: "numeric",
+    timeZone,
   }).format(new Date(iso));
 }
 
-function formatDateTime(iso: string) {
+function formatDateTime(iso: string, timeZone?: string) {
   return new Intl.DateTimeFormat("en-US", {
     month: "short",
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
+    timeZone,
   }).format(new Date(iso));
 }
 
@@ -59,6 +64,12 @@ export function PostCard({
   compact?: boolean;
   footerSlot?: React.ReactNode;
 }) {
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
+  const timeZone = mounted ? undefined : "UTC";
   const meta = typeMeta[post.type];
   const Icon = meta.icon;
 
@@ -92,7 +103,7 @@ export function PostCard({
               dateTime={post.createdAt}
               className="text-xs text-muted-foreground"
             >
-              {formatShortDate(post.createdAt)}
+              {formatShortDate(post.createdAt, timeZone)}
             </time>
           </div>
 
@@ -154,9 +165,9 @@ export function PostCard({
               {post.eventNews.startsAt && (
                 <span className="inline-flex items-center gap-1 text-foreground">
                   <Calendar className="size-3.5" />
-                  {formatDateTime(post.eventNews.startsAt)}
+                  {formatDateTime(post.eventNews.startsAt, timeZone)}
                   {post.eventNews.endsAt
-                    ? ` – ${formatDateTime(post.eventNews.endsAt)}`
+                    ? ` – ${formatDateTime(post.eventNews.endsAt, timeZone)}`
                     : ""}
                 </span>
               )}
@@ -255,7 +266,7 @@ export function PostCard({
             </Link>
           ) : (
             <span className="text-xs text-muted-foreground">
-              Posted {formatDateTime(post.createdAt)}
+              Posted {formatDateTime(post.createdAt, timeZone)}
             </span>
           )}
           {footerSlot}

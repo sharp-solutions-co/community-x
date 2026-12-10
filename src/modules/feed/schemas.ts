@@ -70,8 +70,20 @@ export const createEventPostSchema = z
   .object({
     type: z.literal("event"),
     ...basePostFields,
-    startsAt: z.string().trim().min(1, "Start date and time is required."),
-    endsAt: z.string().trim().optional().default(""),
+    startsAt: z.iso.datetime({
+      offset: true,
+      message: "Enter a valid start date and time.",
+    }),
+    endsAt: z
+      .union([
+        z.literal(""),
+        z.iso.datetime({
+          offset: true,
+          message: "Enter a valid end date and time.",
+        }),
+      ])
+      .optional()
+      .default(""),
     venue: optionalTextSchema(160),
     externalUrl: optionalUrlSchema.default(""),
     isPinned: z.boolean().default(false),

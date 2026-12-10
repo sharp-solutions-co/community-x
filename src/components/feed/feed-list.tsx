@@ -20,15 +20,17 @@ const filterOptions: Array<{ value: FeedFilter; label: string }> = [
 export function FeedList({
   initialPage,
   initialFilter = "all",
+  viewerId,
 }: {
   initialPage: FeedPageResult;
   initialFilter?: FeedFilter;
+  viewerId: string | null;
 }) {
   const [filter, setFilter] = useState<FeedFilter>(initialFilter);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
   const query = useInfiniteQuery<FeedPageResult>({
-    queryKey: ["posts", filter],
+    queryKey: ["posts", viewerId, filter],
     initialPageParam: null as string | null,
     initialData:
       filter === initialFilter
@@ -48,15 +50,21 @@ export function FeedList({
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
   });
 
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
+  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } =
+    query;
 
   useEffect(() => {
     const node = sentinelRef.current;
-    if (!node || !hasNextPage) return;
+    if (!node || !hasNextPage || isFetchNextPageError) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries[0]?.isIntersecting && hasNextPage && !isFetchingNextPage) {
+        if (
+          entries[0]?.isIntersecting &&
+          hasNextPage &&
+          !isFetchingNextPage &&
+          !isFetchNextPageError
+        ) {
           void fetchNextPage();
         }
       },
@@ -65,7 +73,7 @@ export function FeedList({
 
     observer.observe(node);
     return () => observer.disconnect();
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+  }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
 
   const posts = query.data?.pages.flatMap((page) => page.items) ?? [];
 
@@ -93,7 +101,7 @@ export function FeedList({
           <Skeleton className="h-44 w-full rounded-xl" />
           <Skeleton className="h-44 w-full rounded-xl" />
         </div>
-      ) : query.isError ? (
+      ) : query.isError && posts.length === 0 ? (
         <div className="rounded-xl border p-6 text-center">
           <p className="text-sm text-destructive">
             Could not load the community feed right now.
@@ -120,7 +128,15 @@ export function FeedList({
         </div>
       )}
 
-      <div ref={sentinelRef} className="flex justify-center pt-2">
+      <div
+        ref={sentinelRef}
+        className="flex flex-col items-center justify-center gap-3 pt-2"
+      >
+        {(isFetchNextPageError || (query.isError && posts.length > 0)) && (
+          <p role="alert" className="text-sm text-destructive">
+            Could not load more posts.
+          </p>
+        )}
         {hasNextPage && (
           <Button
             variant="outline"
@@ -128,7 +144,11 @@ export function FeedList({
             onClick={() => void fetchNextPage()}
             className="min-h-11 w-full sm:w-auto"
           >
-            {isFetchingNextPage ? "Loading more..." : "Load more posts"}
+            {isFetchingNextPage
+              ? "Loading more..."
+              : isFetchNextPageError
+                ? "Retry loading more"
+                : "Load more posts"}
           </Button>
         )}
       </div>

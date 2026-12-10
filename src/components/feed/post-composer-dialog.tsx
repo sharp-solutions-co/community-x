@@ -182,12 +182,18 @@ export function PostComposerDialog({
         contactNote,
       };
     } else if (type === "event") {
+      const toIso = (val: string) => {
+        const trimmed = val.trim();
+        if (!trimmed) return "";
+        const parsed = new Date(trimmed);
+        return Number.isNaN(parsed.getTime()) ? trimmed : parsed.toISOString();
+      };
       payload = {
         type: "event",
         title,
         body,
-        startsAt,
-        endsAt,
+        startsAt: toIso(startsAt),
+        endsAt: toIso(endsAt),
         venue,
         externalUrl,
         isPinned: false,
@@ -404,50 +410,66 @@ export function PostComposerDialog({
                     </Select>
                   </Field>
 
-                  <Field>
+                  <Field data-invalid={Boolean(fieldErrors.location)}>
                     <FieldLabel htmlFor="job-location">Location</FieldLabel>
                     <Input
                       id="job-location"
                       value={jobLocation}
                       onChange={(e) => setJobLocation(e.target.value)}
+                      aria-invalid={Boolean(fieldErrors.location)}
                       placeholder="City or Remote"
                       className="min-h-11 text-base sm:text-sm"
                     />
+                    {fieldErrors.location && (
+                      <FieldError>{fieldErrors.location}</FieldError>
+                    )}
                   </Field>
                 </div>
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <Field>
+                  <Field data-invalid={Boolean(fieldErrors.companyOrPerson)}>
                     <FieldLabel htmlFor="job-company">Company / Name</FieldLabel>
                     <Input
                       id="job-company"
                       value={companyOrPerson}
                       onChange={(e) => setCompanyOrPerson(e.target.value)}
+                      aria-invalid={Boolean(fieldErrors.companyOrPerson)}
                       className="min-h-11 text-base sm:text-sm"
                     />
+                    {fieldErrors.companyOrPerson && (
+                      <FieldError>{fieldErrors.companyOrPerson}</FieldError>
+                    )}
                   </Field>
 
-                  <Field>
+                  <Field data-invalid={Boolean(fieldErrors.compensation)}>
                     <FieldLabel htmlFor="job-compensation">Compensation</FieldLabel>
                     <Input
                       id="job-compensation"
                       value={compensation}
                       onChange={(e) => setCompensation(e.target.value)}
+                      aria-invalid={Boolean(fieldErrors.compensation)}
                       placeholder="Optional range"
                       className="min-h-11 text-base sm:text-sm"
                     />
+                    {fieldErrors.compensation && (
+                      <FieldError>{fieldErrors.compensation}</FieldError>
+                    )}
                   </Field>
                 </div>
 
-                <Field>
+                <Field data-invalid={Boolean(fieldErrors.contactNote)}>
                   <FieldLabel htmlFor="job-contact">How to apply / contact</FieldLabel>
                   <Input
                     id="job-contact"
                     value={contactNote}
                     onChange={(e) => setContactNote(e.target.value)}
+                    aria-invalid={Boolean(fieldErrors.contactNote)}
                     placeholder="Email, link, or contact note"
                     className="min-h-11 text-base sm:text-sm"
                   />
+                  {fieldErrors.contactNote && (
+                    <FieldError>{fieldErrors.contactNote}</FieldError>
+                  )}
                 </Field>
               </>
             )}
@@ -487,15 +509,19 @@ export function PostComposerDialog({
                   </Field>
                 </div>
 
-                <Field>
+                <Field data-invalid={Boolean(fieldErrors.venue)}>
                   <FieldLabel htmlFor="event-venue">Venue</FieldLabel>
                   <Input
                     id="event-venue"
                     value={venue}
                     onChange={(e) => setVenue(e.target.value)}
+                    aria-invalid={Boolean(fieldErrors.venue)}
                     placeholder="Community hall or address"
                     className="min-h-11 text-base sm:text-sm"
                   />
+                  {fieldErrors.venue && (
+                    <FieldError>{fieldErrors.venue}</FieldError>
+                  )}
                 </Field>
 
                 <Field data-invalid={Boolean(fieldErrors.externalUrl)}>
@@ -634,44 +660,60 @@ export function PostComposerDialog({
                 </div>
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                  <Field>
+                  <Field data-invalid={Boolean(fieldErrors.city)}>
                     <FieldLabel htmlFor="matrimonial-city">City</FieldLabel>
                     <Input
                       id="matrimonial-city"
                       value={city}
                       onChange={(e) => setCity(e.target.value)}
+                      aria-invalid={Boolean(fieldErrors.city)}
                       className="min-h-11 text-base sm:text-sm"
                     />
+                    {fieldErrors.city && (
+                      <FieldError>{fieldErrors.city}</FieldError>
+                    )}
                   </Field>
-                  <Field>
+                  <Field data-invalid={Boolean(fieldErrors.education)}>
                     <FieldLabel htmlFor="matrimonial-education">Education</FieldLabel>
                     <Input
                       id="matrimonial-education"
                       value={education}
                       onChange={(e) => setEducation(e.target.value)}
+                      aria-invalid={Boolean(fieldErrors.education)}
                       className="min-h-11 text-base sm:text-sm"
                     />
+                    {fieldErrors.education && (
+                      <FieldError>{fieldErrors.education}</FieldError>
+                    )}
                   </Field>
-                  <Field>
+                  <Field data-invalid={Boolean(fieldErrors.occupation)}>
                     <FieldLabel htmlFor="matrimonial-occupation">Occupation</FieldLabel>
                     <Input
                       id="matrimonial-occupation"
                       value={occupation}
                       onChange={(e) => setOccupation(e.target.value)}
+                      aria-invalid={Boolean(fieldErrors.occupation)}
                       className="min-h-11 text-base sm:text-sm"
                     />
+                    {fieldErrors.occupation && (
+                      <FieldError>{fieldErrors.occupation}</FieldError>
+                    )}
                   </Field>
                 </div>
 
-                <Field>
+                <Field data-invalid={Boolean(fieldErrors.preferences)}>
                   <FieldLabel htmlFor="matrimonial-preferences">Partner preferences</FieldLabel>
                   <Textarea
                     id="matrimonial-preferences"
                     value={preferences}
                     onChange={(e) => setPreferences(e.target.value)}
+                    aria-invalid={Boolean(fieldErrors.preferences)}
                     rows={2}
                     className="text-base sm:text-sm"
                   />
+                  {fieldErrors.preferences && (
+                    <FieldError>{fieldErrors.preferences}</FieldError>
+                  )}
                 </Field>
 
                 <Field
@@ -741,36 +783,48 @@ export function PostComposerDialog({
                 </div>
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <Field>
+                  <Field data-invalid={Boolean(fieldErrors.familyName)}>
                     <FieldLabel htmlFor="life-family">Family / Parents</FieldLabel>
                     <Input
                       id="life-family"
                       value={familyName}
                       onChange={(e) => setFamilyName(e.target.value)}
+                      aria-invalid={Boolean(fieldErrors.familyName)}
                       className="min-h-11 text-base sm:text-sm"
                     />
+                    {fieldErrors.familyName && (
+                      <FieldError>{fieldErrors.familyName}</FieldError>
+                    )}
                   </Field>
-                  <Field>
+                  <Field data-invalid={Boolean(fieldErrors.location)}>
                     <FieldLabel htmlFor="life-location">Location</FieldLabel>
                     <Input
                       id="life-location"
                       value={lifeLocation}
                       onChange={(e) => setLifeLocation(e.target.value)}
+                      aria-invalid={Boolean(fieldErrors.location)}
                       className="min-h-11 text-base sm:text-sm"
                     />
+                    {fieldErrors.location && (
+                      <FieldError>{fieldErrors.location}</FieldError>
+                    )}
                   </Field>
                 </div>
 
                 {type === "obituary" && (
-                  <Field>
+                  <Field data-invalid={Boolean(fieldErrors.memorialDetails)}>
                     <FieldLabel htmlFor="life-memorial">Service details</FieldLabel>
                     <Textarea
                       id="life-memorial"
                       value={memorialDetails}
                       onChange={(e) => setMemorialDetails(e.target.value)}
+                      aria-invalid={Boolean(fieldErrors.memorialDetails)}
                       rows={2}
                       className="text-base sm:text-sm"
                     />
+                    {fieldErrors.memorialDetails && (
+                      <FieldError>{fieldErrors.memorialDetails}</FieldError>
+                    )}
                   </Field>
                 )}
               </>

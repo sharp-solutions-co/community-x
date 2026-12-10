@@ -12,10 +12,12 @@ export function LikeButton({
   postId,
   initialLiked,
   initialCount,
+  disabled = false,
 }: {
   postId: string;
   initialLiked: boolean;
   initialCount: number;
+  disabled?: boolean;
 }) {
   const queryClient = useQueryClient();
   const [prevProps, setPrevProps] = useState({ initialLiked, initialCount });
@@ -34,7 +36,7 @@ export function LikeButton({
   }
 
   async function handleToggle() {
-    if (pending) return;
+    if (pending || disabled) return;
 
     const prevLiked = liked;
     const prevCount = count;
@@ -94,7 +96,7 @@ export function LikeButton({
       type="button"
       variant={liked ? "secondary" : "ghost"}
       onClick={handleToggle}
-      disabled={pending}
+      disabled={pending || disabled}
       aria-pressed={liked}
       aria-label={liked ? `Unlike post (${count})` : `Like post (${count})`}
       className="min-h-11 gap-1.5 px-3"

@@ -25,6 +25,7 @@ export interface PendingCommentItem {
   id: string;
   postId: string;
   body: string | null;
+  imageUrl: string | null;
   status: "pending" | "hidden";
   createdAt: string;
   authorId: string;
@@ -103,81 +104,140 @@ export async function getModerationBadgeCounts(): Promise<{
   return { pendingCount, openReportsCount };
 }
 
-export async function getModerationQueues(): Promise<{
+export async function getModerationQueues({
+  hiddenQuery = "",
+  hiddenPage = 1,
+}: {
+  hiddenQuery?: string;
+  hiddenPage?: number;
+} = {}): Promise<{
   pendingPosts: PendingPostItem[];
   pendingComments: PendingCommentItem[];
   hiddenPosts: PendingPostItem[];
   hiddenComments: PendingCommentItem[];
+  hiddenPostsTotal: number;
+  hiddenCommentsTotal: number;
 }> {
-  const [pendingPostRows, pendingCommentRows, hiddenPostRows, hiddenCommentRows] =
-    await Promise.all([
-      db
-        .select({
-          id: posts.id,
-          type: posts.type,
-          title: posts.title,
-          body: posts.body,
-          status: posts.status,
-          createdAt: posts.createdAt,
-          authorId: posts.authorId,
-          authorName: user.name,
-          authorRole: user.role,
-        })
-        .from(posts)
-        .innerJoin(user, eq(posts.authorId, user.id))
-        .where(and(eq(posts.status, "pending"), isNull(posts.deletedAt)))
-        .orderBy(asc(posts.createdAt))
-        .limit(50),
-      db
-        .select({
-          id: comments.id,
-          postId: comments.postId,
-          body: comments.body,
-          status: comments.status,
-          createdAt: comments.createdAt,
-          authorId: comments.authorId,
-          authorName: user.name,
-          authorRole: user.role,
-        })
-        .from(comments)
-        .innerJoin(user, eq(comments.authorId, user.id))
-        .where(and(eq(comments.status, "pending"), isNull(comments.deletedAt)))
-        .orderBy(asc(comments.createdAt))
-        .limit(50),
-      db
-        .select({
-          id: posts.id,
-          type: posts.type,
-          title: posts.title,
-          body: posts.body,
-          status: posts.status,
-          createdAt: posts.createdAt,
-          authorId: posts.authorId,
-          authorName: user.name,
-          authorRole: user.role,
-        })
-        .from(posts)
-        .innerJoin(user, eq(posts.authorId, user.id))
-        .where(and(eq(posts.status, "hidden"), isNull(posts.deletedAt)))
-        .orderBy(desc(posts.updatedAt))
-        .limit(30),
-      db
-        .select({
-          id: comments.id,
-          postId: comments.postId,
-          body: comments.body,
-          status: comments.status,
-          createdAt: comments.createdAt,
-          authorId: comments.authorId,
-          authorName: user.name,
-          authorRole: user.role,
-        })
-        .from(comments)
-        .innerJoin(user, eq(comments.authorId, user.id))
-        .where(and(eq(comments.status, "hidden"), isNull(comments.deletedAt)))
-        .orderBy(desc(comments.updatedAt))
-        .limit(30),
-    ]);
+  const safePage = Math.max(1, Math.trunc(hiddenPage));
+  const pageSize = 20;
+  const offset = (safePage - 1) * pageSize;
+  const trimmedHidden = hiddenQuery.trim();
+  const escapedHidden = trimmedHidden.replace(/[%_\\]/g, "\\$&");
+
+  const hiddenPostWhere =
+    trimmedHidden.length > 0
+      ? and(
+          eq(posts.status, "hidden"),
+          isNull(posts.deletedAt),
+          or(
+            ilike(posts.title, `%${escapedHidden}%`),
+            ilike(posts.body, `%${escapedHidden}%`),
+            ilike(user.name, `%${escapedHidden}%`)
+          )
+        )
+      : and(eq(posts.status, "hidden"), isNull(posts.deletedAt));
+
+  const hiddenCommentWhere =
+    trimmedHidden.length > 0
+      ? and(
+          eq(comments.status, "hidden"),
+          isNull(comments.deletedAt),
+          or(
+            ilike(comments.body, `%${escapedHidden}%`),
+            ilike(user.name, `%${escapedHidden}%`)
+          )
+        )
+      : and(eq(comments.status, "hidden"), isNull(comments.deletedAt));
+
+  const [
+    pendingPostRows,
+    pendingCommentRows,
+    hiddenPostRows,
+    hiddenCommentRows,
+    hiddenPostCountRes,
+    hiddenCommentCountRes,
+  ] = await Promise.all([
+    db
+      .select({
+        id: posts.id,
+        type: posts.type,
+        title: posts.title,
+        body: posts.body,
+        status: posts.status,
+        createdAt: posts.createdAt,
+        authorId: posts.authorId,
+        authorName: user.name,
+        authorRole: user.role,
+      })
+      .from(posts)
+      .innerJoin(user, eq(posts.authorId, user.id))
+      .where(and(eq(posts.status, "pending"), isNull(posts.deletedAt)))
+      .orderBy(asc(posts.createdAt))
+      .limit(50),
+    db
+      .select({
+        id: comments.id,
+        postId: comments.postId,
+        body: comments.body,
+        imageStorageKey: comments.imageStorageKey,
+        status: comments.status,
+        createdAt: comments.createdAt,
+        authorId: comments.authorId,
+        authorName: user.name,
+        authorRole: user.role,
+      })
+      .from(comments)
+      .innerJoin(user, eq(comments.authorId, user.id))
+      .where(and(eq(comments.status, "pending"), isNull(comments.deletedAt)))
+      .orderBy(asc(comments.createdAt))
+      .limit(50),
+    db
+      .select({
+        id: posts.id,
+        type: posts.type,
+        title: posts.title,
+        body: posts.body,
+        status: posts.status,
+        createdAt: posts.createdAt,
+        authorId: posts.authorId,
+        authorName: user.name,
+        authorRole: user.role,
+      })
+      .from(posts)
+      .innerJoin(user, eq(posts.authorId, user.id))
+      .where(hiddenPostWhere)
+      .orderBy(desc(posts.updatedAt))
+      .limit(pageSize)
+      .offset(offset),
+    db
+      .select({
+        id: comments.id,
+        postId: comments.postId,
+        body: comments.body,
+        imageStorageKey: comments.imageStorageKey,
+        status: comments.status,
+        createdAt: comments.createdAt,
+        authorId: comments.authorId,
+        authorName: user.name,
+        authorRole: user.role,
+      })
+      .from(comments)
+      .innerJoin(user, eq(comments.authorId, user.id))
+      .where(hiddenCommentWhere)
+      .orderBy(desc(comments.updatedAt))
+      .limit(pageSize)
+      .offset(offset),
+    db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(posts)
+      .innerJoin(user, eq(posts.authorId, user.id))
+      .where(hiddenPostWhere),
+    db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(comments)
+      .innerJoin(user, eq(comments.authorId, user.id))
+      .where(hiddenCommentWhere),
+  ]);
 
   return {
     pendingPosts: pendingPostRows.map((r) => ({
@@ -186,9 +246,15 @@ export async function getModerationQueues(): Promise<{
       createdAt: r.createdAt.toISOString(),
     })),
     pendingComments: pendingCommentRows.map((r) => ({
-      ...r,
+      id: r.id,
+      postId: r.postId,
+      body: r.body,
+      imageUrl: r.imageStorageKey ? `/api/media/comments/${r.id}` : null,
       status: r.status as "pending" | "hidden",
       createdAt: r.createdAt.toISOString(),
+      authorId: r.authorId,
+      authorName: r.authorName,
+      authorRole: r.authorRole,
     })),
     hiddenPosts: hiddenPostRows.map((r) => ({
       ...r,
@@ -196,10 +262,18 @@ export async function getModerationQueues(): Promise<{
       createdAt: r.createdAt.toISOString(),
     })),
     hiddenComments: hiddenCommentRows.map((r) => ({
-      ...r,
+      id: r.id,
+      postId: r.postId,
+      body: r.body,
+      imageUrl: r.imageStorageKey ? `/api/media/comments/${r.id}` : null,
       status: r.status as "pending" | "hidden",
       createdAt: r.createdAt.toISOString(),
+      authorId: r.authorId,
+      authorName: r.authorName,
+      authorRole: r.authorRole,
     })),
+    hiddenPostsTotal: hiddenPostCountRes[0]?.count ?? 0,
+    hiddenCommentsTotal: hiddenCommentCountRes[0]?.count ?? 0,
   };
 }
 
@@ -233,7 +307,8 @@ export async function getOpenReportsQueue(): Promise<OpenReportItem[]> {
     .filter((r) => r.targetType === "user")
     .map((r) => r.targetId);
 
-  const [postTargets, commentTargets, userTargets] = await Promise.all([
+  const [postTargets, commentTargets, userTargets, openCountRows] =
+    await Promise.all([
     postIds.length > 0
       ? db
           .select({
@@ -280,6 +355,23 @@ export async function getOpenReportsQueue(): Promise<OpenReportItem[]> {
           .from(user)
           .where(inArray(user.id, userIds))
       : Promise.resolve([]),
+    db
+      .select({
+        targetType: reports.targetType,
+        targetId: reports.targetId,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(reports)
+      .where(
+        and(
+          eq(reports.status, "open"),
+          inArray(
+            reports.targetId,
+            Array.from(new Set([...postIds, ...commentIds, ...userIds]))
+          )
+        )
+      )
+      .groupBy(reports.targetType, reports.targetId),
   ]);
 
   const postMap = new Map(postTargets.map((p) => [p.id, p]));
@@ -287,9 +379,8 @@ export async function getOpenReportsQueue(): Promise<OpenReportItem[]> {
   const userMap = new Map(userTargets.map((u) => [u.id, u]));
 
   const countMap = new Map<string, number>();
-  for (const r of rows) {
-    const key = `${r.targetType}:${r.targetId}`;
-    countMap.set(key, (countMap.get(key) ?? 0) + 1);
+  for (const row of openCountRows) {
+    countMap.set(`${row.targetType}:${row.targetId}`, row.count);
   }
 
   return rows.map((r) => {

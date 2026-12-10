@@ -17,7 +17,7 @@ const validTabs = new Set(["pending", "reports", "users", "audit"]);
 async function ModerationContent({
   searchParamsPromise,
 }: {
-  searchParamsPromise: Promise<{ tab?: string; q?: string }>;
+  searchParamsPromise: Promise<{ tab?: string; q?: string; hq?: string; hp?: string }>;
 }) {
   const [session, sp] = await Promise.all([
     auth.api.getSession({ headers: await headers() }),
@@ -34,9 +34,16 @@ async function ModerationContent({
 
   const initialTab = sp.tab && validTabs.has(sp.tab) ? sp.tab : "pending";
   const initialSearch = typeof sp.q === "string" ? sp.q.trim() : "";
+  const initialHiddenQuery = typeof sp.hq === "string" ? sp.hq.trim() : "";
+  const parsedHp = Number(sp.hp ?? "1");
+  const initialHiddenPage =
+    Number.isFinite(parsedHp) && parsedHp >= 1 ? Math.trunc(parsedHp) : 1;
 
   const [queues, openReports, users, auditLogs] = await Promise.all([
-    getModerationQueues(),
+    getModerationQueues({
+      hiddenQuery: initialHiddenQuery,
+      hiddenPage: initialHiddenPage,
+    }),
     getOpenReportsQueue(),
     getModerationUsers(initialSearch),
     getModerationAuditLogs(),
@@ -48,10 +55,14 @@ async function ModerationContent({
       currentUserRole={session.user.role ?? "MODERATOR"}
       initialTab={initialTab}
       initialSearch={initialSearch}
+      initialHiddenQuery={initialHiddenQuery}
+      initialHiddenPage={initialHiddenPage}
       pendingPosts={queues.pendingPosts}
       pendingComments={queues.pendingComments}
       hiddenPosts={queues.hiddenPosts}
       hiddenComments={queues.hiddenComments}
+      hiddenPostsTotal={queues.hiddenPostsTotal}
+      hiddenCommentsTotal={queues.hiddenCommentsTotal}
       openReports={openReports}
       users={users}
       auditLogs={auditLogs}
@@ -62,7 +73,7 @@ async function ModerationContent({
 export default function ModerationPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; q?: string }>;
+  searchParams: Promise<{ tab?: string; q?: string; hq?: string; hp?: string }>;
 }) {
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 py-6">

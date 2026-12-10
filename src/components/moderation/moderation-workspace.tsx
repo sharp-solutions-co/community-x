@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import {
   Ban,
   Check,
@@ -12,7 +13,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -85,10 +86,14 @@ export function ModerationWorkspace({
   currentUserRole,
   initialTab,
   initialSearch,
+  initialHiddenQuery,
+  initialHiddenPage,
   pendingPosts,
   pendingComments,
   hiddenPosts,
   hiddenComments,
+  hiddenPostsTotal,
+  hiddenCommentsTotal,
   openReports,
   users,
   auditLogs,
@@ -97,17 +102,23 @@ export function ModerationWorkspace({
   currentUserRole: string;
   initialTab: string;
   initialSearch: string;
+  initialHiddenQuery: string;
+  initialHiddenPage: number;
   pendingPosts: PendingPostItem[];
   pendingComments: PendingCommentItem[];
   hiddenPosts: PendingPostItem[];
   hiddenComments: PendingCommentItem[];
+  hiddenPostsTotal: number;
+  hiddenCommentsTotal: number;
   openReports: OpenReportItem[];
   users: ModerationUserItem[];
   auditLogs: ModerationAuditItem[];
 }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [userSearch, setUserSearch] = useState(initialSearch);
+  const [hiddenSearch, setHiddenSearch] = useState(initialHiddenQuery);
   const [banTarget, setBanTarget] = useState<{
     id: string;
     name: string;
@@ -117,15 +128,43 @@ export function ModerationWorkspace({
     "7"
   );
   const [banError, setBanError] = useState<string | null>(null);
+  const banOpRef = useRef(0);
 
   const pendingTotal = pendingPosts.length + pendingComments.length;
-  const hiddenTotal = hiddenPosts.length + hiddenComments.length;
+  const hiddenTotal = hiddenPostsTotal + hiddenCommentsTotal;
+  const hiddenMaxPage = Math.max(
+    1,
+    Math.ceil(Math.max(hiddenPostsTotal, hiddenCommentsTotal) / 20)
+  );
   const actorIsAdmin = isAdmin(currentUserRole);
 
-  function navigateTab(tab: string, search?: string) {
+  function openBanDialog(target: { id: string; name: string }) {
+    banOpRef.current += 1;
+    setBanTarget(target);
+    setBanReason("");
+    setBanDuration("7");
+    setBanError(null);
+  }
+
+  function closeBanDialog() {
+    banOpRef.current += 1;
+    setBanTarget(null);
+    setBanReason("");
+    setBanDuration("7");
+    setBanError(null);
+  }
+
+  function navigateTab(
+    tab: string,
+    search?: string,
+    hq?: string,
+    hp?: number
+  ) {
     const params = new URLSearchParams();
     if (tab !== "pending") params.set("tab", tab);
     if (search && search.trim().length > 0) params.set("q", search.trim());
+    if (hq && hq.trim().length > 0) params.set("hq", hq.trim());
+    if (hp && hp > 1) params.set("hp", String(hp));
     const qs = params.toString();
     router.push(qs ? `/moderation?${qs}` : "/moderation");
   }
@@ -148,6 +187,7 @@ export function ModerationWorkspace({
             ? "Post hidden."
             : "Post restored."
       );
+      await queryClient.invalidateQueries({ queryKey: ["posts"] });
       router.refresh();
     } catch {
       toast.error("Could not update post.");
@@ -174,6 +214,12 @@ export function ModerationWorkspace({
             ? "Comment hidden."
             : "Comment restored."
       );
+      if (result.postId) {
+        await queryClient.invalidateQueries({
+          queryKey: ["comments", result.postId],
+        });
+      }
+      await queryClient.invalidateQueries({ queryKey: ["posts"] });
       router.refresh();
     } catch {
       toast.error("Could not update comment.");
@@ -207,27 +253,34 @@ export function ModerationWorkspace({
   async function handleBanSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!banTarget) return;
+    const target = banTarget;
+    const opToken = ++banOpRef.current;
     setBanError(null);
-    setBusyId(banTarget.id);
+    setBusyId(target.id);
     try {
       const result = await banUserAction({
-        userId: banTarget.id,
+        userId: target.id,
         reason: banReason,
         durationDays: banDuration,
       });
+      if (banOpRef.current !== opToken) return;
       if (!result.ok) {
         setBanError(result.error);
         return;
       }
-      toast.success(`${banTarget.name} has been suspended.`);
-      setBanTarget(null);
-      setBanReason("");
-      setBanDuration("7");
+      toast.success(`${target.name} has been suspended.`);
+      closeBanDialog();
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["posts"] }),
+        queryClient.invalidateQueries({ queryKey: ["comments"] }),
+      ]);
       router.refresh();
     } catch {
-      setBanError("Could not suspend user.");
+      if (banOpRef.current === opToken) {
+        setBanError("Could not suspend user.");
+      }
     } finally {
-      setBusyId(null);
+      setBusyId((prev) => (prev === target.id ? null : prev));
     }
   }
 
@@ -240,6 +293,10 @@ export function ModerationWorkspace({
         return;
       }
       toast.success(`${name} has been unbanned.`);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["posts"] }),
+        queryClient.invalidateQueries({ queryKey: ["comments"] }),
+      ]);
       router.refresh();
     } catch {
       toast.error("Could not unban user.");
@@ -441,11 +498,37 @@ export function ModerationWorkspace({
             </div>
           )}
 
-          {hiddenTotal > 0 && (
-            <details className="rounded-lg border bg-card p-4">
+          {(hiddenTotal > 0 || initialHiddenQuery.length > 0) && (
+            <details
+              open={initialHiddenQuery.length > 0 || initialHiddenPage > 1}
+              className="rounded-lg border bg-card p-4"
+            >
               <summary className="flex min-h-11 cursor-pointer items-center justify-between text-sm font-semibold">
                 <span>Hidden Items ({hiddenTotal})</span>
               </summary>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  navigateTab("pending", userSearch, hiddenSearch, 1);
+                }}
+                className="mt-3 flex flex-col gap-2 sm:flex-row"
+              >
+                <Input
+                  aria-label="Search hidden items"
+                  value={hiddenSearch}
+                  onChange={(e) => setHiddenSearch(e.target.value)}
+                  placeholder="Filter hidden posts or comments..."
+                  className="min-h-11 text-base sm:text-sm"
+                />
+                <Button
+                  type="submit"
+                  variant="outline"
+                  className="min-h-11 gap-1.5"
+                >
+                  <Search className="size-4" />
+                  Filter
+                </Button>
+              </form>
               <div className="mt-3 flex flex-col gap-3">
                 {hiddenPosts.map((post) => (
                   <div
@@ -485,9 +568,18 @@ export function ModerationWorkspace({
                       <div className="flex flex-wrap items-center gap-2">
                         <Badge variant="outline">comment</Badge>
                         <span className="truncate text-sm font-medium">
-                          {comment.body?.slice(0, 80) ?? "(Media comment)"}
+                          {comment.body?.trim()
+                            ? comment.body.trim().slice(0, 80)
+                            : "(Media comment)"}
                         </span>
                       </div>
+                      {comment.imageUrl && (
+                        <img
+                          src={comment.imageUrl}
+                          alt={`Attachment on comment by ${comment.authorName}`}
+                          className="mt-2 max-h-32 rounded-md border object-contain"
+                        />
+                      )}
                       <p className="text-xs text-muted-foreground">
                         By {comment.authorName} · {formatDateTime(comment.createdAt)}
                       </p>
@@ -507,6 +599,45 @@ export function ModerationWorkspace({
                   </div>
                 ))}
               </div>
+              {hiddenMaxPage > 1 && (
+                <div className="mt-3 flex items-center justify-between gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={initialHiddenPage <= 1}
+                    onClick={() =>
+                      navigateTab(
+                        "pending",
+                        userSearch,
+                        hiddenSearch,
+                        initialHiddenPage - 1
+                      )
+                    }
+                    className="min-h-11"
+                  >
+                    Previous
+                  </Button>
+                  <span className="text-xs text-muted-foreground">
+                    Page {initialHiddenPage} of {hiddenMaxPage}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={initialHiddenPage >= hiddenMaxPage}
+                    onClick={() =>
+                      navigateTab(
+                        "pending",
+                        userSearch,
+                        hiddenSearch,
+                        initialHiddenPage + 1
+                      )
+                    }
+                    className="min-h-11"
+                  >
+                    Next
+                  </Button>
+                </div>
+              )}
             </details>
           )}
         </TabsContent>
@@ -628,7 +759,7 @@ export function ModerationWorkspace({
                             type="button"
                             variant="outline"
                             onClick={() =>
-                              setBanTarget({
+                              openBanDialog({
                                 id: report.targetSummary.authorId as string,
                                 name:
                                   report.targetSummary.authorName ?? "User",
@@ -801,7 +932,7 @@ export function ModerationWorkspace({
                               variant="destructive"
                               disabled={busyId === u.id}
                               onClick={() =>
-                                setBanTarget({ id: u.id, name: u.name })
+                                openBanDialog({ id: u.id, name: u.name })
                               }
                               className="min-h-11 gap-1.5"
                             >
@@ -858,8 +989,7 @@ export function ModerationWorkspace({
         open={Boolean(banTarget)}
         onOpenChange={(open) => {
           if (!open) {
-            setBanTarget(null);
-            setBanError(null);
+            closeBanDialog();
           }
         }}
       >

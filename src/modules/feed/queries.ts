@@ -36,6 +36,7 @@ export type PostAttachmentDTO = {
 export type FeedPostDTO = {
   id: string;
   type: PostType;
+  status: "published" | "pending" | "hidden";
   title: string;
   body: string;
   externalUrl: string | null;
@@ -164,6 +165,7 @@ type RawJoinedPostRow = {
   post: {
     id: string;
     type: PostType;
+    status: "published" | "pending" | "hidden";
     title: string;
     body: string;
     externalUrl: string | null;
@@ -298,6 +300,7 @@ async function enrichFeedPosts(
   return rows.map((row) => ({
     id: row.post.id,
     type: row.post.type,
+    status: row.post.status,
     title: row.post.title,
     body: row.post.body,
     externalUrl: row.post.externalUrl ?? row.eventNews?.externalUrl ?? null,
@@ -385,6 +388,7 @@ export async function getFeedPage({
       post: {
         id: posts.id,
         type: posts.type,
+        status: posts.status,
         title: posts.title,
         body: posts.body,
         externalUrl: posts.externalUrl,
@@ -523,6 +527,7 @@ export async function getPostById(
       post: {
         id: posts.id,
         type: posts.type,
+        status: posts.status,
         title: posts.title,
         body: posts.body,
         externalUrl: posts.externalUrl,

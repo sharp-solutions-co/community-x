@@ -33,6 +33,7 @@ export async function GET(
         imageMimeType: comments.imageMimeType,
       },
       post: {
+        authorId: posts.authorId,
         status: posts.status,
         deletedAt: posts.deletedAt,
       },

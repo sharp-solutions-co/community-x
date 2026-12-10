@@ -35,14 +35,27 @@ async function PostDetailContent({
     notFound();
   }
 
+  const isPublished = post.status === "published";
+
   return (
     <div className="flex flex-col gap-6">
+      {!isPublished && (
+        <div
+          role="status"
+          className="rounded-lg border bg-muted/60 px-4 py-3 text-sm text-foreground"
+        >
+          Preview mode: this post is currently <strong>{post.status}</strong>{" "}
+          and is not visible in the public feed. Likes, comments, and reports are
+          disabled.
+        </div>
+      )}
       <PostCard post={post} currentUserId={viewerId} />
       <CommentsSection
         postId={post.id}
         initialPage={initialComments}
         currentUserId={viewerId}
         canModerate={canPublishOfficialPost(session?.user.role)}
+        canComment={isPublished}
       />
     </div>
   );

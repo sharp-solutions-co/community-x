@@ -37,7 +37,7 @@ import {
 } from "./schemas";
 
 export type ModerationActionResult =
-  | { ok: true }
+  | { ok: true; postId?: string }
   | { ok: false; error: string };
 
 const uuidSchema = z.string().uuid();
@@ -79,6 +79,8 @@ export async function createReportAction(
     }
   }
 
+  let canonicalTargetId = targetId;
+
   if (targetType === "post") {
     const [target] = await db
       .select({ id: posts.id, authorId: posts.authorId })
@@ -96,6 +98,7 @@ export async function createReportAction(
     if (target.authorId === session.user.id) {
       return { ok: false, error: "You cannot report your own post." };
     }
+    canonicalTargetId = target.id;
   } else if (targetType === "comment") {
     const [target] = await db
       .select({ id: comments.id, authorId: comments.authorId })
@@ -113,6 +116,7 @@ export async function createReportAction(
     if (target.authorId === session.user.id) {
       return { ok: false, error: "You cannot report your own comment." };
     }
+    canonicalTargetId = target.id;
   } else {
     if (targetId === session.user.id) {
       return { ok: false, error: "You cannot report yourself." };
@@ -124,12 +128,13 @@ export async function createReportAction(
       .limit(1);
 
     if (!target) return { ok: false, error: "User not found." };
+    canonicalTargetId = target.id;
   }
 
   try {
     await db.insert(reports).values({
       targetType,
-      targetId,
+      targetId: canonicalTargetId,
       reporterId: session.user.id,
       reason,
       details,
@@ -208,7 +213,7 @@ export async function moderatePostAction(
         .where(
           and(
             eq(reports.targetType, "post"),
-            eq(reports.targetId, id),
+            eq(reports.targetId, updated.id),
             eq(reports.status, "open")
           )
         );
@@ -218,18 +223,18 @@ export async function moderatePostAction(
       actorId: session.user.id,
       action: auditAction,
       targetType: "post",
-      targetId: id,
+      targetId: updated.id,
       reason: note,
       metadata: { nextStatus },
     });
 
-    return { ok: true as const };
+    return { ok: true as const, postId: updated.id };
   });
 
   if (!result.ok) return result;
 
   revalidatePath("/");
-  revalidatePath(`/posts/${id}`);
+  revalidatePath(`/posts/${result.postId}`);
   revalidatePath("/moderation");
   revalidatePath("/", "layout");
   return { ok: true };
@@ -281,7 +286,7 @@ export async function moderateCommentAction(
         .where(
           and(
             eq(reports.targetType, "comment"),
-            eq(reports.targetId, id),
+            eq(reports.targetId, updated.id),
             eq(reports.status, "open")
           )
         );
@@ -291,7 +296,7 @@ export async function moderateCommentAction(
       actorId: session.user.id,
       action: auditAction,
       targetType: "comment",
-      targetId: id,
+      targetId: updated.id,
       reason: note,
       metadata: { nextStatus, postId: updated.postId },
     });
@@ -304,7 +309,7 @@ export async function moderateCommentAction(
   revalidatePath(`/posts/${result.postId}`);
   revalidatePath("/moderation");
   revalidatePath("/", "layout");
-  return { ok: true };
+  return { ok: true, postId: result.postId };
 }
 
 export async function resolveReportAction(
@@ -413,7 +418,7 @@ export async function banUserAction(
       };
     }
 
-    await tx
+    const [updatedUser] = await tx
       .update(user)
       .set({
         banned: true,
@@ -421,7 +426,17 @@ export async function banUserAction(
         banExpires,
         updatedAt: new Date(),
       })
-      .where(eq(user.id, targetUser.id));
+      .where(
+        and(eq(user.id, targetUser.id), eq(user.role, targetUser.role))
+      )
+      .returning({ id: user.id });
+
+    if (!updatedUser) {
+      return {
+        ok: false as const,
+        error: "Account role changed; please retry.",
+      };
+    }
 
     await tx
       .delete(sessionTable)
@@ -507,7 +522,7 @@ export async function unbanUserAction(
       };
     }
 
-    await tx
+    const [updatedUser] = await tx
       .update(user)
       .set({
         banned: false,
@@ -515,7 +530,17 @@ export async function unbanUserAction(
         banExpires: null,
         updatedAt: new Date(),
       })
-      .where(eq(user.id, targetUser.id));
+      .where(
+        and(eq(user.id, targetUser.id), eq(user.role, targetUser.role))
+      )
+      .returning({ id: user.id });
+
+    if (!updatedUser) {
+      return {
+        ok: false as const,
+        error: "Account role changed; please retry.",
+      };
+    }
 
     await tx.insert(moderationLogs).values({
       actorId: session.user.id,

@@ -45,11 +45,13 @@ export function CommentsSection({
   initialPage,
   currentUserId,
   canModerate,
+  canComment = true,
 }: {
   postId: string;
   initialPage: CommentsPageResult;
   currentUserId: string | null;
   canModerate: boolean;
+  canComment?: boolean;
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -174,7 +176,7 @@ export function CommentsSection({
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submitting || uploading) return;
+    if (!canComment || submitting || uploading) return;
 
     const submittedBody = body;
     const submittedExternalUrl = externalUrl;
@@ -246,7 +248,11 @@ export function CommentsSection({
         </CardHeader>
 
         <CardContent className="flex flex-col gap-6">
-          {currentUserId ? (
+          {!canComment ? (
+            <p className="text-sm text-muted-foreground">
+              Comments are disabled while this post is not published.
+            </p>
+          ) : currentUserId ? (
             <form onSubmit={handleSubmit} className="flex flex-col gap-3">
               <Textarea
                 value={body}

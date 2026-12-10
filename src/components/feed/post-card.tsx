@@ -274,6 +274,7 @@ export function PostCard({
               postId={post.id}
               initialLiked={post.likedByMe}
               initialCount={post.likeCount}
+              disabled={post.status !== "published"}
             />
             <Link
               href={`/posts/${post.id}#comments`}
@@ -301,7 +302,9 @@ export function PostCard({
                 Posted {formatDateTime(post.createdAt, timeZone)}
               </span>
             )}
-            {currentUserId && currentUserId !== post.author.id && (
+            {post.status === "published" &&
+              currentUserId &&
+              currentUserId !== post.author.id && (
               <>
                 <ReportDialog
                   targetType="post"

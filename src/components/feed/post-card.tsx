@@ -4,8 +4,10 @@ import {
   Baby,
   Briefcase,
   Calendar,
+  ExternalLink,
   Heart,
   MapPin,
+  MessageSquare,
   Newspaper,
   Phone,
   Sparkles,
@@ -13,6 +15,7 @@ import {
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -20,7 +23,11 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { formatUrlDisplay, isSafeHttpUrl } from "@/lib/url";
 import type { FeedPostDTO } from "@/modules/feed/queries";
+import { AttachmentGallery } from "./attachment-gallery";
+import { LikeButton } from "./like-button";
+import { LinkifiedText } from "./linkified-text";
 
 const emptySubscribe = () => () => {};
 
@@ -216,15 +223,16 @@ export function PostCard({
             </div>
           )}
 
-          <p
+          <LinkifiedText
+            text={post.body}
             className={
               compact
                 ? "line-clamp-4 whitespace-pre-line text-sm text-muted-foreground"
                 : "whitespace-pre-line text-sm leading-relaxed text-foreground"
             }
-          >
-            {post.body}
-          </p>
+          />
+
+          <AttachmentGallery attachments={post.attachments} compact={compact} />
 
           {!compact && post.job?.contactNote && (
             <p className="rounded-md border bg-muted/40 p-3 text-sm">
@@ -244,32 +252,54 @@ export function PostCard({
             </p>
           )}
 
-          {post.eventNews?.externalUrl && (
+          {post.externalUrl && isSafeHttpUrl(post.externalUrl) && (
             <a
-              href={post.eventNews.externalUrl}
+              href={post.externalUrl}
               target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-11 w-fit items-center text-sm font-medium text-primary underline underline-offset-4"
+              rel="noopener noreferrer nofollow ugc"
+              className="inline-flex min-h-11 w-fit items-center gap-1.5 break-all text-sm font-medium text-primary underline underline-offset-4"
             >
-              View external link
+              <ExternalLink className="size-4 shrink-0" />
+              {formatUrlDisplay(post.externalUrl)}
             </a>
           )}
         </CardContent>
 
         <CardFooter className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
-          {compact ? (
+          <div className="flex items-center gap-1">
+            <LikeButton
+              postId={post.id}
+              initialLiked={post.likedByMe}
+              initialCount={post.likeCount}
+            />
             <Link
-              href={`/posts/${post.id}`}
-              className="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              href={`/posts/${post.id}#comments`}
+              className={buttonVariants({
+                variant: "ghost",
+                className: "min-h-11 gap-1.5 px-3",
+              })}
+              aria-label={`Comments (${post.commentCount})`}
             >
-              Read full post
+              <MessageSquare className="size-4" />
+              <span className="tabular-nums">{post.commentCount}</span>
             </Link>
-          ) : (
-            <span className="text-xs text-muted-foreground">
-              Posted {formatDateTime(post.createdAt, timeZone)}
-            </span>
-          )}
-          {footerSlot}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {compact ? (
+              <Link
+                href={`/posts/${post.id}`}
+                className="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                Read full post
+              </Link>
+            ) : (
+              <span className="text-xs text-muted-foreground">
+                Posted {formatDateTime(post.createdAt, timeZone)}
+              </span>
+            )}
+            {footerSlot}
+          </div>
         </CardFooter>
       </Card>
     </article>

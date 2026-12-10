@@ -51,25 +51,25 @@ export async function consumeRateLimit(
 }
 
 export function extractClientIp(requestHeaders: Headers): string | null {
-  const cfIp = requestHeaders.get("cf-connecting-ip")?.trim();
-  if (cfIp) {
-    return cfIp;
-  }
-
-  const vercelForwarded = requestHeaders.get("x-vercel-forwarded-for");
-  if (vercelForwarded) {
-    const firstIp = vercelForwarded.split(",")[0]?.trim();
-    if (firstIp) {
-      return firstIp;
-    }
-  }
-
-  const flyIp = requestHeaders.get("fly-client-ip")?.trim();
-  if (flyIp) {
-    return flyIp;
-  }
-
   if (process.env.TRUST_PROXY === "true") {
+    const cfIp = requestHeaders.get("cf-connecting-ip")?.trim();
+    if (cfIp) {
+      return cfIp;
+    }
+
+    const vercelForwarded = requestHeaders.get("x-vercel-forwarded-for");
+    if (vercelForwarded) {
+      const firstIp = vercelForwarded.split(",")[0]?.trim();
+      if (firstIp) {
+        return firstIp;
+      }
+    }
+
+    const flyIp = requestHeaders.get("fly-client-ip")?.trim();
+    if (flyIp) {
+      return flyIp;
+    }
+
     const forwardedFor = requestHeaders.get("x-forwarded-for");
     if (forwardedFor) {
       const firstIp = forwardedFor.split(",")[0]?.trim();

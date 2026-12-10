@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, LogIn } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -24,10 +25,12 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth-client";
+import { getSafeReturnPath } from "@/lib/url";
 import { loginSchema } from "@/modules/auth/schemas";
 
-export function LoginForm() {
+export function LoginForm({ nextPath = null }: { nextPath?: string | null }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [phoneNumber, setPhoneNumber] = useState("");
   const [password, setPassword] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -65,8 +68,9 @@ export function LoginForm() {
         return;
       }
 
+      queryClient.clear();
       toast.success("Welcome back.");
-      router.push("/account");
+      router.push(getSafeReturnPath(nextPath) ?? "/account");
       router.refresh();
     } catch {
       setFormError("Unable to sign in right now. Please try again.");
@@ -173,7 +177,11 @@ export function LoginForm() {
         <p className="text-sm text-muted-foreground">
           New to Community X?{" "}
           <Link
-            href="/register"
+            href={
+              nextPath
+                ? `/register?next=${encodeURIComponent(nextPath)}`
+                : "/register"
+            }
             className="inline-flex min-h-11 items-center px-1 font-medium text-foreground underline underline-offset-4 hover:text-primary"
           >
             Create an account

@@ -1,0 +1,449 @@
+"use client";
+
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { ImagePlus, Link2, Send, Trash2, X } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { formatUrlDisplay, isSafeHttpUrl } from "@/lib/url";
+import {
+  createCommentAction,
+  deleteCommentAction,
+} from "@/modules/feed/actions";
+import type { CommentsPageResult } from "@/modules/feed/queries";
+import { LinkifiedText } from "./linkified-text";
+
+type UploadedImage = {
+  receipt: string;
+  previewUrl: string;
+  originalName: string;
+  width: number | null;
+  height: number | null;
+};
+
+const emptySubscribe = () => () => {};
+
+function formatCommentDate(iso: string, timeZone?: string) {
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone,
+  }).format(new Date(iso));
+}
+
+export function CommentsSection({
+  postId,
+  initialPage,
+  currentUserId,
+  canModerate,
+}: {
+  postId: string;
+  initialPage: CommentsPageResult;
+  currentUserId: string | null;
+  canModerate: boolean;
+}) {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadingRef = useRef(false);
+  const mountedRef = useRef(true);
+  const previewUrlRef = useRef<string | null>(null);
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
+  const timeZone = mounted ? undefined : "UTC";
+
+  const [body, setBody] = useState("");
+  const [externalUrl, setExternalUrl] = useState("");
+  const [showLinkInput, setShowLinkInput] = useState(false);
+  const [uploadedImage, setUploadedImage] = useState<UploadedImage | null>(
+    null
+  );
+  const [uploading, setUploading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+        previewUrlRef.current = null;
+      }
+    };
+  }, []);
+
+  const query = useInfiniteQuery<CommentsPageResult>({
+    queryKey: ["comments", postId],
+    initialPageParam: null as string | null,
+    initialData: { pages: [initialPage], pageParams: [null] },
+    queryFn: async ({ pageParam }) => {
+      const params = new URLSearchParams();
+      if (typeof pageParam === "string" && pageParam.length > 0) {
+        params.set("cursor", pageParam);
+      }
+      const res = await fetch(
+        `/api/posts/${postId}/comments?${params.toString()}`
+      );
+      if (!res.ok) {
+        throw new Error("Could not load comments.");
+      }
+      return res.json() as Promise<CommentsPageResult>;
+    },
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+  });
+
+  const comments = query.data?.pages.flatMap((page) => page.items) ?? [];
+
+  async function handleImagePick(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || uploadingRef.current || uploading || submitting) return;
+
+    uploadingRef.current = true;
+    setUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("scope", "comment");
+
+      const res = await fetch("/api/media/upload", {
+        method: "POST",
+        body: formData,
+      });
+      const json = (await res.json()) as {
+        receipt?: string;
+        originalName?: string;
+        width?: number | null;
+        height?: number | null;
+        error?: string;
+      };
+
+      if (!mountedRef.current) return;
+
+      if (!res.ok || !json.receipt) {
+        toast.error(json.error ?? "Image upload failed.");
+        return;
+      }
+
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+        previewUrlRef.current = null;
+      }
+
+      const nextPreviewUrl = URL.createObjectURL(file);
+      previewUrlRef.current = nextPreviewUrl;
+
+      setUploadedImage({
+        receipt: json.receipt,
+        previewUrl: nextPreviewUrl,
+        originalName: json.originalName ?? file.name,
+        width: json.width ?? null,
+        height: json.height ?? null,
+      });
+    } catch {
+      if (mountedRef.current) {
+        toast.error("Could not upload image.");
+      }
+    } finally {
+      uploadingRef.current = false;
+      if (mountedRef.current) {
+        setUploading(false);
+      }
+    }
+  }
+
+  function removeImage() {
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    }
+    setUploadedImage(null);
+  }
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (submitting || uploading) return;
+
+    const submittedBody = body;
+    const submittedExternalUrl = externalUrl;
+    const submittedReceipt = uploadedImage?.receipt ?? null;
+
+    setSubmitting(true);
+    try {
+      const result = await createCommentAction({
+        postId,
+        body: submittedBody,
+        externalUrl: submittedExternalUrl,
+        imageReceipt: submittedReceipt,
+      });
+
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+
+      setBody((prev) => (prev === submittedBody ? "" : prev));
+      setExternalUrl((prev) => (prev === submittedExternalUrl ? "" : prev));
+      setShowLinkInput(false);
+      setUploadedImage((prev) => {
+        if (prev?.receipt === submittedReceipt) {
+          if (prev?.previewUrl) {
+            URL.revokeObjectURL(prev.previewUrl);
+            if (previewUrlRef.current === prev.previewUrl) {
+              previewUrlRef.current = null;
+            }
+          }
+          return null;
+        }
+        return prev;
+      });
+      toast.success("Comment posted.");
+      await queryClient.invalidateQueries({ queryKey: ["comments", postId] });
+      await queryClient.invalidateQueries({ queryKey: ["posts"] });
+      router.refresh();
+    } catch {
+      toast.error("Could not post comment.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleDelete(commentId: string) {
+    try {
+      const result = await deleteCommentAction(commentId);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Comment deleted.");
+      await queryClient.invalidateQueries({ queryKey: ["comments", postId] });
+      await queryClient.invalidateQueries({ queryKey: ["posts"] });
+      router.refresh();
+    } catch {
+      toast.error("Could not delete comment.");
+    }
+  }
+
+  return (
+    <section id="comments" aria-labelledby="comments-heading">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">
+            <h2 id="comments-heading">Comments ({comments.length})</h2>
+          </CardTitle>
+        </CardHeader>
+
+        <CardContent className="flex flex-col gap-6">
+          {currentUserId ? (
+            <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+              <Textarea
+                value={body}
+                onChange={(e) => setBody(e.target.value)}
+                disabled={submitting}
+                rows={3}
+                placeholder="Write a comment..."
+                aria-label="Comment text"
+                className="text-base sm:text-sm"
+              />
+
+              {showLinkInput && (
+                <Input
+                  type="url"
+                  value={externalUrl}
+                  onChange={(e) => setExternalUrl(e.target.value)}
+                  disabled={submitting}
+                  placeholder="https://example.com"
+                  aria-label="Optional link URL"
+                  className="min-h-11 text-base sm:text-sm"
+                />
+              )}
+
+              {uploadedImage && (
+                <div className="relative w-fit rounded-lg border p-2">
+                  <img
+                    src={uploadedImage.previewUrl}
+                    alt={uploadedImage.originalName}
+                    className="max-h-40 rounded-md object-contain"
+                  />
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="icon"
+                    disabled={submitting}
+                    onClick={removeImage}
+                    aria-label="Remove attached image"
+                    className="absolute top-1 right-1 min-h-11 min-w-11"
+                  >
+                    <X />
+                  </Button>
+                </div>
+              )}
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                disabled={uploading || submitting}
+                accept="image/jpeg,image/png,image/webp"
+                onChange={handleImagePick}
+                className="sr-only"
+              />
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={uploading || submitting}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="min-h-11"
+                  >
+                    <ImagePlus data-icon="inline-start" />
+                    {uploading ? "Uploading..." : "Add image"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={submitting}
+                    onClick={() => setShowLinkInput((prev) => !prev)}
+                    className="min-h-11"
+                  >
+                    <Link2 data-icon="inline-start" />
+                    {showLinkInput ? "Hide link" : "Add link"}
+                  </Button>
+                </div>
+
+                <Button
+                  type="submit"
+                  disabled={submitting || uploading}
+                  className="min-h-11 w-full sm:w-auto"
+                >
+                  <Send data-icon="inline-start" />
+                  {submitting ? "Posting..." : "Post comment"}
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <div className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm text-muted-foreground">
+                Sign in to leave a comment or attach an image.
+              </p>
+              <Link
+                href={`/login?next=${encodeURIComponent(`/posts/${postId}#comments`)}`}
+                className={buttonVariants({
+                  variant: "outline",
+                  className: "min-h-11 w-full sm:w-auto",
+                })}
+              >
+                Sign in
+              </Link>
+            </div>
+          )}
+
+          {comments.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No comments yet. Be the first to reply.
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-4" aria-live="polite">
+              {comments.map((comment) => {
+                const canDelete =
+                  currentUserId === comment.author.id || canModerate;
+                return (
+                  <li
+                    key={comment.id}
+                    className="flex flex-col gap-2 rounded-lg border p-3.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-medium">
+                          {comment.author.name}
+                        </span>
+                        {comment.author.role !== "USER" && (
+                          <Badge variant="outline" className="text-[11px]">
+                            {comment.author.role}
+                          </Badge>
+                        )}
+                        <time
+                          dateTime={comment.createdAt}
+                          className="text-xs text-muted-foreground"
+                        >
+                          {formatCommentDate(comment.createdAt, timeZone)}
+                        </time>
+                      </div>
+
+                      {canDelete && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => void handleDelete(comment.id)}
+                          aria-label="Delete comment"
+                          className="min-h-11 min-w-11 text-muted-foreground hover:text-destructive"
+                        >
+                          <Trash2 />
+                        </Button>
+                      )}
+                    </div>
+
+                    {comment.body && (
+                      <LinkifiedText
+                        text={comment.body}
+                        className="whitespace-pre-line text-sm text-foreground"
+                      />
+                    )}
+
+                    {comment.externalUrl && isSafeHttpUrl(comment.externalUrl) && (
+                      <a
+                        href={comment.externalUrl}
+                        target="_blank"
+                        rel="noopener noreferrer nofollow ugc"
+                        className="inline-flex min-h-11 w-fit items-center break-all text-sm font-medium text-primary underline underline-offset-4"
+                      >
+                        {formatUrlDisplay(comment.externalUrl)}
+                      </a>
+                    )}
+
+                    {comment.imageUrl && (
+                      <img
+                        src={comment.imageUrl}
+                        alt={`Attachment by ${comment.author.name}`}
+                        width={comment.imageWidth ?? 800}
+                        height={comment.imageHeight ?? 600}
+                        loading="lazy"
+                        decoding="async"
+                        className="max-h-72 w-fit rounded-lg border object-contain"
+                      />
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
+          {query.hasNextPage && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={query.isFetchingNextPage}
+              onClick={() => void query.fetchNextPage()}
+              className="min-h-11 w-full sm:w-auto"
+            >
+              {query.isFetchingNextPage ? "Loading..." : "Load more comments"}
+            </Button>
+          )}
+        </CardContent>
+      </Card>
+    </section>
+  );
+}

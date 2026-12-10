@@ -1,0 +1,948 @@
+"use client";
+
+import {
+  Ban,
+  Check,
+  Eye,
+  EyeOff,
+  RotateCcw,
+  Search,
+  ShieldAlert,
+  X,
+} from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { canBanTarget, isAdmin } from "@/lib/permissions";
+import {
+  banUserAction,
+  changeUserRoleAction,
+  moderateCommentAction,
+  moderatePostAction,
+  resolveReportAction,
+  unbanUserAction,
+} from "@/modules/moderation/actions";
+import type {
+  ModerationAuditItem,
+  ModerationUserItem,
+  OpenReportItem,
+  PendingCommentItem,
+  PendingPostItem,
+} from "@/modules/moderation/queries";
+
+const banDurationItems: Record<string, string> = {
+  "1": "1 day",
+  "7": "7 days",
+  "30": "30 days",
+  permanent: "Permanent",
+};
+
+const roleItems: Record<string, string> = {
+  USER: "USER",
+  MODERATOR: "MODERATOR",
+  ADMIN: "ADMIN",
+};
+
+function formatDateTime(iso: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(iso));
+}
+
+export function ModerationWorkspace({
+  currentUserId,
+  currentUserRole,
+  initialTab,
+  initialSearch,
+  pendingPosts,
+  pendingComments,
+  hiddenPosts,
+  hiddenComments,
+  openReports,
+  users,
+  auditLogs,
+}: {
+  currentUserId: string;
+  currentUserRole: string;
+  initialTab: string;
+  initialSearch: string;
+  pendingPosts: PendingPostItem[];
+  pendingComments: PendingCommentItem[];
+  hiddenPosts: PendingPostItem[];
+  hiddenComments: PendingCommentItem[];
+  openReports: OpenReportItem[];
+  users: ModerationUserItem[];
+  auditLogs: ModerationAuditItem[];
+}) {
+  const router = useRouter();
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [userSearch, setUserSearch] = useState(initialSearch);
+  const [banTarget, setBanTarget] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  const [banReason, setBanReason] = useState("");
+  const [banDuration, setBanDuration] = useState<"1" | "7" | "30" | "permanent">(
+    "7"
+  );
+  const [banError, setBanError] = useState<string | null>(null);
+
+  const pendingTotal = pendingPosts.length + pendingComments.length;
+  const hiddenTotal = hiddenPosts.length + hiddenComments.length;
+  const actorIsAdmin = isAdmin(currentUserRole);
+
+  function navigateTab(tab: string, search?: string) {
+    const params = new URLSearchParams();
+    if (tab !== "pending") params.set("tab", tab);
+    if (search && search.trim().length > 0) params.set("q", search.trim());
+    const qs = params.toString();
+    router.push(qs ? `/moderation?${qs}` : "/moderation");
+  }
+
+  async function handleModeratePost(
+    id: string,
+    decision: "approve" | "hide" | "restore"
+  ) {
+    setBusyId(id);
+    try {
+      const result = await moderatePostAction({ id, decision });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success(
+        decision === "approve"
+          ? "Post approved."
+          : decision === "hide"
+            ? "Post hidden."
+            : "Post restored."
+      );
+      router.refresh();
+    } catch {
+      toast.error("Could not update post.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleModerateComment(
+    id: string,
+    decision: "approve" | "hide" | "restore"
+  ) {
+    setBusyId(id);
+    try {
+      const result = await moderateCommentAction({ id, decision });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success(
+        decision === "approve"
+          ? "Comment approved."
+          : decision === "hide"
+            ? "Comment hidden."
+            : "Comment restored."
+      );
+      router.refresh();
+    } catch {
+      toast.error("Could not update comment.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleResolveReport(
+    reportId: string,
+    decision: "resolved" | "dismissed"
+  ) {
+    setBusyId(reportId);
+    try {
+      const result = await resolveReportAction({ reportId, decision });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success(
+        decision === "resolved" ? "Report resolved." : "Report dismissed."
+      );
+      router.refresh();
+    } catch {
+      toast.error("Could not update report.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleBanSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!banTarget) return;
+    setBanError(null);
+    setBusyId(banTarget.id);
+    try {
+      const result = await banUserAction({
+        userId: banTarget.id,
+        reason: banReason,
+        durationDays: banDuration,
+      });
+      if (!result.ok) {
+        setBanError(result.error);
+        return;
+      }
+      toast.success(`${banTarget.name} has been suspended.`);
+      setBanTarget(null);
+      setBanReason("");
+      setBanDuration("7");
+      router.refresh();
+    } catch {
+      setBanError("Could not suspend user.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleUnban(userId: string, name: string) {
+    setBusyId(userId);
+    try {
+      const result = await unbanUserAction({ userId });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success(`${name} has been unbanned.`);
+      router.refresh();
+    } catch {
+      toast.error("Could not unban user.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleRoleChange(
+    userId: string,
+    role: "USER" | "MODERATOR" | "ADMIN"
+  ) {
+    setBusyId(userId);
+    try {
+      const result = await changeUserRoleAction({ userId, role });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Role updated.");
+      router.refresh();
+    } catch {
+      toast.error("Could not update role.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <Card>
+        <CardHeader>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <CardTitle className="flex items-center gap-2 text-xl sm:text-2xl">
+                <ShieldAlert className="size-5 text-primary" />
+                <h1>Moderation Console</h1>
+              </CardTitle>
+              <CardDescription>
+                Review pending submissions, resolve community reports, manage
+                account suspensions, and inspect audit history.
+              </CardDescription>
+            </div>
+            <Badge variant="outline">{currentUserRole}</Badge>
+          </div>
+        </CardHeader>
+      </Card>
+
+      <Tabs
+        value={initialTab}
+        onValueChange={(value) => {
+          if (value) navigateTab(value, value === "users" ? userSearch : undefined);
+        }}
+      >
+        <TabsList className="group-data-horizontal/tabs:h-auto w-full justify-start overflow-x-auto p-1">
+          <TabsTrigger value="pending" className="min-h-11 shrink-0 gap-1.5">
+            <span>Pending</span>
+            {pendingTotal > 0 && <Badge>{pendingTotal}</Badge>}
+          </TabsTrigger>
+          <TabsTrigger value="reports" className="min-h-11 shrink-0 gap-1.5">
+            <span>Reports</span>
+            {openReports.length > 0 && (
+              <Badge variant="destructive">{openReports.length}</Badge>
+            )}
+          </TabsTrigger>
+          <TabsTrigger value="users" className="min-h-11 shrink-0">
+            Users &amp; Bans
+          </TabsTrigger>
+          <TabsTrigger value="audit" className="min-h-11 shrink-0">
+            Audit Log
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="pending" className="flex flex-col gap-4 pt-3">
+          {pendingTotal === 0 ? (
+            <Card>
+              <CardContent className="py-8 text-center text-sm text-muted-foreground">
+                No pending posts or comments waiting for approval.
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="flex flex-col gap-3" aria-live="polite">
+              {pendingPosts.map((post) => (
+                <Card key={post.id}>
+                  <CardHeader className="gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="secondary">{post.type}</Badge>
+                        <Badge variant="outline">pending</Badge>
+                        <span className="text-sm font-medium">
+                          {post.authorName}
+                        </span>
+                      </div>
+                      <span className="text-xs text-muted-foreground">
+                        {formatDateTime(post.createdAt)}
+                      </span>
+                    </div>
+                    {post.title && (
+                      <CardTitle className="text-base">{post.title}</CardTitle>
+                    )}
+                  </CardHeader>
+                  <CardContent className="flex flex-col gap-4">
+                    <p className="whitespace-pre-line text-sm text-foreground">
+                      {post.body}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        disabled={busyId === post.id}
+                        onClick={() => void handleModeratePost(post.id, "approve")}
+                        className="min-h-11 gap-1.5"
+                      >
+                        <Check className="size-4" />
+                        Approve
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        disabled={busyId === post.id}
+                        onClick={() => void handleModeratePost(post.id, "hide")}
+                        className="min-h-11 gap-1.5"
+                      >
+                        <EyeOff className="size-4" />
+                        Reject / Hide
+                      </Button>
+                      <Link
+                        href={`/posts/${post.id}`}
+                        className={buttonVariants({
+                          variant: "outline",
+                          className: "min-h-11 gap-1.5",
+                        })}
+                      >
+                        <Eye className="size-4" />
+                        Preview
+                      </Link>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+
+              {pendingComments.map((comment) => (
+                <Card key={comment.id}>
+                  <CardHeader className="gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="secondary">comment</Badge>
+                        <Badge variant="outline">pending</Badge>
+                        <span className="text-sm font-medium">
+                          {comment.authorName}
+                        </span>
+                      </div>
+                      <span className="text-xs text-muted-foreground">
+                        {formatDateTime(comment.createdAt)}
+                      </span>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="flex flex-col gap-4">
+                    <p className="whitespace-pre-line text-sm text-foreground">
+                      {comment.body ?? "(Media comment)"}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        disabled={busyId === comment.id}
+                        onClick={() =>
+                          void handleModerateComment(comment.id, "approve")
+                        }
+                        className="min-h-11 gap-1.5"
+                      >
+                        <Check className="size-4" />
+                        Approve
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        disabled={busyId === comment.id}
+                        onClick={() =>
+                          void handleModerateComment(comment.id, "hide")
+                        }
+                        className="min-h-11 gap-1.5"
+                      >
+                        <EyeOff className="size-4" />
+                        Hide
+                      </Button>
+                      <Link
+                        href={`/posts/${comment.postId}#comments`}
+                        className={buttonVariants({
+                          variant: "outline",
+                          className: "min-h-11 gap-1.5",
+                        })}
+                      >
+                        <Eye className="size-4" />
+                        View post
+                      </Link>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+
+          {hiddenTotal > 0 && (
+            <details className="rounded-lg border bg-card p-4">
+              <summary className="flex min-h-11 cursor-pointer items-center justify-between text-sm font-semibold">
+                <span>Hidden Items ({hiddenTotal})</span>
+              </summary>
+              <div className="mt-3 flex flex-col gap-3">
+                {hiddenPosts.map((post) => (
+                  <div
+                    key={post.id}
+                    className="flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="outline">{post.type}</Badge>
+                        <span className="text-sm font-medium">
+                          {post.title || post.body.slice(0, 80)}
+                        </span>
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        By {post.authorName} · {formatDateTime(post.createdAt)}
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={busyId === post.id}
+                      onClick={() => void handleModeratePost(post.id, "restore")}
+                      className="min-h-11 shrink-0 gap-1.5"
+                    >
+                      <RotateCcw className="size-4" />
+                      Restore
+                    </Button>
+                  </div>
+                ))}
+
+                {hiddenComments.map((comment) => (
+                  <div
+                    key={comment.id}
+                    className="flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="outline">comment</Badge>
+                        <span className="truncate text-sm font-medium">
+                          {comment.body?.slice(0, 80) ?? "(Media comment)"}
+                        </span>
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        By {comment.authorName} · {formatDateTime(comment.createdAt)}
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={busyId === comment.id}
+                      onClick={() =>
+                        void handleModerateComment(comment.id, "restore")
+                      }
+                      className="min-h-11 shrink-0 gap-1.5"
+                    >
+                      <RotateCcw className="size-4" />
+                      Restore
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </details>
+          )}
+        </TabsContent>
+
+        <TabsContent value="reports" className="flex flex-col gap-4 pt-3">
+          {openReports.length === 0 ? (
+            <Card>
+              <CardContent className="py-8 text-center text-sm text-muted-foreground">
+                No open reports to review.
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="flex flex-col gap-3" aria-live="polite">
+              {openReports.map((report) => {
+                const canBanAuthor =
+                  report.targetSummary.authorId &&
+                  !report.targetSummary.authorBanned &&
+                  canBanTarget({
+                    actorRole: currentUserRole,
+                    actorId: currentUserId,
+                    targetRole: report.targetSummary.authorRole,
+                    targetId: report.targetSummary.authorId,
+                  });
+
+                return (
+                  <Card key={report.id}>
+                    <CardHeader className="gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge variant="secondary">{report.targetType}</Badge>
+                          <Badge variant="destructive">{report.reason}</Badge>
+                          {report.openCountForTarget > 1 && (
+                            <Badge variant="outline">
+                              {report.openCountForTarget} open reports
+                            </Badge>
+                          )}
+                        </div>
+                        <span className="text-xs text-muted-foreground">
+                          Reported by {report.reporterName} ·{" "}
+                          {formatDateTime(report.createdAt)}
+                        </span>
+                      </div>
+                    </CardHeader>
+
+                    <CardContent className="flex flex-col gap-4">
+                      {report.details && (
+                        <p className="rounded-md bg-muted px-3 py-2 text-sm">
+                          Report note: {report.details}
+                        </p>
+                      )}
+
+                      <div className="rounded-lg border p-3 text-sm">
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                          <span>
+                            Target author:{" "}
+                            <strong className="text-foreground">
+                              {report.targetSummary.authorName ?? "Unknown"}
+                            </strong>
+                          </span>
+                          {report.targetSummary.status && (
+                            <Badge variant="outline">
+                              {report.targetSummary.status}
+                            </Badge>
+                          )}
+                          {report.targetSummary.authorBanned && (
+                            <Badge variant="destructive">Banned</Badge>
+                          )}
+                        </div>
+                        {report.targetSummary.title && (
+                          <p className="mt-1 font-medium">
+                            {report.targetSummary.title}
+                          </p>
+                        )}
+                        {report.targetSummary.body && (
+                          <p className="mt-1 whitespace-pre-line text-muted-foreground">
+                            {report.targetSummary.body}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {report.targetType === "post" &&
+                          report.targetSummary.status !== "hidden" && (
+                            <Button
+                              type="button"
+                              variant="destructive"
+                              disabled={busyId === report.targetId}
+                              onClick={() =>
+                                void handleModeratePost(report.targetId, "hide")
+                              }
+                              className="min-h-11 gap-1.5"
+                            >
+                              <EyeOff className="size-4" />
+                              Hide post &amp; resolve
+                            </Button>
+                          )}
+
+                        {report.targetType === "comment" &&
+                          report.targetSummary.status !== "hidden" && (
+                            <Button
+                              type="button"
+                              variant="destructive"
+                              disabled={busyId === report.targetId}
+                              onClick={() =>
+                                void handleModerateComment(
+                                  report.targetId,
+                                  "hide"
+                                )
+                              }
+                              className="min-h-11 gap-1.5"
+                            >
+                              <EyeOff className="size-4" />
+                              Hide comment &amp; resolve
+                            </Button>
+                          )}
+
+                        {canBanAuthor && report.targetSummary.authorId && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() =>
+                              setBanTarget({
+                                id: report.targetSummary.authorId as string,
+                                name:
+                                  report.targetSummary.authorName ?? "User",
+                              })
+                            }
+                            className="min-h-11 gap-1.5 text-destructive"
+                          >
+                            <Ban className="size-4" />
+                            Ban user
+                          </Button>
+                        )}
+
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={busyId === report.id}
+                          onClick={() =>
+                            void handleResolveReport(report.id, "resolved")
+                          }
+                          className="min-h-11 gap-1.5"
+                        >
+                          <Check className="size-4" />
+                          Mark resolved
+                        </Button>
+
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          disabled={busyId === report.id}
+                          onClick={() =>
+                            void handleResolveReport(report.id, "dismissed")
+                          }
+                          className="min-h-11 gap-1.5"
+                        >
+                          <X className="size-4" />
+                          Dismiss
+                        </Button>
+
+                        {report.targetSummary.postId && (
+                          <Link
+                            href={`/posts/${report.targetSummary.postId}`}
+                            className={buttonVariants({
+                              variant: "ghost",
+                              className: "min-h-11 gap-1.5",
+                            })}
+                          >
+                            <Eye className="size-4" />
+                            View
+                          </Link>
+                        )}
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="users" className="flex flex-col gap-4 pt-3">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              navigateTab("users", userSearch);
+            }}
+            className="flex flex-col gap-2 sm:flex-row"
+          >
+            <Input
+              aria-label="Search users by name or phone"
+              value={userSearch}
+              onChange={(e) => setUserSearch(e.target.value)}
+              placeholder="Search by name or phone number..."
+              className="min-h-11 text-base sm:text-sm"
+            />
+            <Button type="submit" variant="outline" className="min-h-11 gap-1.5">
+              <Search className="size-4" />
+              Search
+            </Button>
+          </form>
+
+          {users.length === 0 ? (
+            <Card>
+              <CardContent className="py-8 text-center text-sm text-muted-foreground">
+                No matching users found.
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="flex flex-col gap-3">
+              {users.map((u) => {
+                const allowBan = canBanTarget({
+                  actorRole: currentUserRole,
+                  actorId: currentUserId,
+                  targetRole: u.role,
+                  targetId: u.id,
+                });
+
+                return (
+                  <Card key={u.id}>
+                    <CardContent className="flex flex-col gap-3 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex min-w-0 flex-col gap-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-medium">{u.name}</span>
+                          <Badge variant="secondary">{u.role}</Badge>
+                          {u.activelyBanned ? (
+                            <Badge variant="destructive">Banned</Badge>
+                          ) : u.banned ? (
+                            <Badge variant="outline">Ban expired</Badge>
+                          ) : null}
+                        </div>
+                        {u.activelyBanned && u.banReason && (
+                          <p className="text-xs text-destructive">
+                            Reason: {u.banReason}
+                            {u.banExpires
+                              ? ` · Until ${formatDateTime(u.banExpires)}`
+                              : " · Permanent"}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {actorIsAdmin && u.id !== currentUserId && (
+                          <Select
+                            value={u.role}
+                            items={roleItems}
+                            disabled={busyId === u.id}
+                            onValueChange={(value) => {
+                              if (value) {
+                                void handleRoleChange(
+                                  u.id,
+                                  value as "USER" | "MODERATOR" | "ADMIN"
+                                );
+                              }
+                            }}
+                          >
+                            <SelectTrigger
+                              aria-label={`Role for ${u.name}`}
+                              className="min-h-11 w-36 text-base sm:text-sm"
+                            >
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectGroup>
+                                {Object.entries(roleItems).map(
+                                  ([value, label]) => (
+                                    <SelectItem key={value} value={value}>
+                                      {label}
+                                    </SelectItem>
+                                  )
+                                )}
+                              </SelectGroup>
+                            </SelectContent>
+                          </Select>
+                        )}
+
+                        {allowBan &&
+                          (u.activelyBanned ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              disabled={busyId === u.id}
+                              onClick={() => void handleUnban(u.id, u.name)}
+                              className="min-h-11 gap-1.5"
+                            >
+                              <RotateCcw className="size-4" />
+                              Unban
+                            </Button>
+                          ) : (
+                            <Button
+                              type="button"
+                              variant="destructive"
+                              disabled={busyId === u.id}
+                              onClick={() =>
+                                setBanTarget({ id: u.id, name: u.name })
+                              }
+                              className="min-h-11 gap-1.5"
+                            >
+                              <Ban className="size-4" />
+                              Ban
+                            </Button>
+                          ))}
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="audit" className="flex flex-col gap-3 pt-3">
+          {auditLogs.length === 0 ? (
+            <Card>
+              <CardContent className="py-8 text-center text-sm text-muted-foreground">
+                No moderation actions recorded yet.
+              </CardContent>
+            </Card>
+          ) : (
+            auditLogs.map((log) => (
+              <Card key={log.id}>
+                <CardContent className="flex flex-col gap-1 pt-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant="secondary">{log.action}</Badge>
+                      <Badge variant="outline">{log.targetType}</Badge>
+                      <span className="text-sm font-medium">
+                        {log.actorName ?? "Deleted moderator"}
+                      </span>
+                    </div>
+                    <span className="text-xs text-muted-foreground">
+                      {formatDateTime(log.createdAt)}
+                    </span>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Target ID: {log.targetId}
+                  </p>
+                  {log.reason && (
+                    <p className="text-sm text-foreground">{log.reason}</p>
+                  )}
+                </CardContent>
+              </Card>
+            ))
+          )}
+        </TabsContent>
+      </Tabs>
+
+      <Dialog
+        open={Boolean(banTarget)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setBanTarget(null);
+            setBanError(null);
+          }
+        }}
+      >
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Suspend {banTarget?.name}</DialogTitle>
+            <DialogDescription>
+              This revokes active sessions and prevents posting, commenting, and
+              moderation actions until the suspension expires or is lifted.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleBanSubmit} className="flex flex-col gap-4">
+            <Field>
+              <FieldLabel htmlFor="ban-duration">Duration</FieldLabel>
+              <Select
+                value={banDuration}
+                items={banDurationItems}
+                onValueChange={(value) => {
+                  if (value) {
+                    setBanDuration(value as "1" | "7" | "30" | "permanent");
+                  }
+                }}
+              >
+                <SelectTrigger
+                  id="ban-duration"
+                  className="min-h-11 w-full text-base sm:text-sm"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {Object.entries(banDurationItems).map(([value, label]) => (
+                      <SelectItem key={value} value={value}>
+                        {label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </Field>
+
+            <Field>
+              <FieldLabel htmlFor="ban-reason">Reason</FieldLabel>
+              <Textarea
+                id="ban-reason"
+                value={banReason}
+                onChange={(e) => setBanReason(e.target.value)}
+                required
+                minLength={3}
+                maxLength={500}
+                rows={3}
+                placeholder="Explain why this account is being suspended..."
+                className="text-base sm:text-sm"
+              />
+            </Field>
+
+            {banError && <FieldError>{banError}</FieldError>}
+
+            <DialogFooter className="gap-2 sm:gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setBanTarget(null);
+                  setBanError(null);
+                }}
+                className="min-h-11"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                variant="destructive"
+                disabled={busyId === banTarget?.id}
+                className="min-h-11"
+              >
+                {busyId === banTarget?.id ? "Suspending..." : "Confirm ban"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

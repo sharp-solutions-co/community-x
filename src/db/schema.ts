@@ -6,6 +6,7 @@ import {
   date,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
@@ -525,5 +526,120 @@ export const familyConnectionRequests = pgTable(
       t.status,
       t.createdAt.desc()
     ),
+  ]
+);
+
+export const reportTargetTypeEnum = pgEnum("report_target_type", [
+  "post",
+  "comment",
+  "user",
+]);
+
+export const reportReasonEnum = pgEnum("report_reason", [
+  "spam",
+  "harassment",
+  "misinformation",
+  "inappropriate",
+  "scam",
+  "other",
+]);
+
+export const reportStatusEnum = pgEnum("report_status", [
+  "open",
+  "resolved",
+  "dismissed",
+]);
+
+export const moderationTargetTypeEnum = pgEnum("moderation_target_type", [
+  "post",
+  "comment",
+  "user",
+  "report",
+]);
+
+export const moderationActionEnum = pgEnum("moderation_action", [
+  "post_approved",
+  "post_hidden",
+  "post_restored",
+  "comment_approved",
+  "comment_hidden",
+  "comment_restored",
+  "report_resolved",
+  "report_dismissed",
+  "user_banned",
+  "user_unbanned",
+  "role_changed",
+]);
+
+export const reports = pgTable(
+  "reports",
+  {
+    id: uuid("id").default(sql`uuidv7()`).primaryKey(),
+    targetType: reportTargetTypeEnum("target_type").notNull(),
+    targetId: text("target_id").notNull(),
+    reporterId: text("reporter_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    reason: reportReasonEnum("reason").notNull(),
+    details: text("details"),
+    status: reportStatusEnum("status").notNull().default("open"),
+    resolvedById: text("resolved_by_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    resolutionNote: text("resolution_note"),
+    createdAt: timestamp("created_at", { precision: 3, withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    resolvedAt: timestamp("resolved_at", { precision: 3, withTimezone: true }),
+  },
+  (t) => [
+    check(
+      "reports_no_self_user_report",
+      sql`${t.targetType} <> 'user' OR ${t.targetId} <> ${t.reporterId}`
+    ),
+    check(
+      "reports_resolution_consistency",
+      sql`(${t.status} = 'open' AND ${t.resolvedAt} IS NULL) OR (${t.status} <> 'open' AND ${t.resolvedAt} IS NOT NULL)`
+    ),
+    uniqueIndex("reports_open_unique_idx")
+      .on(t.reporterId, t.targetType, t.targetId)
+      .where(sql`${t.status} = 'open'`),
+    index("reports_status_created_idx").on(
+      t.status,
+      t.createdAt.desc(),
+      t.id.desc()
+    ),
+    index("reports_target_idx").on(t.targetType, t.targetId, t.status),
+    index("reports_reporter_idx").on(t.reporterId, t.createdAt.desc()),
+  ]
+);
+
+export const moderationLogs = pgTable(
+  "moderation_logs",
+  {
+    id: uuid("id").default(sql`uuidv7()`).primaryKey(),
+    actorId: text("actor_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    action: moderationActionEnum("action").notNull(),
+    targetType: moderationTargetTypeEnum("target_type").notNull(),
+    targetId: text("target_id").notNull(),
+    reason: text("reason"),
+    metadata: jsonb("metadata")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    createdAt: timestamp("created_at", { precision: 3, withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("moderation_logs_created_idx").on(t.createdAt.desc(), t.id.desc()),
+    index("moderation_logs_target_idx").on(
+      t.targetType,
+      t.targetId,
+      t.createdAt.desc()
+    ),
+    index("moderation_logs_actor_idx").on(t.actorId, t.createdAt.desc()),
   ]
 );

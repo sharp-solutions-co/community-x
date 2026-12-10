@@ -135,7 +135,12 @@ export function FeedList({
       ) : (
         <div className="flex flex-col gap-4" aria-live="polite">
           {posts.map((post) => (
-            <PostCard key={post.id} post={post} compact />
+            <PostCard
+              key={post.id}
+              post={post}
+              compact
+              currentUserId={viewerId}
+            />
           ))}
         </div>
       )}

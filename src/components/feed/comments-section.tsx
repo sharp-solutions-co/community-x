@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
+import { ReportDialog } from "@/components/moderation/report-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -382,18 +383,27 @@ export function CommentsSection({
                         </time>
                       </div>
 
-                      {canDelete && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => void handleDelete(comment.id)}
-                          aria-label="Delete comment"
-                          className="min-h-11 min-w-11 text-muted-foreground hover:text-destructive"
-                        >
-                          <Trash2 />
-                        </Button>
-                      )}
+                      <div className="flex items-center gap-1">
+                        {currentUserId && currentUserId !== comment.author.id && (
+                          <ReportDialog
+                            targetType="comment"
+                            targetId={comment.id}
+                            iconOnly
+                          />
+                        )}
+                        {canDelete && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => void handleDelete(comment.id)}
+                            aria-label="Delete comment"
+                            className="min-h-11 min-w-11 text-muted-foreground hover:text-destructive"
+                          >
+                            <Trash2 />
+                          </Button>
+                        )}
+                      </div>
                     </div>
 
                     {comment.body && (

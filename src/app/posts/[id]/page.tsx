@@ -7,7 +7,10 @@ import { CommentsSection } from "@/components/feed/comments-section";
 import { PostCard } from "@/components/feed/post-card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { auth } from "@/lib/auth";
-import { canPublishOfficialPost } from "@/lib/permissions";
+import {
+  canPublishOfficialPost,
+  isActivelyBanned,
+} from "@/lib/permissions";
 import { getPostById, getPostComments } from "@/modules/feed/queries";
 
 async function PostDetailContent({
@@ -21,9 +24,11 @@ async function PostDetailContent({
   ]);
 
   const viewerId = session?.user.id ?? null;
+  const viewerRole =
+    session && !isActivelyBanned(session.user) ? session.user.role : null;
   const [post, initialComments] = await Promise.all([
-    getPostById(id, viewerId),
-    getPostComments({ postId: id, limit: 20 }),
+    getPostById(id, viewerId, { viewerRole }),
+    getPostComments({ postId: id, limit: 20, viewerId, viewerRole }),
   ]);
 
   if (!post || !initialComments) {
@@ -32,7 +37,7 @@ async function PostDetailContent({
 
   return (
     <div className="flex flex-col gap-6">
-      <PostCard post={post} />
+      <PostCard post={post} currentUserId={viewerId} />
       <CommentsSection
         postId={post.id}
         initialPage={initialComments}

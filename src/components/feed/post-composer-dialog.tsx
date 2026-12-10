@@ -370,7 +370,11 @@ export function PostComposerDialog({
         return;
       }
 
-      toast.success("Post published.");
+      toast.success(
+        result.status === "pending"
+          ? "Submitted for moderator approval."
+          : "Post published."
+      );
       resetForm();
       setOpen(false);
       await queryClient.invalidateQueries({ queryKey: ["posts"] });

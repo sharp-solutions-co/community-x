@@ -12,6 +12,7 @@ import {
   posts,
   user,
 } from "@/db/schema";
+import { isModeratorOrAdmin } from "@/lib/permissions";
 import { canViewPhone } from "@/modules/auth/privacy";
 import { getConnectedFamilyUserIds } from "@/modules/family/queries";
 import type { FeedFilter, PostType } from "./schemas";
@@ -501,13 +502,21 @@ export async function getLifeEventsSidebar(): Promise<{
 
 export async function getPostById(
   id: string,
-  viewerId?: string | null
+  viewerId?: string | null,
+  options?: { viewerRole?: string | null }
 ): Promise<FeedPostDTO | null> {
   const isUuid =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
       id
     );
   if (!isUuid) return null;
+
+  const isMod = isModeratorOrAdmin(options?.viewerRole);
+  const statusCondition = isMod
+    ? sql`true`
+    : viewerId
+      ? or(eq(posts.status, "published"), eq(posts.authorId, viewerId))
+      : eq(posts.status, "published");
 
   const rows = await db
     .select({
@@ -572,9 +581,9 @@ export async function getPostById(
     .where(
       and(
         eq(posts.id, id),
-        eq(posts.status, "published"),
+        statusCondition,
         isNull(posts.deletedAt),
-        activeAuthorCondition
+        isMod ? sql`true` : activeAuthorCondition
       )
     )
     .limit(1);
@@ -588,16 +597,27 @@ export async function getPostComments({
   postId,
   cursor,
   limit = 20,
+  viewerId,
+  viewerRole,
 }: {
   postId: string;
   cursor?: string | null;
   limit?: number;
+  viewerId?: string | null;
+  viewerRole?: string | null;
 }): Promise<CommentsPageResult | null> {
   const isUuid =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
       postId
     );
   if (!isUuid) return null;
+
+  const isMod = isModeratorOrAdmin(viewerRole);
+  const statusCondition = isMod
+    ? sql`true`
+    : viewerId
+      ? or(eq(posts.status, "published"), eq(posts.authorId, viewerId))
+      : eq(posts.status, "published");
 
   const parent = await db
     .select({ id: posts.id })
@@ -606,9 +626,9 @@ export async function getPostComments({
     .where(
       and(
         eq(posts.id, postId),
-        eq(posts.status, "published"),
+        statusCondition,
         isNull(posts.deletedAt),
-        activeAuthorCondition
+        isMod ? sql`true` : activeAuthorCondition
       )
     )
     .limit(1);

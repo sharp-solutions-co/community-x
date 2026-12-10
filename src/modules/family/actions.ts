@@ -13,7 +13,7 @@ import {
 } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { consumeRateLimit } from "@/lib/rate-limit";
-import { ensureUserFamilyNode } from "./queries";
+import { ensureUserFamilyNode, TREE_MAX_DEPTH } from "./queries";
 import {
   type AddPlaceholderRelativeInput,
   addPlaceholderRelativeSchema,
@@ -26,7 +26,12 @@ import {
 
 export type FamilyActionResult =
   | { ok: true }
-  | { ok: false; error: string; fieldErrors?: Record<string, string> };
+  | {
+      ok: false;
+      error: string;
+      code?: "NOT_PENDING";
+      fieldErrors?: Record<string, string>;
+    };
 
 function resolveEdgePair(
   anchorNodeId: string,
@@ -149,6 +154,36 @@ export async function addPlaceholderRelativeAction(
         ok: false as const,
         error:
           "You can only attach placeholders to yourself or relatives you manage.",
+      };
+    }
+
+    const maxCreationAnchorDepth = TREE_MAX_DEPTH * 2 - 1;
+    const anchorReach = await tx.execute<{ id: string }>(sql`
+      WITH RECURSIVE
+      bidir_edges AS (
+        SELECT from_node_id AS src_id, to_node_id AS dst_id FROM family_edges
+        UNION ALL
+        SELECT to_node_id AS src_id, from_node_id AS dst_id FROM family_edges
+      ),
+      reach AS (
+        SELECT fn.id AS node_id, 0 AS depth
+        FROM family_nodes fn
+        WHERE fn.user_id = ${session.user.id}
+        UNION
+        SELECT e.dst_id AS node_id, r.depth + 1 AS depth
+        FROM reach r
+        JOIN bidir_edges e ON e.src_id = r.node_id
+        WHERE r.depth < ${maxCreationAnchorDepth}
+      )
+      SELECT node_id AS id
+      FROM reach
+      WHERE node_id = ${data.anchorNodeId}::uuid
+      LIMIT 1
+    `);
+    if (anchorReach.rows.length === 0) {
+      return {
+        ok: false as const,
+        error: `Unregistered relatives can only be added within ${TREE_MAX_DEPTH * 2} degrees of your profile.`,
       };
     }
 
@@ -309,6 +344,10 @@ export async function requestMemberConnectionAction(
 
   try {
     const outcome = await db.transaction(async (tx) => {
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtext('family_graph'))`
+      );
+
       const allowedAnchor = await canManageNode(
         data.anchorNodeId,
         session.user.id,
@@ -470,7 +509,11 @@ export async function respondToFamilyRequestAction(input: {
       .limit(1);
 
     if (!pendingReq) {
-      return { ok: false as const, error: "Connection request not found." };
+      return {
+        ok: false as const,
+        code: "NOT_PENDING" as const,
+        error: "Connection request not found.",
+      };
     }
 
     if (decision === "accepted" && pendingReq.relationType === "parent_of") {
@@ -498,7 +541,11 @@ export async function respondToFamilyRequestAction(input: {
       .returning();
 
     if (!updated) {
-      return { ok: false as const, error: "Connection request not found." };
+      return {
+        ok: false as const,
+        code: "NOT_PENDING" as const,
+        error: "Connection request not found.",
+      };
     }
 
     if (decision === "accepted") {
@@ -566,6 +613,7 @@ export async function cancelFamilyRequestAction(
   if (updated.length === 0) {
     return {
       ok: false,
+      code: "NOT_PENDING",
       error: "Pending request not found or already handled.",
     };
   }
@@ -648,8 +696,29 @@ export async function removeFamilyEdgeAction(
       SELECT c.start_id
       FROM comp c
       JOIN family_nodes fn ON fn.id = c.node_id
-      GROUP BY c.start_id
-      HAVING BOOL_OR(fn.kind = 'placeholder') AND NOT BOOL_OR(fn.kind = 'user')
+      WHERE fn.kind = 'placeholder'
+        AND (
+          (
+            fn.managed_by_user_id IS NOT NULL
+            AND NOT EXISTS (
+              SELECT 1
+              FROM comp c2
+              JOIN family_nodes mgr ON mgr.id = c2.node_id
+              WHERE c2.start_id = c.start_id
+                AND mgr.user_id = fn.managed_by_user_id
+            )
+          )
+          OR (
+            fn.managed_by_user_id IS NULL
+            AND NOT EXISTS (
+              SELECT 1
+              FROM comp c2
+              JOIN family_nodes usr ON usr.id = c2.node_id
+              WHERE c2.start_id = c.start_id
+                AND usr.kind = 'user'
+            )
+          )
+        )
       LIMIT 1
     `);
 
@@ -657,7 +726,7 @@ export async function removeFamilyEdgeAction(
       return {
         ok: false as const,
         error:
-          "Removing this connection would detach an unregistered relative branch. Remove outer connections first or delete the leaf relative.",
+          "Removing this connection would separate an unregistered relative from the member who manages them. Remove outer connections first or delete the leaf relative.",
       };
     }
 
@@ -728,6 +797,28 @@ export async function deletePlaceholderAction(
         ok: false as const,
         error:
           "Remove outer connections from this relative before deleting them.",
+      };
+    }
+
+    const pendingRequests = await tx
+      .select({ id: familyConnectionRequests.id })
+      .from(familyConnectionRequests)
+      .where(
+        and(
+          eq(familyConnectionRequests.status, "pending"),
+          or(
+            eq(familyConnectionRequests.fromNodeId, node.id),
+            eq(familyConnectionRequests.toNodeId, node.id)
+          )
+        )
+      )
+      .limit(1);
+
+    if (pendingRequests.length > 0) {
+      return {
+        ok: false as const,
+        error:
+          "Cancel pending connection requests for this relative before deleting them.",
       };
     }
 

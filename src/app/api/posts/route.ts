@@ -24,5 +24,12 @@ export async function GET(request: Request) {
     viewerId: session?.user.id ?? null,
   });
 
-  return NextResponse.json(page);
+  return NextResponse.json(page, {
+    headers: {
+      "Cache-Control": session
+        ? "private, no-store"
+        : "public, max-age=0, must-revalidate",
+      Vary: "Cookie",
+    },
+  });
 }

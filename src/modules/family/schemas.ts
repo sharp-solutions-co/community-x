@@ -103,10 +103,10 @@ export const requestMemberConnectionSchema = z.object({
 
 export type RelativeRole = z.infer<typeof relativeRoleSchema>;
 export type FamilyGender = z.infer<typeof familyGenderSchema>;
-export type AddPlaceholderRelativeInput = z.infer<
+export type AddPlaceholderRelativeInput = z.input<
   typeof addPlaceholderRelativeSchema
 >;
-export type UpdatePlaceholderInput = z.infer<typeof updatePlaceholderSchema>;
-export type RequestMemberConnectionInput = z.infer<
+export type UpdatePlaceholderInput = z.input<typeof updatePlaceholderSchema>;
+export type RequestMemberConnectionInput = z.input<
   typeof requestMemberConnectionSchema
 >;

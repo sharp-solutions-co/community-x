@@ -11,6 +11,7 @@ import { canViewPhone } from "@/modules/auth/privacy";
 
 export const TREE_MAX_DEPTH = 4;
 export const FAMILY_PHONE_DEPTH = 3;
+const DIRECTORY_MAX_CURSOR_DEPTH = TREE_MAX_DEPTH + 1;
 
 export type FamilyTreeNodeDTO = {
   id: string;
@@ -142,7 +143,8 @@ export async function getConnectedFamilyUserIds(
   viewerId: string,
   candidateUserIds?: string[],
   maxDepth = FAMILY_PHONE_DEPTH,
-  executor: Pick<typeof db, "select" | "execute"> = db
+  executor: Pick<typeof db, "select" | "execute"> = db,
+  rethrowUndefinedTable = false
 ): Promise<Set<string>> {
   if (candidateUserIds && candidateUserIds.length === 0) {
     return new Set();
@@ -182,7 +184,7 @@ export async function getConnectedFamilyUserIds(
       JOIN "user" u ON u.id = fn.user_id
       WHERE fn.user_id IS NOT NULL
         AND fn.user_id <> ${viewerId}
-        AND (u.banned = false OR (u.ban_expires IS NOT NULL AND u.ban_expires < NOW()))
+        AND (u.banned = false OR (u.ban_expires IS NOT NULL AND (u.ban_expires AT TIME ZONE 'UTC') < NOW()))
     `);
 
     const allConnected = new Set(result.rows.map((r) => r.user_id));
@@ -199,6 +201,9 @@ export async function getConnectedFamilyUserIds(
     return filtered;
   } catch (err) {
     if (isUndefinedTableError(err)) {
+      if (rethrowUndefinedTable) {
+        throw err;
+      }
       return new Set();
     }
     throw err;
@@ -315,7 +320,7 @@ export async function getFamilyTreeGraph({
           u.phone_number,
           u.phone_visibility,
           u.banned AS user_banned,
-          u.ban_expires AS user_ban_expires,
+          u.ban_expires AT TIME ZONE 'UTC' AS user_ban_expires,
           fn.gender,
           fn.birth_year,
           fn.death_year,
@@ -448,6 +453,8 @@ function decodeDirectoryCursor(
     if (
       typeof parsed.depth === "number" &&
       Number.isInteger(parsed.depth) &&
+      parsed.depth >= 0 &&
+      parsed.depth <= DIRECTORY_MAX_CURSOR_DEPTH &&
       typeof parsed.sortName === "string" &&
       typeof parsed.id === "string" &&
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
@@ -496,7 +503,7 @@ export async function getFamilyDirectoryPage({
         ? sql`AND (f.depth, f.sort_name, f.id) > (${decodedCursor.depth}::int, ${decodedCursor.sortName}, ${decodedCursor.id}::uuid)`
         : sql``;
 
-      const result = await tx.execute<{
+      type DirectoryRow = {
         id: string;
         kind: "user" | "placeholder";
         user_id: string | null;
@@ -514,8 +521,13 @@ export async function getFamilyDirectoryPage({
         is_deceased: boolean;
         notes: string | null;
         depth: number;
+        in_viewer_reach: boolean;
         total_count: number;
-      }>(sql`
+      };
+
+      const result = await tx.execute<
+        { [K in keyof DirectoryRow]: K extends "total_count" ? number : DirectoryRow[K] | null }
+      >(sql`
         WITH RECURSIVE
         bidir_edges AS (
           SELECT from_node_id AS src_id, to_node_id AS dst_id FROM family_edges
@@ -547,37 +559,48 @@ export async function getFamilyDirectoryPage({
             u.phone_number,
             u.phone_visibility,
             u.banned AS user_banned,
-            u.ban_expires AS user_ban_expires,
+            u.ban_expires AT TIME ZONE 'UTC' AS user_ban_expires,
             fn.gender,
             fn.birth_year,
             fn.death_year,
             fn.is_deceased,
             fn.notes,
-            b.depth
-          FROM min_reach b
-          JOIN family_nodes fn ON fn.id = b.node_id
+            COALESCE(b.depth, ${DIRECTORY_MAX_CURSOR_DEPTH})::int AS depth,
+            (b.node_id IS NOT NULL) AS in_viewer_reach
+          FROM family_nodes fn
+          LEFT JOIN min_reach b ON b.node_id = fn.id
           LEFT JOIN "user" u ON u.id = fn.user_id
-          WHERE 1 = 1
+          WHERE (
+            b.node_id IS NOT NULL
+            OR (fn.kind = 'placeholder' AND fn.managed_by_user_id = ${viewerId})
+          )
             ${searchFilter}
         ),
         counted AS (
           SELECT COUNT(*)::int AS total_count FROM filtered
+        ),
+        page_rows AS (
+          SELECT f.*
+          FROM filtered f
+          WHERE 1 = 1
+            ${
+              cursorFilter
+                ? sql`${cursorFilter}`
+                : sql``
+            }
+          ORDER BY f.depth ASC, f.sort_name ASC, f.id ASC
+          LIMIT ${safeLimit + 1}
         )
-        SELECT f.*, c.total_count
-        FROM filtered f
-        CROSS JOIN counted c
-        WHERE 1 = 1
-          ${
-            cursorFilter
-              ? sql`${cursorFilter}`
-              : sql``
-          }
-        ORDER BY f.depth ASC, f.sort_name ASC, f.id ASC
-        LIMIT ${safeLimit + 1}
+        SELECT p.*, c.total_count
+        FROM page_rows p
+        RIGHT JOIN counted c ON true
+        ORDER BY p.depth ASC NULLS LAST, p.sort_name ASC NULLS LAST, p.id ASC NULLS LAST
       `);
 
-      const allRows = result.rows;
-      const totalCount = allRows[0]?.total_count ?? 0;
+      const totalCount = result.rows[0]?.total_count ?? 0;
+      const allRows = result.rows.filter(
+        (r): r is DirectoryRow => r.id !== null
+      );
       const hasMore = allRows.length > safeLimit;
       const rows = hasMore ? allRows.slice(0, safeLimit) : allRows;
       const nodeIds = rows.map((r) => r.id);
@@ -703,7 +726,7 @@ export async function getFamilyDirectoryPage({
           notes: r.notes,
           phoneNumber: visiblePhone,
           depth: r.depth,
-          canFocus: true,
+          canFocus: Boolean(r.in_viewer_reach),
           directEdges: edgesByNode.get(r.id) ?? [],
         };
       });
@@ -872,12 +895,30 @@ export async function searchCommunityMembersForFamily(
               authorizedPhoneOwnerId = phoneOwner.id;
               requiresPublicVisibility = true;
             } else {
-              const connected = await getConnectedFamilyUserIds(
-                viewerId,
-                [phoneOwner.id],
-                FAMILY_PHONE_DEPTH,
-                tx
-              );
+              await tx.execute(sql`SAVEPOINT family_connectivity_check`);
+              let connected = new Set<string>();
+              try {
+                connected = await getConnectedFamilyUserIds(
+                  viewerId,
+                  [phoneOwner.id],
+                  FAMILY_PHONE_DEPTH,
+                  tx,
+                  true
+                );
+                await tx.execute(
+                  sql`RELEASE SAVEPOINT family_connectivity_check`
+                );
+              } catch (err) {
+                await tx.execute(
+                  sql`ROLLBACK TO SAVEPOINT family_connectivity_check`
+                );
+                await tx.execute(
+                  sql`RELEASE SAVEPOINT family_connectivity_check`
+                );
+                if (!isUndefinedTableError(err)) {
+                  throw err;
+                }
+              }
               if (connected.has(phoneOwner.id)) {
                 authorizedPhoneOwnerId = phoneOwner.id;
               }
@@ -920,7 +961,7 @@ export async function searchCommunityMembersForFamily(
               eq(user.banned, false),
               and(
                 eq(user.banned, true),
-                sql`${user.banExpires} IS NOT NULL AND ${user.banExpires} < NOW()`
+                sql`${user.banExpires} IS NOT NULL AND (${user.banExpires} AT TIME ZONE 'UTC') < NOW()`
               )
             ),
             matchCondition

@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   Check,
@@ -154,13 +155,15 @@ export function FamilyTreeWorkspace({
   currentUserId: string;
 }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const [prevInitialDirectory, setPrevInitialDirectory] =
     useState(initialDirectory);
   const [dirSearchInput, setDirSearchInput] = useState("");
-  const [dirActiveQuery, setDirActiveQuery] = useState("");
+  const [dirSubmittedQuery, setDirSubmittedQuery] = useState("");
+  const [dirLoadedQuery, setDirLoadedQuery] = useState("");
   const [dirItems, setDirItems] = useState<FamilyDirectoryItemDTO[]>(
     initialDirectory.items
   );
@@ -175,14 +178,15 @@ export function FamilyTreeWorkspace({
   const dirGenerationRef = useRef(0);
   const dirAbortRef = useRef<AbortController | null>(null);
   const prevEffectDirectoryRef = useRef(initialDirectory);
-  const dirActiveQueryRef = useRef(dirActiveQuery);
+  const dirSubmittedQueryRef = useRef("");
 
   if (prevInitialDirectory !== initialDirectory) {
     setPrevInitialDirectory(initialDirectory);
-    if (dirActiveQuery === "") {
+    if (dirSubmittedQuery === "") {
       setDirItems(initialDirectory.items);
       setDirNextCursor(initialDirectory.nextCursor);
       setDirTotalCount(initialDirectory.totalCount);
+      setDirLoadedQuery("");
       setDirError(null);
       setDirLoading(false);
     } else {
@@ -193,6 +197,7 @@ export function FamilyTreeWorkspace({
 
   const executeDirectoryFetch = useCallback(
     async (query: string, cursor: string | null, append: boolean) => {
+      const normalizedQuery = query.trim();
       const generation = ++dirGenerationRef.current;
       dirAbortRef.current?.abort();
       const controller = new AbortController();
@@ -200,7 +205,7 @@ export function FamilyTreeWorkspace({
 
       try {
         const params = new URLSearchParams();
-        if (query.trim().length > 0) params.set("q", query.trim());
+        if (normalizedQuery.length > 0) params.set("q", normalizedQuery);
         if (cursor) params.set("cursor", cursor);
         const res = await fetch(`/api/family/directory?${params.toString()}`, {
           signal: controller.signal,
@@ -214,7 +219,7 @@ export function FamilyTreeWorkspace({
           setDirError(json.error ?? "Could not load directory.");
           return;
         }
-        setDirActiveQuery(query.trim());
+        setDirLoadedQuery(normalizedQuery);
         setDirItems((prev) => (append ? [...prev, ...json.items!] : json.items!));
         setDirNextCursor(json.nextCursor ?? null);
         setDirTotalCount(json.totalCount ?? json.items.length);
@@ -237,18 +242,14 @@ export function FamilyTreeWorkspace({
   );
 
   useEffect(() => {
-    dirActiveQueryRef.current = dirActiveQuery;
-  }, [dirActiveQuery]);
-
-  useEffect(() => {
     if (prevEffectDirectoryRef.current === initialDirectory) return;
     prevEffectDirectoryRef.current = initialDirectory;
     dirGenerationRef.current += 1;
     dirAbortRef.current?.abort();
     dirAbortRef.current = null;
 
-    if (dirActiveQueryRef.current !== "") {
-      void executeDirectoryFetch(dirActiveQueryRef.current, null, false);
+    if (dirSubmittedQueryRef.current !== "") {
+      void executeDirectoryFetch(dirSubmittedQueryRef.current, null, false);
     }
   }, [initialDirectory, executeDirectoryFetch]);
 
@@ -338,9 +339,19 @@ export function FamilyTreeWorkspace({
     cursor: string | null,
     append: boolean
   ) {
+    const normalizedQuery = query.trim();
+    if (!append) {
+      dirSubmittedQueryRef.current = normalizedQuery;
+      setDirSubmittedQuery(normalizedQuery);
+    }
     setDirLoading(true);
     setDirError(null);
-    await executeDirectoryFetch(query, cursor, append);
+    await executeDirectoryFetch(normalizedQuery, cursor, append);
+  }
+
+  function clearCachedFeedQueries() {
+    queryClient.removeQueries({ queryKey: ["posts", currentUserId] });
+    void queryClient.invalidateQueries({ queryKey: ["posts", currentUserId] });
   }
 
   function navigateTree(focalId: string, depth: number) {
@@ -367,7 +378,13 @@ export function FamilyTreeWorkspace({
       });
       if (!result.ok) {
         toast.error(result.error);
+        if (result.code === "NOT_PENDING") {
+          router.refresh();
+        }
         return;
+      }
+      if (decision === "accepted") {
+        clearCachedFeedQueries();
       }
       toast.success(
         decision === "accepted"
@@ -388,6 +405,9 @@ export function FamilyTreeWorkspace({
       const result = await cancelFamilyRequestAction(requestId);
       if (!result.ok) {
         toast.error(result.error);
+        if (result.code === "NOT_PENDING") {
+          router.refresh();
+        }
         return;
       }
       toast.success("Request cancelled.");
@@ -407,10 +427,11 @@ export function FamilyTreeWorkspace({
         toast.error(result.error);
         return;
       }
+      clearCachedFeedQueries();
       toast.success("Connection removed.");
       setSelectedNodeId(null);
-      if (dirActiveQuery !== "") {
-        void loadDirectory(dirActiveQuery, null, false);
+      if (dirSubmittedQueryRef.current !== "") {
+        void loadDirectory(dirSubmittedQueryRef.current, null, false);
       }
       router.refresh();
     } catch {
@@ -428,10 +449,11 @@ export function FamilyTreeWorkspace({
         toast.error(result.error);
         return;
       }
+      clearCachedFeedQueries();
       toast.success("Unregistered relative deleted.");
       setSelectedNodeId(null);
-      if (dirActiveQuery !== "") {
-        void loadDirectory(dirActiveQuery, null, false);
+      if (dirSubmittedQueryRef.current !== "") {
+        void loadDirectory(dirSubmittedQueryRef.current, null, false);
       }
       router.refresh();
     } catch {
@@ -631,7 +653,7 @@ export function FamilyTreeWorkspace({
                   <Search data-icon="inline-start" />
                   Search
                 </Button>
-                {dirActiveQuery !== "" && (
+                {(dirSubmittedQuery !== "" || dirLoadedQuery !== "") && (
                   <Button
                     type="button"
                     variant="ghost"
@@ -673,7 +695,9 @@ export function FamilyTreeWorkspace({
                           <p className="text-xs text-muted-foreground">
                             {node.depth === 0
                               ? "Your profile"
-                              : `${node.depth} degree${node.depth > 1 ? "s" : ""} away`}
+                              : node.depth > 4
+                                ? "Managed placeholder (outside 4-degree tree)"
+                                : `${node.depth} degree${node.depth > 1 ? "s" : ""} away`}
                             {node.birthYear ? ` · b. ${node.birthYear}` : ""}
                             {node.deathYear ? ` – d. ${node.deathYear}` : ""}
                           </p>
@@ -717,9 +741,9 @@ export function FamilyTreeWorkspace({
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={dirLoading}
+                  disabled={dirLoading || dirSubmittedQuery !== dirLoadedQuery}
                   onClick={() =>
-                    void loadDirectory(dirActiveQuery, dirNextCursor, true)
+                    void loadDirectory(dirLoadedQuery, dirNextCursor, true)
                   }
                   className="min-h-11 w-full sm:w-auto"
                 >

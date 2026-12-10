@@ -3,10 +3,14 @@ export function canViewPhone(
   targetUser: {
     id: string;
     phoneVisibility: "public" | "private";
-  }
+  },
+  options?: { isFamilyConnected?: boolean }
 ): boolean {
   if (viewerId && viewerId === targetUser.id) {
     return true;
   }
-  return targetUser.phoneVisibility === "public";
+  if (targetUser.phoneVisibility === "public") {
+    return true;
+  }
+  return Boolean(viewerId && options?.isFamilyConnected);
 }

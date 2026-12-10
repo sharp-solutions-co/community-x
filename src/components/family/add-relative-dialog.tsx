@@ -1,0 +1,469 @@
+"use client";
+
+import { AlertCircle, Search, UserPlus } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { toast } from "sonner";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  addPlaceholderRelativeAction,
+  requestMemberConnectionAction,
+} from "@/modules/family/actions";
+import type { MemberSearchResultDTO } from "@/modules/family/queries";
+import type { FamilyGender, RelativeRole } from "@/modules/family/schemas";
+
+const relationshipItems: Record<RelativeRole, string> = {
+  parent: "Parent",
+  child: "Child",
+  spouse: "Spouse",
+  sibling: "Sibling",
+};
+
+const genderItems: Record<FamilyGender, string> = {
+  unknown: "Prefer not to say",
+  female: "Female",
+  male: "Male",
+  other: "Other",
+};
+
+export function AddRelativeDialog({
+  anchorNodeId,
+  anchorNodeName,
+  triggerLabel = "Add relative",
+  triggerVariant = "default",
+}: {
+  anchorNodeId: string;
+  anchorNodeName: string;
+  triggerLabel?: string;
+  triggerVariant?: "default" | "outline";
+}) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<"member" | "placeholder">("member");
+  const [relationship, setRelationship] = useState<RelativeRole>("parent");
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<MemberSearchResultDTO[]>(
+    []
+  );
+  const [searching, setSearching] = useState(false);
+  const [selectedMemberId, setSelectedMemberId] = useState<string>("");
+  const [requestMessage, setRequestMessage] = useState("");
+
+  const [displayName, setDisplayName] = useState("");
+  const [gender, setGender] = useState<FamilyGender>("unknown");
+  const [birthYear, setBirthYear] = useState("");
+  const [isDeceased, setIsDeceased] = useState(false);
+  const [deathYear, setDeathYear] = useState("");
+  const [notes, setNotes] = useState("");
+
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleSearch() {
+    if (searchQuery.trim().length < 2) {
+      setError("Enter at least 2 characters or a phone number to search.");
+      return;
+    }
+    setError(null);
+    setSearching(true);
+    try {
+      const res = await fetch(
+        `/api/family/members?q=${encodeURIComponent(searchQuery.trim())}`
+      );
+      const json = (await res.json()) as {
+        items?: MemberSearchResultDTO[];
+        error?: string;
+      };
+      if (!res.ok) {
+        setError(json.error ?? "Could not search members.");
+        return;
+      }
+      setSearchResults(json.items ?? []);
+    } catch {
+      setError("Could not search members right now.");
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  async function handleSubmitMember(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    if (!selectedMemberId) {
+      setError("Select a community member from the search results.");
+      return;
+    }
+
+    setError(null);
+    setPending(true);
+    try {
+      const result = await requestMemberConnectionAction({
+        anchorNodeId,
+        targetUserId: selectedMemberId,
+        relationship,
+        message: requestMessage,
+      });
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      toast.success("Family connection request sent.");
+      setOpen(false);
+      setSearchQuery("");
+      setSearchResults([]);
+      setSelectedMemberId("");
+      setRequestMessage("");
+      router.refresh();
+    } catch {
+      setError("Could not send request.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function handleSubmitPlaceholder(
+    event: React.FormEvent<HTMLFormElement>
+  ) {
+    event.preventDefault();
+    if (pending) return;
+
+    setError(null);
+    setPending(true);
+    try {
+      const result = await addPlaceholderRelativeAction({
+        anchorNodeId,
+        relationship,
+        displayName,
+        gender,
+        birthYear: birthYear ? Number(birthYear) : null,
+        isDeceased,
+        deathYear: isDeceased && deathYear ? Number(deathYear) : null,
+        notes,
+      });
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      toast.success("Relative added to your family tree.");
+      setOpen(false);
+      setDisplayName("");
+      setBirthYear("");
+      setIsDeceased(false);
+      setDeathYear("");
+      setNotes("");
+      router.refresh();
+    } catch {
+      setError("Could not add relative.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger
+        render={
+          <Button variant={triggerVariant} className="min-h-11 w-full sm:w-auto">
+            <UserPlus data-icon="inline-start" />
+            {triggerLabel}
+          </Button>
+        }
+      />
+
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Add relative to {anchorNodeName}</DialogTitle>
+          <DialogDescription>
+            Connect a registered member (requires approval) or add an unregistered
+            relative (newborn, elder, or deceased ancestor).
+          </DialogDescription>
+        </DialogHeader>
+
+        {error && (
+          <Alert variant="destructive">
+            <AlertCircle />
+            <AlertTitle>Action needed</AlertTitle>
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+
+        <Field>
+          <FieldLabel htmlFor="family-rel-type">
+            Relationship to {anchorNodeName}
+          </FieldLabel>
+          <Select
+            value={relationship}
+            items={relationshipItems}
+            onValueChange={(v) => {
+              if (v) setRelationship(v as RelativeRole);
+            }}
+          >
+            <SelectTrigger
+              id="family-rel-type"
+              className="min-h-11 w-full text-base sm:text-sm"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                <SelectItem value="parent">Parent</SelectItem>
+                <SelectItem value="child">Child</SelectItem>
+                <SelectItem value="spouse">Spouse</SelectItem>
+                <SelectItem value="sibling">Sibling</SelectItem>
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </Field>
+
+        <Tabs
+          value={mode}
+          onValueChange={(v) => {
+            setError(null);
+            setMode(v as "member" | "placeholder");
+          }}
+        >
+          <TabsList className="group-data-horizontal/tabs:h-auto w-full p-1">
+            <TabsTrigger value="member" className="min-h-11 flex-1">
+              Registered member
+            </TabsTrigger>
+            <TabsTrigger value="placeholder" className="min-h-11 flex-1">
+              Unregistered person
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="member" className="pt-2">
+            <form onSubmit={handleSubmitMember} className="flex flex-col gap-4">
+              <Field>
+                <FieldLabel htmlFor="member-search">
+                  Search by name or exact phone
+                </FieldLabel>
+                <div className="flex gap-2">
+                  <Input
+                    id="member-search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        void handleSearch();
+                      }
+                    }}
+                    placeholder="Name or +14155550100"
+                    className="min-h-11 text-base sm:text-sm"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={searching}
+                    onClick={() => void handleSearch()}
+                    className="min-h-11 shrink-0"
+                  >
+                    <Search data-icon="inline-start" />
+                    {searching ? "..." : "Find"}
+                  </Button>
+                </div>
+              </Field>
+
+              {searchResults.length > 0 && (
+                <ul className="flex flex-col gap-2">
+                  {searchResults.map((member) => {
+                    const selected = selectedMemberId === member.id;
+                    return (
+                      <li key={member.id}>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedMemberId(member.id)}
+                          className={`flex min-h-11 w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-sm transition-colors ${
+                            selected
+                              ? "border-primary bg-primary/5 font-medium"
+                              : "hover:bg-muted/50"
+                          }`}
+                        >
+                          <span>{member.name}</span>
+                          <Badge variant="outline">{member.role}</Badge>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+
+              <Field>
+                <FieldLabel htmlFor="member-req-msg">
+                  Optional note
+                </FieldLabel>
+                <Input
+                  id="member-req-msg"
+                  value={requestMessage}
+                  onChange={(e) => setRequestMessage(e.target.value)}
+                  placeholder="Hi, adding you to our family tree"
+                  className="min-h-11 text-base sm:text-sm"
+                />
+              </Field>
+
+              <Button
+                type="submit"
+                disabled={pending || !selectedMemberId}
+                className="min-h-11 w-full"
+              >
+                {pending ? "Sending request..." : "Send connection request"}
+              </Button>
+            </form>
+          </TabsContent>
+
+          <TabsContent value="placeholder" className="pt-2">
+            <form
+              onSubmit={handleSubmitPlaceholder}
+              className="flex flex-col gap-4"
+            >
+              <FieldGroup>
+                <Field>
+                  <FieldLabel htmlFor="placeholder-name">Full name</FieldLabel>
+                  <Input
+                    id="placeholder-name"
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    placeholder="e.g. Ramesh Patel"
+                    className="min-h-11 text-base sm:text-sm"
+                    required
+                  />
+                </Field>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <Field>
+                    <FieldLabel htmlFor="placeholder-gender">Gender</FieldLabel>
+                    <Select
+                      value={gender}
+                      items={genderItems}
+                      onValueChange={(v) => {
+                        if (v) setGender(v as FamilyGender);
+                      }}
+                    >
+                      <SelectTrigger
+                        id="placeholder-gender"
+                        className="min-h-11 w-full text-base sm:text-sm"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          <SelectItem value="unknown">
+                            Prefer not to say
+                          </SelectItem>
+                          <SelectItem value="female">Female</SelectItem>
+                          <SelectItem value="male">Male</SelectItem>
+                          <SelectItem value="other">Other</SelectItem>
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </Field>
+
+                  <Field>
+                    <FieldLabel htmlFor="placeholder-birth">
+                      Birth year (optional)
+                    </FieldLabel>
+                    <Input
+                      id="placeholder-birth"
+                      type="number"
+                      min={1800}
+                      max={2100}
+                      value={birthYear}
+                      onChange={(e) => setBirthYear(e.target.value)}
+                      placeholder="1952"
+                      className="min-h-11 text-base sm:text-sm"
+                    />
+                  </Field>
+                </div>
+
+                <Field
+                  orientation="horizontal"
+                  className="rounded-lg border p-3.5"
+                >
+                  <Checkbox
+                    id="placeholder-deceased"
+                    checked={isDeceased}
+                    onCheckedChange={(checked) => setIsDeceased(Boolean(checked))}
+                  />
+                  <FieldContent>
+                    <FieldLabel htmlFor="placeholder-deceased">
+                      Deceased relative
+                    </FieldLabel>
+                    <FieldDescription>
+                      Mark if this person has passed away.
+                    </FieldDescription>
+                  </FieldContent>
+                </Field>
+
+                {isDeceased && (
+                  <Field>
+                    <FieldLabel htmlFor="placeholder-death">
+                      Death year (optional)
+                    </FieldLabel>
+                    <Input
+                      id="placeholder-death"
+                      type="number"
+                      min={1800}
+                      max={2100}
+                      value={deathYear}
+                      onChange={(e) => setDeathYear(e.target.value)}
+                      placeholder="2020"
+                      className="min-h-11 text-base sm:text-sm"
+                    />
+                  </Field>
+                )}
+
+                <Field>
+                  <FieldLabel htmlFor="placeholder-notes">
+                    Notes (optional)
+                  </FieldLabel>
+                  <Textarea
+                    id="placeholder-notes"
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    rows={2}
+                    placeholder="Paternal grandfather, village name, etc."
+                    className="text-base sm:text-sm"
+                  />
+                </Field>
+              </FieldGroup>
+
+              <Button type="submit" disabled={pending} className="min-h-11 w-full">
+                {pending ? "Adding..." : "Add to family tree"}
+              </Button>
+            </form>
+          </TabsContent>
+        </Tabs>
+      </DialogContent>
+    </Dialog>
+  );
+}

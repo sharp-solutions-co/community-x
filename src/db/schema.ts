@@ -11,6 +11,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -84,6 +85,31 @@ export const commentStatusEnum = pgEnum("comment_status", [
   "published",
   "pending",
   "hidden",
+]);
+
+export const familyNodeKindEnum = pgEnum("family_node_kind", [
+  "user",
+  "placeholder",
+]);
+
+export const familyGenderEnum = pgEnum("family_gender", [
+  "male",
+  "female",
+  "other",
+  "unknown",
+]);
+
+export const familyRelationTypeEnum = pgEnum("family_relation_type", [
+  "parent_of",
+  "spouse_of",
+  "sibling_of",
+]);
+
+export const familyRequestStatusEnum = pgEnum("family_request_status", [
+  "pending",
+  "accepted",
+  "declined",
+  "cancelled",
 ]);
 
 export const user = pgTable("user", {
@@ -369,5 +395,135 @@ export const postLikes = pgTable(
   (t) => [
     primaryKey({ columns: [t.postId, t.userId] }),
     index("post_likes_user_idx").on(t.userId, t.postId),
+  ]
+);
+
+export const familyNodes = pgTable(
+  "family_nodes",
+  {
+    id: uuid("id").default(sql`uuidv7()`).primaryKey(),
+    kind: familyNodeKindEnum("kind").notNull(),
+    userId: text("user_id")
+      .unique()
+      .references(() => user.id, { onDelete: "cascade" }),
+    managedByUserId: text("managed_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    displayName: text("display_name").notNull(),
+    gender: familyGenderEnum("gender").notNull().default("unknown"),
+    birthYear: integer("birth_year"),
+    deathYear: integer("death_year"),
+    isDeceased: boolean("is_deceased").notNull().default(false),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { precision: 3, withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { precision: 3, withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check(
+      "family_nodes_kind_user_check",
+      sql`(${t.kind} = 'user' AND ${t.userId} IS NOT NULL) OR (${t.kind} = 'placeholder' AND ${t.userId} IS NULL)`
+    ),
+    check(
+      "family_nodes_years_check",
+      sql`${t.deathYear} IS NULL OR (${t.isDeceased} = true AND (${t.birthYear} IS NULL OR ${t.deathYear} >= ${t.birthYear}))`
+    ),
+    index("family_nodes_manager_idx").on(t.managedByUserId),
+  ]
+);
+
+export const familyEdges = pgTable(
+  "family_edges",
+  {
+    id: uuid("id").default(sql`uuidv7()`).primaryKey(),
+    fromNodeId: uuid("from_node_id")
+      .notNull()
+      .references(() => familyNodes.id, { onDelete: "cascade" }),
+    toNodeId: uuid("to_node_id")
+      .notNull()
+      .references(() => familyNodes.id, { onDelete: "cascade" }),
+    relationType: familyRelationTypeEnum("relation_type").notNull(),
+    createdByUserId: text("created_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { precision: 3, withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check(
+      "family_edges_no_self_loop",
+      sql`${t.fromNodeId} <> ${t.toNodeId}`
+    ),
+    check(
+      "family_edges_canonical_order",
+      sql`${t.relationType} = 'parent_of' OR ${t.fromNodeId} < ${t.toNodeId}`
+    ),
+    uniqueIndex("family_edges_unique_idx").on(
+      t.fromNodeId,
+      t.toNodeId,
+      t.relationType
+    ),
+    index("family_edges_from_idx").on(t.fromNodeId, t.relationType),
+    index("family_edges_to_idx").on(t.toNodeId, t.relationType),
+  ]
+);
+
+export const familyConnectionRequests = pgTable(
+  "family_connection_requests",
+  {
+    id: uuid("id").default(sql`uuidv7()`).primaryKey(),
+    requesterUserId: text("requester_user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    recipientUserId: text("recipient_user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    fromNodeId: uuid("from_node_id")
+      .notNull()
+      .references(() => familyNodes.id, { onDelete: "cascade" }),
+    toNodeId: uuid("to_node_id")
+      .notNull()
+      .references(() => familyNodes.id, { onDelete: "cascade" }),
+    relationType: familyRelationTypeEnum("relation_type").notNull(),
+    status: familyRequestStatusEnum("status").notNull().default("pending"),
+    message: text("message"),
+    createdAt: timestamp("created_at", { precision: 3, withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    respondedAt: timestamp("responded_at", {
+      precision: 3,
+      withTimezone: true,
+    }),
+  },
+  (t) => [
+    check(
+      "family_req_no_self",
+      sql`${t.requesterUserId} <> ${t.recipientUserId}`
+    ),
+    check(
+      "family_req_no_self_node",
+      sql`${t.fromNodeId} <> ${t.toNodeId}`
+    ),
+    check(
+      "family_req_canonical_order",
+      sql`${t.relationType} = 'parent_of' OR ${t.fromNodeId} < ${t.toNodeId}`
+    ),
+    uniqueIndex("family_req_pending_unique_idx")
+      .on(t.fromNodeId, t.toNodeId, t.relationType)
+      .where(sql`${t.status} = 'pending'`),
+    index("family_req_recipient_idx").on(
+      t.recipientUserId,
+      t.status,
+      t.createdAt.desc()
+    ),
+    index("family_req_requester_idx").on(
+      t.requesterUserId,
+      t.status,
+      t.createdAt.desc()
+    ),
   ]
 );

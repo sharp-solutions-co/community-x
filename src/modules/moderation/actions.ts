@@ -601,7 +601,8 @@ export async function banUserAction(
     };
   }
 
-  const { userId, reason, durationDays } = parsed.data;
+  const { userId, reason, durationDays, expectedBanned, expectedBanExpires } =
+    parsed.data;
   const banExpires =
     durationDays === "permanent"
       ? null
@@ -626,6 +627,28 @@ export async function banUserAction(
       return {
         ok: false as const,
         error: "You do not have permission to ban this account.",
+      };
+    }
+
+    if (isActivelyBanned(targetUser)) {
+      return {
+        ok: false as const,
+        error:
+          "This account is already actively suspended. Unban it first before issuing a new suspension.",
+      };
+    }
+
+    const actualExpires = targetUser.banExpires
+      ? targetUser.banExpires.toISOString()
+      : null;
+    if (
+      (expectedBanned !== undefined && targetUser.banned !== expectedBanned) ||
+      (expectedBanExpires !== undefined && actualExpires !== expectedBanExpires)
+    ) {
+      return {
+        ok: false as const,
+        error:
+          "Account suspension state changed; please reload and try again.",
       };
     }
 

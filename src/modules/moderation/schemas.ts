@@ -53,6 +53,8 @@ export const banUserSchema = z.object({
     .min(3, "Ban reason must be at least 3 characters.")
     .max(500, "Ban reason must be 500 characters or fewer."),
   durationDays: z.enum(["1", "7", "30", "permanent"]),
+  expectedBanned: z.boolean().optional(),
+  expectedBanExpires: z.string().nullable().optional(),
 });
 
 export const unbanUserSchema = z.object({

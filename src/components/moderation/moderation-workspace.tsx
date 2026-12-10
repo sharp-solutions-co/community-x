@@ -131,6 +131,8 @@ export function ModerationWorkspace({
   const [banTarget, setBanTarget] = useState<{
     id: string;
     name: string;
+    expectedBanned?: boolean;
+    expectedBanExpires?: string | null;
   } | null>(null);
   const [banReason, setBanReason] = useState("");
   const [banDuration, setBanDuration] = useState<"1" | "7" | "30" | "permanent">(
@@ -166,7 +168,12 @@ export function ModerationWorkspace({
     });
   }
 
-  function openBanDialog(target: { id: string; name: string }) {
+  function openBanDialog(target: {
+    id: string;
+    name: string;
+    expectedBanned?: boolean;
+    expectedBanExpires?: string | null;
+  }) {
     banOpRef.current += 1;
     setBanTarget(target);
     setBanReason("");
@@ -300,11 +307,14 @@ export function ModerationWorkspace({
         userId: target.id,
         reason: banReason,
         durationDays: banDuration,
+        expectedBanned: target.expectedBanned,
+        expectedBanExpires: target.expectedBanExpires,
       });
       if (!result.ok) {
         if (banOpRef.current === opToken) {
           setBanError(result.error);
         }
+        router.refresh();
         return;
       }
       toast.success(`${target.name} has been suspended.`);
@@ -837,7 +847,9 @@ export function ModerationWorkspace({
                             </Button>
                           )}
 
-                        {canBanAuthor && report.targetSummary.authorId && (
+                        {canBanAuthor &&
+                          report.targetSummary.authorId &&
+                          !report.targetSummary.authorBanned && (
                           <Button
                             type="button"
                             variant="outline"
@@ -1056,7 +1068,12 @@ export function ModerationWorkspace({
                               variant="destructive"
                               disabled={busyIds.has(u.id)}
                               onClick={() =>
-                                openBanDialog({ id: u.id, name: u.name })
+                                openBanDialog({
+                                  id: u.id,
+                                  name: u.name,
+                                  expectedBanned: u.banned,
+                                  expectedBanExpires: u.banExpires,
+                                })
                               }
                               className="min-h-11 gap-1.5"
                             >

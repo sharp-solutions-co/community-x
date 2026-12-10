@@ -1,7 +1,11 @@
 import { z } from "zod";
 
+const nonEmptyExactIdSchema = z
+  .string()
+  .refine((v) => v.length > 0 && v.trim() === v, "Invalid user ID.");
+
 export const sendMessageSchema = z.object({
-  recipientId: z.string().trim().min(1, "Recipient is required."),
+  recipientId: nonEmptyExactIdSchema,
   body: z
     .string()
     .trim()
@@ -20,7 +24,7 @@ export const markConversationReadSchema = z.object({
 });
 
 export const blockUserSchema = z.object({
-  targetUserId: z.string().trim().min(1, "User is required."),
+  targetUserId: nonEmptyExactIdSchema,
 });
 
 export type SendMessageInput = z.input<typeof sendMessageSchema>;

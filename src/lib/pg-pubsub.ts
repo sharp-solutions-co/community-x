@@ -137,8 +137,8 @@ async function ensureConnected(): Promise<void> {
     }
     return;
   }
-  if (state.connecting) {
-    return state.connecting;
+  if (state.connecting || state.reconnectTimer) {
+    return state.connecting ?? undefined;
   }
 
   const connectionString =
@@ -146,35 +146,43 @@ async function ensureConnected(): Promise<void> {
   if (!connectionString) return;
 
   state.connecting = (async () => {
-    const client = new Client({
-      connectionString,
-      keepAlive: true,
-      connectionTimeoutMillis: 10_000,
-      query_timeout: 10_000,
-    });
+    let client: Client | null = null;
+    try {
+      client = new Client({
+        connectionString,
+        keepAlive: true,
+        connectionTimeoutMillis: 10_000,
+        query_timeout: 10_000,
+      });
 
-    client.on("notification", (msg) => {
-      if (msg.channel !== "dm_events" || !msg.payload) return;
-      try {
-        const parsed = JSON.parse(msg.payload) as DmRealtimeEvent;
-        broadcastEvent(parsed);
-      } catch {
+      const activeClient = client;
+      activeClient.on("notification", (msg) => {
+        if (msg.channel !== "dm_events" || !msg.payload) return;
+        try {
+          const parsed = JSON.parse(msg.payload) as DmRealtimeEvent;
+          broadcastEvent(parsed);
+        } catch {
+          return;
+        }
+      });
+
+      activeClient.on("error", () => {
+        retireClient(activeClient);
+      });
+
+      activeClient.on("end", () => {
+        retireClient(activeClient);
+      });
+
+      await activeClient.connect();
+      await activeClient.query("LISTEN dm_events");
+
+      if (state.listeners.size === 0) {
+        await activeClient.end().catch(() => undefined);
         return;
       }
-    });
 
-    client.on("error", () => {
-      retireClient(client);
-    });
-
-    client.on("end", () => {
-      retireClient(client);
-    });
-
-    try {
-      await client.connect();
-      await client.query("LISTEN dm_events");
-      state.client = client;
+      state.client = activeClient;
       state.attempt = 0;
       startKeepalive();
       broadcastEvent({
@@ -182,7 +190,9 @@ async function ensureConnected(): Promise<void> {
         createdAt: new Date().toISOString(),
       });
     } catch {
-      await client.end().catch(() => undefined);
+      if (client) {
+        await client.end().catch(() => undefined);
+      }
       scheduleReconnect();
     } finally {
       state.connecting = null;
@@ -207,7 +217,9 @@ export function subscribeDmEvents(
   }
   set.add(listener);
 
-  void ensureConnected();
+  if (!state.reconnectTimer) {
+    void ensureConnected();
+  }
 
   return () => {
     const existing = state.listeners.get(userId);

@@ -666,6 +666,7 @@ export const conversations = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     respondedAt: timestamp("responded_at", { precision: 3, withTimezone: true }),
+    lastMessageSeq: integer("last_message_seq").notNull().default(0),
     lastMessageAt: timestamp("last_message_at", {
       precision: 3,
       withTimezone: true,
@@ -711,7 +712,7 @@ export const conversationParticipants = pgTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    lastReadAt: timestamp("last_read_at", { precision: 3, withTimezone: true }),
+    lastReadSeq: integer("last_read_seq").notNull().default(0),
     joinedAt: timestamp("joined_at", { precision: 3, withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -729,6 +730,7 @@ export const messages = pgTable(
     conversationId: uuid("conversation_id")
       .notNull()
       .references(() => conversations.id, { onDelete: "cascade" }),
+    seq: integer("seq").notNull(),
     senderId: text("sender_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
@@ -743,13 +745,10 @@ export const messages = pgTable(
       "messages_body_nonempty",
       sql`length(trim(${t.body})) > 0 AND length(${t.body}) <= 4000`
     ),
-    index("messages_conv_created_idx").on(
-      t.conversationId,
-      t.createdAt.desc(),
-      t.id.desc()
-    ),
+    uniqueIndex("messages_conv_seq_unique_idx").on(t.conversationId, t.seq),
+    index("messages_conv_seq_idx").on(t.conversationId, t.seq.desc()),
     index("messages_unread_idx")
-      .on(t.conversationId, t.senderId, t.createdAt)
+      .on(t.conversationId, t.senderId, t.seq)
       .where(sql`${t.deletedAt} IS NULL`),
   ]
 );

@@ -30,6 +30,7 @@ export interface DmConversationItem {
 export interface DmMessageDTO {
   id: string;
   conversationId: string;
+  seq: number;
   senderId: string;
   body: string;
   createdAt: string;
@@ -57,7 +58,9 @@ export interface DmMemberSearchItem {
 }
 
 export function canonicalPair(a: string, b: string): [string, string] {
-  return a < b ? [a, b] : [b, a];
+  return Buffer.compare(Buffer.from(a, "utf8"), Buffer.from(b, "utf8")) <= 0
+    ? [a, b]
+    : [b, a];
 }
 
 export async function getUnreadDmCount(userId: string): Promise<number> {
@@ -70,7 +73,7 @@ export async function getUnreadDmCount(userId: string): Promise<number> {
     WHERE m.deleted_at IS NULL
       AND m.sender_id <> ${userId}
       AND (c.status = 'accepted' OR (c.status = 'pending' AND c.requested_by_id <> ${userId}))
-      AND (cp.last_read_at IS NULL OR m.created_at > cp.last_read_at)
+      AND m.seq > cp.last_read_seq
       AND NOT EXISTS (
         SELECT 1 FROM user_blocks ub
         WHERE (ub.blocker_id = ${userId} AND ub.blocked_id = m.sender_id)
@@ -120,7 +123,7 @@ export async function listDmConversations(
       requestedById: conversations.requestedById,
       lastMessageAt: conversations.lastMessageAt,
       lastMessageSenderId: conversations.lastMessageSenderId,
-      lastReadAt: conversationParticipants.lastReadAt,
+      lastReadSeq: conversationParticipants.lastReadSeq,
     })
     .from(conversations)
     .innerJoin(
@@ -184,7 +187,7 @@ export async function listDmConversations(
         sql`, `
       )}])
         AND m.deleted_at IS NULL
-      ORDER BY m.conversation_id, m.created_at DESC, m.id DESC
+      ORDER BY m.conversation_id, m.seq DESC
     `),
     db.execute<{ conversation_id: string; unread_count: number }>(sql`
       SELECT
@@ -199,7 +202,7 @@ export async function listDmConversations(
       )}])
         AND m.deleted_at IS NULL
         AND m.sender_id <> ${viewerId}
-        AND (cp.last_read_at IS NULL OR m.created_at > cp.last_read_at)
+        AND m.seq > cp.last_read_seq
       GROUP BY m.conversation_id
     `),
   ]);
@@ -340,15 +343,9 @@ export async function getConversationThread({
   const safeLimit = Math.min(Math.max(Math.trunc(limit), 1), 100);
   let cursorCondition = sql`true`;
   if (cursor) {
-    const [rawTs, rawId] = cursor.split("|");
-    const parsedDate = rawTs ? new Date(rawTs) : null;
-    if (
-      parsedDate &&
-      !Number.isNaN(parsedDate.getTime()) &&
-      rawId &&
-      uuidRegex.test(rawId)
-    ) {
-      cursorCondition = sql`(${messages.createdAt} < ${parsedDate} OR (${messages.createdAt} = ${parsedDate} AND ${messages.id} < ${rawId}::uuid))`;
+    const parsedSeq = Number(cursor);
+    if (Number.isInteger(parsedSeq) && parsedSeq > 0) {
+      cursorCondition = sql`${messages.seq} < ${parsedSeq}`;
     }
   }
 
@@ -356,6 +353,7 @@ export async function getConversationThread({
     .select({
       id: messages.id,
       conversationId: messages.conversationId,
+      seq: messages.seq,
       senderId: messages.senderId,
       body: messages.body,
       createdAt: messages.createdAt,
@@ -368,7 +366,7 @@ export async function getConversationThread({
         cursorCondition
       )
     )
-    .orderBy(desc(messages.createdAt), desc(messages.id))
+    .orderBy(desc(messages.seq))
     .limit(safeLimit + 1);
 
   const hasMore = msgRows.length > safeLimit;
@@ -376,6 +374,7 @@ export async function getConversationThread({
   const chronological = pageItems.reverse().map((m) => ({
     id: m.id,
     conversationId: m.conversationId,
+    seq: m.seq,
     senderId: m.senderId,
     body: m.body,
     createdAt: m.createdAt.toISOString(),
@@ -390,7 +389,7 @@ export async function getConversationThread({
     isBlockingViewer: conv.isBlockingViewer,
     messages: chronological,
     hasMore,
-    nextCursor: hasMore && oldest ? `${oldest.createdAt}|${oldest.id}` : null,
+    nextCursor: hasMore && oldest ? String(oldest.seq) : null,
   };
 }
 

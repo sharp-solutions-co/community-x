@@ -1,7 +1,11 @@
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { isActivelyBanned } from "@/lib/permissions";
-import { isDmPubSubReady, subscribeDmEvents } from "@/lib/pg-pubsub";
+import {
+  type DmRealtimeEvent,
+  isDmPubSubReady,
+  subscribeDmEvents,
+} from "@/lib/pg-pubsub";
 
 async function authorizeStream() {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -40,6 +44,8 @@ export async function GET(request: Request) {
   const encoder = new TextEncoder();
   let closed = false;
   let pendingResync = false;
+  let authCheckInFlight = false;
+  let queuedAuthResync = false;
   let unsubscribe: (() => void) | null = null;
   let heartbeat: ReturnType<typeof setInterval> | null = null;
   let onAbort: (() => void) | null = null;
@@ -84,28 +90,56 @@ export async function GET(request: Request) {
           }
         };
 
-        unsubscribe = subscribeDmEvents(session.user.id, (event) => {
-          void (async () => {
-            if (closed) return;
-            const current = await auth.api
-              .getSession({ headers: request.headers })
-              .catch(() => null);
-            if (closed) return;
-            if (
-              !current ||
-              current.user.id !== session.user.id ||
-              isActivelyBanned(current.user)
-            ) {
-              cleanup();
-              try {
-                controller.close();
-              } catch {
+        const verifyAndEmit = async (initialEvent: DmRealtimeEvent) => {
+          if (closed) return;
+          if (authCheckInFlight) {
+            queuedAuthResync = true;
+            return;
+          }
+          authCheckInFlight = true;
+          try {
+            let nextEvent: DmRealtimeEvent | null = initialEvent;
+            while (nextEvent && !closed) {
+              const current = await auth.api
+                .getSession({ headers: request.headers })
+                .catch(() => null);
+              if (closed) return;
+              if (
+                !current ||
+                current.user.id !== session.user.id ||
+                isActivelyBanned(current.user)
+              ) {
+                cleanup();
+                try {
+                  controller.close();
+                } catch {
+                  return;
+                }
                 return;
               }
-              return;
+              const hadQueued = queuedAuthResync;
+              queuedAuthResync = false;
+              const eventToSend: DmRealtimeEvent = hadQueued
+                ? { type: "resync", createdAt: new Date().toISOString() }
+                : nextEvent;
+              sendFrame(eventToSend.createdAt, JSON.stringify(eventToSend));
+              if (queuedAuthResync && !closed) {
+                queuedAuthResync = false;
+                nextEvent = {
+                  type: "resync",
+                  createdAt: new Date().toISOString(),
+                };
+              } else {
+                nextEvent = null;
+              }
             }
-            sendFrame(event.createdAt, JSON.stringify(event));
-          })();
+          } finally {
+            authCheckInFlight = false;
+          }
+        };
+
+        unsubscribe = subscribeDmEvents(session.user.id, (event) => {
+          void verifyAndEmit(event);
         });
 
         if (lastEventId || isDmPubSubReady()) {

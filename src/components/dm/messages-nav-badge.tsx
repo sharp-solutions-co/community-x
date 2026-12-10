@@ -3,12 +3,15 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MessageCircle } from "lucide-react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export function MessagesNavBadge({ initialCount }: { initialCount: number }) {
+  const pathname = usePathname();
+  const isOnMessagesPage = pathname === "/messages";
   const queryClient = useQueryClient();
   const [sseConnected, setSseConnected] = useState(false);
 
@@ -16,16 +19,22 @@ export function MessagesNavBadge({ initialCount }: { initialCount: number }) {
     queryKey: ["dm", "unread-count"],
     initialData: { unreadCount: initialCount },
     queryFn: async () => {
-      const res = await fetch("/api/messages");
+      const res = await fetch("/api/messages?unreadOnly=1", {
+        cache: "no-store",
+      });
       if (!res.ok) throw new Error("Failed to fetch unread count.");
       const data = (await res.json()) as { unreadCount?: number };
       return { unreadCount: data.unreadCount ?? 0 };
     },
-    refetchInterval: sseConnected ? 30_000 : 20_000,
-    refetchOnWindowFocus: true,
+    refetchInterval: isOnMessagesPage ? false : sseConnected ? 30_000 : 20_000,
+    refetchOnWindowFocus: !isOnMessagesPage,
   });
 
   useEffect(() => {
+    if (isOnMessagesPage) {
+      return;
+    }
+
     const source = new EventSource("/api/messages/stream");
 
     const onOpen = () => setSseConnected(true);
@@ -44,7 +53,7 @@ export function MessagesNavBadge({ initialCount }: { initialCount: number }) {
       source.removeEventListener("dm", onDm);
       source.close();
     };
-  }, [queryClient]);
+  }, [queryClient, isOnMessagesPage]);
 
   const count = query.data?.unreadCount ?? 0;
 

@@ -82,6 +82,9 @@ export function MessagesWorkspace({
   const [olderCursorByKey, setOlderCursorByKey] = useState<
     Record<string, string | null | undefined>
   >({});
+  const [prevBaseByKey, setPrevBaseByKey] = useState<
+    Record<string, DmThreadResult["messages"]>
+  >({});
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [sending, setSending] = useState(false);
   const [busyAction, setBusyAction] = useState(false);
@@ -89,17 +92,19 @@ export function MessagesWorkspace({
   const [memberQuery, setMemberQuery] = useState("");
   const [memberResults, setMemberResults] = useState<DmMemberSearchItem[]>([]);
   const [searchingMembers, setSearchingMembers] = useState(false);
+  const [isPageVisible, setIsPageVisible] = useState(true);
   const bottomRef = useRef<HTMLDivElement | null>(null);
-  const draftRevisionRef = useRef(0);
+  const draftRevisionsRef = useRef<Record<string, number>>({});
   const skipNextScrollRef = useRef(false);
+  const markingReadRef = useRef<string | null>(null);
+  const olderLoadGenRef = useRef(0);
 
   const hasThreadTarget = Boolean(activeConversationId || activeRecipientId);
-  const draftKey = activeConversationId
+  const urlDraftKey = activeConversationId
     ? `c:${activeConversationId}`
     : activeRecipientId
       ? `to:${activeRecipientId}`
       : "";
-  const draftBody = draftKey ? (drafts[draftKey] ?? "") : "";
 
   const listQuery = useQuery<{
     conversations: DmConversationItem[];
@@ -111,7 +116,7 @@ export function MessagesWorkspace({
       unreadCount: initialUnreadCount,
     },
     queryFn: async () => {
-      const res = await fetch("/api/messages");
+      const res = await fetch("/api/messages", { cache: "no-store" });
       if (!res.ok) throw new Error("Failed to load conversations.");
       return (await res.json()) as {
         conversations: DmConversationItem[];
@@ -131,18 +136,33 @@ export function MessagesWorkspace({
       currentUserId,
     ],
     enabled: hasThreadTarget,
-    initialData: hasThreadTarget ? initialThread : null,
+    initialData: hasThreadTarget ? initialThread : undefined,
+    staleTime: 0,
     queryFn: async () => {
       const params = new URLSearchParams();
       if (activeConversationId) params.set("c", activeConversationId);
       else if (activeRecipientId) params.set("to", activeRecipientId);
-      const res = await fetch(`/api/messages?${params.toString()}`);
-      if (!res.ok) return null;
+      const res = await fetch(`/api/messages?${params.toString()}`, {
+        cache: "no-store",
+      });
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error("Failed to load conversation.");
       return (await res.json()) as DmThreadResult;
     },
     refetchInterval: sseConnected ? 30_000 : 15_000,
     refetchOnWindowFocus: true,
   });
+
+  useEffect(() => {
+    const syncVisibility = () => {
+      setIsPageVisible(document.visibilityState === "visible");
+    };
+    syncVisibility();
+    document.addEventListener("visibilitychange", syncVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", syncVisibility);
+    };
+  }, []);
 
   useEffect(() => {
     const source = new EventSource("/api/messages/stream");
@@ -167,6 +187,34 @@ export function MessagesWorkspace({
 
   const thread = threadQuery.data;
   const activeConv = thread?.conversation ?? null;
+  const draftKey = activeConv?.id ? `c:${activeConv.id}` : urlDraftKey;
+  const draftBody = draftKey ? (drafts[draftKey] ?? "") : "";
+
+  const currentBase = thread?.messages;
+  if (draftKey && currentBase && prevBaseByKey[draftKey] !== currentBase) {
+    const prevBase = prevBaseByKey[draftKey] ?? [];
+    setPrevBaseByKey((prev) => ({ ...prev, [draftKey]: currentBase }));
+    if (
+      (draftKey in olderMessagesByKey || draftKey in olderCursorByKey) &&
+      prevBase.length > 0 &&
+      currentBase.length > 0
+    ) {
+      const firstNewSeq = currentBase[0].seq;
+      const displaced = prevBase.filter((m) => m.seq < firstNewSeq);
+      if (displaced.length > 0) {
+        setOlderMessagesByKey((prev) => {
+          const existing = prev[draftKey] ?? [];
+          const seen = new Set(existing.map((m) => m.id));
+          const merged = [
+            ...existing,
+            ...displaced.filter((m) => !seen.has(m.id)),
+          ].sort((a, b) => a.seq - b.seq);
+          return { ...prev, [draftKey]: merged };
+        });
+      }
+    }
+  }
+
   const olderMessages = draftKey ? (olderMessagesByKey[draftKey] ?? []) : [];
   const mergedMessages = (() => {
     const base = thread?.messages ?? [];
@@ -181,29 +229,41 @@ export function MessagesWorkspace({
 
   useEffect(() => {
     const lastMsg = thread?.messages.at(-1);
-    if (!activeConv || activeConv.unreadCount === 0 || !lastMsg) return;
+    if (!isPageVisible || !activeConv || activeConv.unreadCount === 0 || !lastMsg) {
+      return;
+    }
+    const readKey = `${activeConv.id}:${lastMsg.id}`;
+    if (markingReadRef.current === readKey) return;
     if (
       activeConv.status === "accepted" ||
       activeConv.requestedById !== currentUserId
     ) {
+      markingReadRef.current = readKey;
       void markConversationReadAction({
         conversationId: activeConv.id,
         lastReadMessageId: lastMsg.id,
-      }).then((res) => {
-        if (res.ok) {
-          void queryClient.invalidateQueries({ queryKey: ["dm"] });
-        }
-      });
+      })
+        .then((res) => {
+          if (res.ok) {
+            void queryClient.invalidateQueries({ queryKey: ["dm"] });
+          }
+        })
+        .finally(() => {
+          if (markingReadRef.current === readKey) {
+            markingReadRef.current = null;
+          }
+        });
     }
-  }, [activeConv, thread?.messages, currentUserId, queryClient]);
+  }, [activeConv, thread?.messages, currentUserId, queryClient, isPageVisible]);
 
+  const latestMessageId = mergedMessages.at(-1)?.id ?? null;
   useEffect(() => {
     if (skipNextScrollRef.current) {
       skipNextScrollRef.current = false;
       return;
     }
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [mergedMessages.length]);
+  }, [draftKey, latestMessageId]);
 
   const conversations = listQuery.data?.conversations ?? [];
   const inboxConversations = conversations.filter(
@@ -217,7 +277,9 @@ export function MessagesWorkspace({
 
   const counterpart =
     activeConv?.counterpart ?? thread?.draftCounterpart ?? null;
-  const hasActiveThread = Boolean(hasThreadTarget && counterpart);
+  const hasActiveThread = Boolean(
+    hasThreadTarget && (counterpart || threadQuery.isError)
+  );
   const isIncomingPendingRequest = Boolean(
     activeConv &&
       activeConv.status === "pending" &&
@@ -255,28 +317,40 @@ export function MessagesWorkspace({
 
   async function handleLoadOlder() {
     if (!activeConv || !effectiveCursor || loadingOlder || !draftKey) return;
+    const targetKey = draftKey;
+    const loadGen = ++olderLoadGenRef.current;
     setLoadingOlder(true);
     try {
       const params = new URLSearchParams({
         c: activeConv.id,
         cursor: effectiveCursor,
       });
-      const res = await fetch(`/api/messages?${params.toString()}`);
+      const res = await fetch(`/api/messages?${params.toString()}`, {
+        cache: "no-store",
+      });
       if (!res.ok) throw new Error("Failed to load older messages.");
       const data = (await res.json()) as DmThreadResult;
+      if (olderLoadGenRef.current !== loadGen) return;
       skipNextScrollRef.current = true;
-      setOlderMessagesByKey((prev) => ({
-        ...prev,
-        [draftKey]: [...data.messages, ...(prev[draftKey] ?? [])],
-      }));
+      setOlderMessagesByKey((prev) => {
+        const existing = prev[targetKey] ?? [];
+        const seen = new Set(existing.map((m) => m.id));
+        const combined = [
+          ...data.messages.filter((m) => !seen.has(m.id)),
+          ...existing,
+        ].sort((a, b) => a.seq - b.seq);
+        return { ...prev, [targetKey]: combined };
+      });
       setOlderCursorByKey((prev) => ({
         ...prev,
-        [draftKey]: data.hasMore ? data.nextCursor : null,
+        [targetKey]: data.hasMore ? data.nextCursor : null,
       }));
     } catch {
       toast.error("Could not load older messages.");
     } finally {
-      setLoadingOlder(false);
+      if (olderLoadGenRef.current === loadGen) {
+        setLoadingOlder(false);
+      }
     }
   }
 
@@ -286,8 +360,10 @@ export function MessagesWorkspace({
     const trimmed = draftBody.trim();
     if (!trimmed || sending) return;
 
-    const sentRevision = draftRevisionRef.current;
     const targetDraftKey = draftKey;
+    const sentRevision = targetDraftKey
+      ? (draftRevisionsRef.current[targetDraftKey] ?? 0)
+      : 0;
     setSending(true);
     try {
       const result = await sendMessageAction({
@@ -298,9 +374,33 @@ export function MessagesWorkspace({
         toast.error(result.error);
         return;
       }
-      if (draftRevisionRef.current === sentRevision && targetDraftKey) {
-        setDrafts((prev) => ({ ...prev, [targetDraftKey]: "" }));
+      const nextConvKey = result.conversationId
+        ? `c:${result.conversationId}`
+        : targetDraftKey;
+
+      if (targetDraftKey) {
+        const currentRev = draftRevisionsRef.current[targetDraftKey] ?? 0;
+        if (currentRev === sentRevision) {
+          setDrafts((prev) => {
+            const next = { ...prev };
+            delete next[targetDraftKey];
+            return next;
+          });
+        } else if (nextConvKey && nextConvKey !== targetDraftKey) {
+          setDrafts((prev) => {
+            const remaining = prev[targetDraftKey] ?? "";
+            const next = { ...prev };
+            delete next[targetDraftKey];
+            if (remaining.length > 0) {
+              next[nextConvKey] = remaining;
+            }
+            return next;
+          });
+          draftRevisionsRef.current[nextConvKey] =
+            (draftRevisionsRef.current[nextConvKey] ?? 0) + 1;
+        }
       }
+
       await queryClient.invalidateQueries({ queryKey: ["dm"] });
       if (result.conversationId && result.conversationId !== activeConversationId) {
         router.push(`/messages?c=${result.conversationId}`);
@@ -562,7 +662,25 @@ export function MessagesWorkspace({
           hasActiveThread ? "flex" : "hidden md:flex"
         )}
       >
-        {!hasActiveThread || !counterpart ? (
+        {!hasActiveThread ? (
+          <CardContent className="flex flex-1 items-center justify-center py-12 text-center text-sm text-muted-foreground">
+            Select a conversation or start a new message to begin chatting.
+          </CardContent>
+        ) : threadQuery.isError && !counterpart ? (
+          <CardContent className="flex flex-1 flex-col items-center justify-center gap-3 py-12 text-center">
+            <p className="text-sm text-destructive">
+              Could not load this conversation right now.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void threadQuery.refetch()}
+              className="min-h-11"
+            >
+              Retry
+            </Button>
+          </CardContent>
+        ) : !counterpart ? (
           <CardContent className="flex flex-1 items-center justify-center py-12 text-center text-sm text-muted-foreground">
             Select a conversation or start a new message to begin chatting.
           </CardContent>
@@ -654,10 +772,24 @@ export function MessagesWorkspace({
             )}
 
             <CardContent className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
-              <div
-                className="flex flex-1 flex-col gap-3"
-                aria-live="polite"
-              >
+              {threadQuery.isError && (
+                <div
+                  role="alert"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive"
+                >
+                  <span>Could not refresh messages.</span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void threadQuery.refetch()}
+                    className="min-h-11"
+                  >
+                    Retry
+                  </Button>
+                </div>
+              )}
+              <div className="flex flex-1 flex-col gap-3">
                 {effectiveCursor && (
                   <div className="flex justify-center">
                     <Button
@@ -721,6 +853,10 @@ export function MessagesWorkspace({
                     ? "You blocked this user. Unblock them to resume messaging."
                     : "You cannot message this user right now."}
                 </div>
+              ) : counterpart.activelyBanned ? (
+                <div className="rounded-lg border bg-muted p-3 text-center text-sm text-muted-foreground">
+                  This account is currently suspended.
+                </div>
               ) : isDeclinedForSender ? (
                 <div className="rounded-lg border bg-muted p-3 text-center text-sm text-muted-foreground">
                   This message request was declined.
@@ -735,8 +871,9 @@ export function MessagesWorkspace({
                     value={draftBody}
                     onChange={(e) => {
                       const val = e.target.value;
-                      draftRevisionRef.current += 1;
                       if (draftKey) {
+                        draftRevisionsRef.current[draftKey] =
+                          (draftRevisionsRef.current[draftKey] ?? 0) + 1;
                         setDrafts((prev) => ({ ...prev, [draftKey]: val }));
                       }
                     }}

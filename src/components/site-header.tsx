@@ -5,11 +5,16 @@ import { SignOutButton } from "@/components/sign-out-button";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { auth } from "@/lib/auth";
+import { getPendingFamilyRequestCount } from "@/modules/family/queries";
 
 export async function SiteHeader() {
   const session = await auth.api.getSession({
     headers: await headers(),
   });
+
+  const pendingFamilyCount = session
+    ? await getPendingFamilyRequestCount(session.user.id)
+    : 0;
 
   return (
     <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
@@ -24,6 +29,18 @@ export async function SiteHeader() {
         <nav aria-label="Account navigation" className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
           {session ? (
             <>
+              <Link
+                href="/family"
+                className={cn(
+                  buttonVariants({ variant: "ghost" }),
+                  "min-h-11 gap-1.5"
+                )}
+              >
+                <span>Family</span>
+                {pendingFamilyCount > 0 && (
+                  <Badge variant="default">{pendingFamilyCount}</Badge>
+                )}
+              </Link>
               <Link
                 href="/account"
                 className={cn(buttonVariants({ variant: "ghost" }), "min-h-11 gap-2")}

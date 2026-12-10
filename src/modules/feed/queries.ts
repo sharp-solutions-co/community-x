@@ -13,6 +13,7 @@ import {
   user,
 } from "@/db/schema";
 import { canViewPhone } from "@/modules/auth/privacy";
+import { getConnectedFamilyUserIds } from "@/modules/family/queries";
 import type { FeedFilter, PostType } from "./schemas";
 
 const cursorPayloadSchema = z.object({
@@ -193,59 +194,77 @@ async function enrichFeedPosts(
   if (rows.length === 0) return [];
 
   const postIds = rows.map((r) => r.post.id);
-
-  const [attachmentRows, likeCountRows, commentCountRows, viewerLikeRows] =
-    await Promise.all([
-      db
-        .select({
-          id: postAttachments.id,
-          postId: postAttachments.postId,
-          kind: postAttachments.kind,
-          originalName: postAttachments.originalName,
-          mimeType: postAttachments.mimeType,
-          byteSize: postAttachments.byteSize,
-          width: postAttachments.width,
-          height: postAttachments.height,
-        })
-        .from(postAttachments)
-        .where(inArray(postAttachments.postId, postIds))
-        .orderBy(asc(postAttachments.sortOrder), asc(postAttachments.id)),
-      db
-        .select({
-          postId: postLikes.postId,
-          count: count(),
-        })
-        .from(postLikes)
-        .where(inArray(postLikes.postId, postIds))
-        .groupBy(postLikes.postId),
-      db
-        .select({
-          postId: comments.postId,
-          count: count(),
-        })
-        .from(comments)
-        .innerJoin(user, eq(comments.authorId, user.id))
-        .where(
-          and(
-            inArray(comments.postId, postIds),
-            eq(comments.status, "published"),
-            isNull(comments.deletedAt),
-            activeAuthorCondition
-          )
+  const privateAuthorIds = Array.from(
+    new Set(
+      rows
+        .filter(
+          (r) =>
+            r.author.phoneVisibility === "private" && r.author.id !== viewerId
         )
-        .groupBy(comments.postId),
-      viewerId
-        ? db
-            .select({ postId: postLikes.postId })
-            .from(postLikes)
-            .where(
-              and(
-                inArray(postLikes.postId, postIds),
-                eq(postLikes.userId, viewerId)
-              )
+        .map((r) => r.author.id)
+    )
+  );
+
+  const [
+    attachmentRows,
+    likeCountRows,
+    commentCountRows,
+    viewerLikeRows,
+    connectedFamilyIds,
+  ] = await Promise.all([
+    db
+      .select({
+        id: postAttachments.id,
+        postId: postAttachments.postId,
+        kind: postAttachments.kind,
+        originalName: postAttachments.originalName,
+        mimeType: postAttachments.mimeType,
+        byteSize: postAttachments.byteSize,
+        width: postAttachments.width,
+        height: postAttachments.height,
+      })
+      .from(postAttachments)
+      .where(inArray(postAttachments.postId, postIds))
+      .orderBy(asc(postAttachments.sortOrder), asc(postAttachments.id)),
+    db
+      .select({
+        postId: postLikes.postId,
+        count: count(),
+      })
+      .from(postLikes)
+      .where(inArray(postLikes.postId, postIds))
+      .groupBy(postLikes.postId),
+    db
+      .select({
+        postId: comments.postId,
+        count: count(),
+      })
+      .from(comments)
+      .innerJoin(user, eq(comments.authorId, user.id))
+      .where(
+        and(
+          inArray(comments.postId, postIds),
+          eq(comments.status, "published"),
+          isNull(comments.deletedAt),
+          activeAuthorCondition
+        )
+      )
+      .groupBy(comments.postId),
+    viewerId
+      ? db
+          .select({ postId: postLikes.postId })
+          .from(postLikes)
+          .where(
+            and(
+              inArray(postLikes.postId, postIds),
+              eq(postLikes.userId, viewerId)
             )
-        : Promise.resolve([]),
-    ]);
+          )
+      : Promise.resolve([]),
+    viewerId && privateAuthorIds.length > 0
+      ? getConnectedFamilyUserIds(viewerId, privateAuthorIds)
+      : Promise.resolve(new Set<string>()),
+  ]);
 
   const attachmentsByPost = new Map<string, PostAttachmentDTO[]>();
   for (const att of attachmentRows) {
@@ -286,10 +305,14 @@ async function enrichFeedPosts(
       id: row.author.id,
       name: row.author.name,
       role: row.author.role,
-      phoneNumber: canViewPhone(viewerId, {
-        id: row.author.id,
-        phoneVisibility: row.author.phoneVisibility,
-      })
+      phoneNumber: canViewPhone(
+        viewerId,
+        {
+          id: row.author.id,
+          phoneVisibility: row.author.phoneVisibility,
+        },
+        { isFamilyConnected: connectedFamilyIds.has(row.author.id) }
+      )
         ? row.author.phoneNumber
         : null,
     },

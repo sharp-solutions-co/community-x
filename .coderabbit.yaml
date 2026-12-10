@@ -1,0 +1,120 @@
+
+# yaml-language-server: $schema=https://docs.coderabbit.ai/schema/schema.v3.json
+
+version: 3
+inheritance: true
+
+language: en-US
+
+fun:
+  tone_instructions: >-
+    Be concise and evidence-driven. Prioritize reproducible correctness,
+    security, data integrity, performance and reliability defects.
+    Avoid style-only or speculative comments. Explain the trigger,
+    impact and concrete fix.
+
+reviews:
+  behavior:
+    profile: chill
+
+    # Do not use AGENTS.md, CLAUDE.md or other coding-guideline files.
+    code_guidelines:
+      enabled: false
+
+    # Ignore generated output, not source code, tests or migrations.
+    path_filters:
+      - '!**/node_modules/**'
+      - '!**/.next/**'
+      - '!**/dist/**'
+      - '!**/build/**'
+      - '!**/coverage/**'
+      - '!**/out/**'
+      - '!**/.turbo/**'
+      - '!**/storybook-static/**'
+      - '!**/playwright-report/**'
+      - '!**/test-results/**'
+      - '!**/*.min.js'
+      - '!**/*.min.css'
+
+    # No automatic approvals or change requests.
+    auto_approvals:
+      enabled: false
+
+    # Help assess the risk of changes.
+    merge_risk_instructions: |
+      Treat changes involving authentication, authorization, session
+      management, user-data isolation, database schemas, migrations,
+      destructive queries, public API contracts, background jobs,
+      concurrency, secrets and deployment configuration as high risk.
+
+      Documentation-only and comment-only changes are generally low risk.
+
+      Consider the actual behavior, blast radius and recovery difficulty
+      rather than judging risk solely by the number of changed files.
+
+    status:
+      progress_updates: true
+      fail_on_error: false
+
+  auto_review:
+    enabled: true
+    incremental_review: true
+    pause_after_reviewed_commits: 5
+    drafts: false
+
+  output:
+    review_info: true
+    review_details: true
+    agent_fixes: true
+
+    summary:
+      placement: description
+      instructions: |
+        Summarize the actual behavioral changes, affected modules,
+        API and database changes, important risks, and tests.
+        Mention missing or unverified test coverage.
+        Do not duplicate inline review findings.
+
+    walkthrough:
+      collapse: true
+      review_status: true
+      changed_files_summary: true
+      related_issues: true
+      related_prs: true
+
+  tools:
+    # JavaScript / TypeScript
+    eslint:
+      enabled: true
+
+    reactDoctor:
+      enabled: true
+
+    # Security
+    gitleaks:
+      enabled: true
+
+    trufflehog:
+      enabled: true
+
+    osvScanner:
+      enabled: true
+
+    # PostgreSQL migrations
+    squawk:
+      enabled: true
+
+    # GitHub Actions
+    actionlint:
+      enabled: true
+
+    zizmor:
+      enabled: true
+
+    # These require additional configuration / plan support.
+    semgrep:
+      enabled: false
+
+    sqlfluff:
+      enabled: false
+

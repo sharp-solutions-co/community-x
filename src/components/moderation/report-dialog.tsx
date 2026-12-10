@@ -83,7 +83,14 @@ export function ReportDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!submitting) {
+          setOpen(nextOpen);
+        }
+      }}
+    >
       <DialogTrigger
         render={
           iconOnly ? (
@@ -124,6 +131,7 @@ export function ReportDialog({
             <Select
               value={reason}
               items={reasonItems}
+              disabled={submitting}
               onValueChange={(value) => {
                 if (value) {
                   setReason(
@@ -166,6 +174,7 @@ export function ReportDialog({
               onChange={(e) => setDetails(e.target.value)}
               rows={3}
               maxLength={1000}
+              disabled={submitting}
               placeholder="Provide any helpful context for moderators..."
               className="text-base sm:text-sm"
             />
@@ -177,6 +186,7 @@ export function ReportDialog({
             <Button
               type="button"
               variant="outline"
+              disabled={submitting}
               onClick={() => setOpen(false)}
               className="min-h-11"
             >

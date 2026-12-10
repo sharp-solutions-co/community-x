@@ -63,6 +63,8 @@ export const unbanUserSchema = z.object({
     .max(500)
     .optional()
     .transform((v) => (v && v.length > 0 ? v : null)),
+  expectedBanReason: z.string().nullable().optional(),
+  expectedBanExpires: z.string().nullable().optional(),
 });
 
 export const changeUserRoleSchema = z.object({

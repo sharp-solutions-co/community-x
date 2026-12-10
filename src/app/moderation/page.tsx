@@ -24,6 +24,7 @@ async function ModerationContent({
     hq?: string;
     hp?: string;
     rp?: string;
+    ap?: string;
   }>;
 }) {
   const [session, sp] = await Promise.all([
@@ -52,8 +53,13 @@ async function ModerationContent({
     Number.isFinite(parsedRp) && parsedRp >= 1
       ? Math.min(Math.trunc(parsedRp), MAX_MODERATION_PAGE)
       : 1;
+  const parsedAp = Number(sp.ap ?? "1");
+  const initialAuditPage =
+    Number.isFinite(parsedAp) && parsedAp >= 1
+      ? Math.min(Math.trunc(parsedAp), MAX_MODERATION_PAGE)
+      : 1;
 
-  const [queues, reportsQueue, users, auditLogs] = await Promise.all([
+  const [queues, reportsQueue, users, auditQueue] = await Promise.all([
     getModerationQueues({
       hiddenQuery: initialHiddenQuery,
       hiddenPage: initialHiddenPage,
@@ -63,7 +69,7 @@ async function ModerationContent({
       id: session.user.id,
       role: session.user.role,
     }),
-    getModerationAuditLogs(),
+    getModerationAuditLogs({ page: initialAuditPage }),
   ]);
 
   return (
@@ -75,6 +81,7 @@ async function ModerationContent({
       initialHiddenQuery={initialHiddenQuery}
       initialHiddenPage={initialHiddenPage}
       initialReportsPage={initialReportsPage}
+      initialAuditPage={initialAuditPage}
       pendingPosts={queues.pendingPosts}
       pendingComments={queues.pendingComments}
       hiddenPosts={queues.hiddenPosts}
@@ -84,7 +91,8 @@ async function ModerationContent({
       openReports={reportsQueue.items}
       openReportsTotal={reportsQueue.total}
       users={users}
-      auditLogs={auditLogs}
+      auditLogs={auditQueue.items}
+      auditLogsTotal={auditQueue.total}
     />
   );
 }
@@ -98,6 +106,7 @@ export default function ModerationPage({
     hq?: string;
     hp?: string;
     rp?: string;
+    ap?: string;
   }>;
 }) {
   return (

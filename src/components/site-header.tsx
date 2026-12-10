@@ -23,7 +23,10 @@ export async function SiteHeader() {
   const [pendingFamilyCount, modCounts] = await Promise.all([
     session ? getPendingFamilyRequestCount(session.user.id) : Promise.resolve(0),
     session && canMod
-      ? getModerationBadgeCounts()
+      ? getModerationBadgeCounts().catch((err: unknown) => {
+          console.error("Failed to load moderation badge counts:", err);
+          return { pendingCount: 0, openReportsCount: 0 };
+        })
       : Promise.resolve({ pendingCount: 0, openReportsCount: 0 }),
   ]);
 

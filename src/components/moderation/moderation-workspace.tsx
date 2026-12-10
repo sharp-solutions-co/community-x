@@ -89,6 +89,7 @@ export function ModerationWorkspace({
   initialHiddenQuery,
   initialHiddenPage,
   initialReportsPage,
+  initialAuditPage,
   pendingPosts,
   pendingComments,
   hiddenPosts,
@@ -99,6 +100,7 @@ export function ModerationWorkspace({
   openReportsTotal,
   users,
   auditLogs,
+  auditLogsTotal,
 }: {
   currentUserId: string;
   currentUserRole: string;
@@ -107,6 +109,7 @@ export function ModerationWorkspace({
   initialHiddenQuery: string;
   initialHiddenPage: number;
   initialReportsPage: number;
+  initialAuditPage: number;
   pendingPosts: PendingPostItem[];
   pendingComments: PendingCommentItem[];
   hiddenPosts: PendingPostItem[];
@@ -117,10 +120,12 @@ export function ModerationWorkspace({
   openReportsTotal: number;
   users: ModerationUserItem[];
   auditLogs: ModerationAuditItem[];
+  auditLogsTotal: number;
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [busyIds, setBusyIds] = useState<Set<string>>(() => new Set());
+  const busySetRef = useRef(new Set<string>());
   const [userSearch, setUserSearch] = useState(initialSearch);
   const [hiddenSearch, setHiddenSearch] = useState(initialHiddenQuery);
   const [banTarget, setBanTarget] = useState<{
@@ -141,7 +146,25 @@ export function ModerationWorkspace({
     Math.ceil(Math.max(hiddenPostsTotal, hiddenCommentsTotal) / 20)
   );
   const reportsMaxPage = Math.max(1, Math.ceil(openReportsTotal / 20));
+  const auditMaxPage = Math.max(1, Math.ceil(auditLogsTotal / 30));
   const actorIsAdmin = isAdmin(currentUserRole);
+
+  function setItemBusy(id: string, busy: boolean) {
+    if (busy) {
+      busySetRef.current.add(id);
+    } else {
+      busySetRef.current.delete(id);
+    }
+    setBusyIds((prev) => {
+      const next = new Set(prev);
+      if (busy) {
+        next.add(id);
+      } else {
+        next.delete(id);
+      }
+      return next;
+    });
+  }
 
   function openBanDialog(target: { id: string; name: string }) {
     banOpRef.current += 1;
@@ -164,7 +187,8 @@ export function ModerationWorkspace({
     search?: string,
     hq?: string,
     hp?: number,
-    rp?: number
+    rp?: number,
+    ap?: number
   ) {
     const params = new URLSearchParams();
     if (tab !== "pending") params.set("tab", tab);
@@ -172,6 +196,7 @@ export function ModerationWorkspace({
     if (hq && hq.trim().length > 0) params.set("hq", hq.trim());
     if (hp && hp > 1) params.set("hp", String(hp));
     if (rp && rp > 1) params.set("rp", String(rp));
+    if (ap && ap > 1) params.set("ap", String(ap));
     const qs = params.toString();
     router.push(qs ? `/moderation?${qs}` : "/moderation");
   }
@@ -180,11 +205,13 @@ export function ModerationWorkspace({
     id: string,
     decision: "approve" | "hide" | "restore"
   ) {
-    setBusyId(id);
+    if (busySetRef.current.has(id)) return;
+    setItemBusy(id, true);
     try {
       const result = await moderatePostAction({ id, decision });
       if (!result.ok) {
         toast.error(result.error);
+        router.refresh();
         return;
       }
       toast.success(
@@ -199,7 +226,7 @@ export function ModerationWorkspace({
     } catch {
       toast.error("Could not update post.");
     } finally {
-      setBusyId(null);
+      setItemBusy(id, false);
     }
   }
 
@@ -207,11 +234,13 @@ export function ModerationWorkspace({
     id: string,
     decision: "approve" | "hide" | "restore"
   ) {
-    setBusyId(id);
+    if (busySetRef.current.has(id)) return;
+    setItemBusy(id, true);
     try {
       const result = await moderateCommentAction({ id, decision });
       if (!result.ok) {
         toast.error(result.error);
+        router.refresh();
         return;
       }
       toast.success(
@@ -231,7 +260,7 @@ export function ModerationWorkspace({
     } catch {
       toast.error("Could not update comment.");
     } finally {
-      setBusyId(null);
+      setItemBusy(id, false);
     }
   }
 
@@ -239,11 +268,13 @@ export function ModerationWorkspace({
     reportId: string,
     decision: "resolved" | "dismissed"
   ) {
-    setBusyId(reportId);
+    if (busySetRef.current.has(reportId)) return;
+    setItemBusy(reportId, true);
     try {
       const result = await resolveReportAction({ reportId, decision });
       if (!result.ok) {
         toast.error(result.error);
+        router.refresh();
         return;
       }
       toast.success(
@@ -253,17 +284,17 @@ export function ModerationWorkspace({
     } catch {
       toast.error("Could not update report.");
     } finally {
-      setBusyId(null);
+      setItemBusy(reportId, false);
     }
   }
 
   async function handleBanSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!banTarget) return;
+    if (!banTarget || busySetRef.current.has(banTarget.id)) return;
     const target = banTarget;
     const opToken = ++banOpRef.current;
     setBanError(null);
-    setBusyId(target.id);
+    setItemBusy(target.id, true);
     try {
       const result = await banUserAction({
         userId: target.id,
@@ -290,19 +321,25 @@ export function ModerationWorkspace({
         setBanError("Could not suspend user.");
       }
     } finally {
-      setBusyId((prev) => (prev === target.id ? null : prev));
+      setItemBusy(target.id, false);
     }
   }
 
-  async function handleUnban(userId: string, name: string) {
-    setBusyId(userId);
+  async function handleUnban(u: ModerationUserItem) {
+    if (busySetRef.current.has(u.id)) return;
+    setItemBusy(u.id, true);
     try {
-      const result = await unbanUserAction({ userId });
+      const result = await unbanUserAction({
+        userId: u.id,
+        expectedBanReason: u.banReason,
+        expectedBanExpires: u.banExpires,
+      });
       if (!result.ok) {
         toast.error(result.error);
+        router.refresh();
         return;
       }
-      toast.success(`${name} has been unbanned.`);
+      toast.success(`${u.name} has been unbanned.`);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["posts"] }),
         queryClient.invalidateQueries({ queryKey: ["comments"] }),
@@ -311,7 +348,7 @@ export function ModerationWorkspace({
     } catch {
       toast.error("Could not unban user.");
     } finally {
-      setBusyId(null);
+      setItemBusy(u.id, false);
     }
   }
 
@@ -319,11 +356,13 @@ export function ModerationWorkspace({
     userId: string,
     role: "USER" | "MODERATOR" | "ADMIN"
   ) {
-    setBusyId(userId);
+    if (busySetRef.current.has(userId)) return;
+    setItemBusy(userId, true);
     try {
       const result = await changeUserRoleAction({ userId, role });
       if (!result.ok) {
         toast.error(result.error);
+        router.refresh();
         return;
       }
       toast.success("Role updated.");
@@ -331,7 +370,7 @@ export function ModerationWorkspace({
     } catch {
       toast.error("Could not update role.");
     } finally {
-      setBusyId(null);
+      setItemBusy(userId, false);
     }
   }
 
@@ -415,7 +454,7 @@ export function ModerationWorkspace({
                     <div className="flex flex-wrap items-center gap-2">
                       <Button
                         type="button"
-                        disabled={busyId === post.id}
+                        disabled={busyIds.has(post.id)}
                         onClick={() => void handleModeratePost(post.id, "approve")}
                         className="min-h-11 gap-1.5"
                       >
@@ -425,7 +464,7 @@ export function ModerationWorkspace({
                       <Button
                         type="button"
                         variant="destructive"
-                        disabled={busyId === post.id}
+                        disabled={busyIds.has(post.id)}
                         onClick={() => void handleModeratePost(post.id, "hide")}
                         className="min-h-11 gap-1.5"
                       >
@@ -470,7 +509,7 @@ export function ModerationWorkspace({
                     <div className="flex flex-wrap items-center gap-2">
                       <Button
                         type="button"
-                        disabled={busyId === comment.id}
+                        disabled={busyIds.has(comment.id)}
                         onClick={() =>
                           void handleModerateComment(comment.id, "approve")
                         }
@@ -482,7 +521,7 @@ export function ModerationWorkspace({
                       <Button
                         type="button"
                         variant="destructive"
-                        disabled={busyId === comment.id}
+                        disabled={busyIds.has(comment.id)}
                         onClick={() =>
                           void handleModerateComment(comment.id, "hide")
                         }
@@ -519,7 +558,7 @@ export function ModerationWorkspace({
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  navigateTab("pending", userSearch, hiddenSearch, 1);
+                  navigateTab("pending", initialSearch, hiddenSearch, 1);
                 }}
                 className="mt-3 flex flex-col gap-2 sm:flex-row"
               >
@@ -559,7 +598,7 @@ export function ModerationWorkspace({
                     <Button
                       type="button"
                       variant="outline"
-                      disabled={busyId === post.id}
+                      disabled={busyIds.has(post.id)}
                       onClick={() => void handleModeratePost(post.id, "restore")}
                       className="min-h-11 shrink-0 gap-1.5"
                     >
@@ -597,7 +636,7 @@ export function ModerationWorkspace({
                     <Button
                       type="button"
                       variant="outline"
-                      disabled={busyId === comment.id}
+                      disabled={busyIds.has(comment.id)}
                       onClick={() =>
                         void handleModerateComment(comment.id, "restore")
                       }
@@ -618,8 +657,8 @@ export function ModerationWorkspace({
                     onClick={() =>
                       navigateTab(
                         "pending",
-                        userSearch,
-                        hiddenSearch,
+                        initialSearch,
+                        initialHiddenQuery,
                         Math.min(hiddenMaxPage, initialHiddenPage - 1)
                       )
                     }
@@ -637,8 +676,8 @@ export function ModerationWorkspace({
                     onClick={() =>
                       navigateTab(
                         "pending",
-                        userSearch,
-                        hiddenSearch,
+                        initialSearch,
+                        initialHiddenQuery,
                         initialHiddenPage + 1
                       )
                     }
@@ -668,8 +707,8 @@ export function ModerationWorkspace({
                     onClick={() =>
                       navigateTab(
                         "reports",
-                        userSearch,
-                        hiddenSearch,
+                        initialSearch,
+                        initialHiddenQuery,
                         initialHiddenPage,
                         reportsMaxPage
                       )
@@ -734,6 +773,9 @@ export function ModerationWorkspace({
                               {report.targetSummary.status}
                             </Badge>
                           )}
+                          {report.targetSummary.isDeleted && (
+                            <Badge variant="secondary">Deleted</Badge>
+                          )}
                           {report.targetSummary.authorBanned && (
                             <Badge variant="destructive">Banned</Badge>
                           )}
@@ -759,11 +801,12 @@ export function ModerationWorkspace({
 
                       <div className="flex flex-wrap items-center gap-2">
                         {report.targetType === "post" &&
+                          !report.targetSummary.isDeleted &&
                           report.targetSummary.status !== "hidden" && (
                             <Button
                               type="button"
                               variant="destructive"
-                              disabled={busyId === report.targetId}
+                              disabled={busyIds.has(report.targetId)}
                               onClick={() =>
                                 void handleModeratePost(report.targetId, "hide")
                               }
@@ -775,11 +818,12 @@ export function ModerationWorkspace({
                           )}
 
                         {report.targetType === "comment" &&
+                          !report.targetSummary.isDeleted &&
                           report.targetSummary.status !== "hidden" && (
                             <Button
                               type="button"
                               variant="destructive"
-                              disabled={busyId === report.targetId}
+                              disabled={busyIds.has(report.targetId)}
                               onClick={() =>
                                 void handleModerateComment(
                                   report.targetId,
@@ -814,7 +858,7 @@ export function ModerationWorkspace({
                         <Button
                           type="button"
                           variant="outline"
-                          disabled={busyId === report.id}
+                          disabled={busyIds.has(report.id)}
                           onClick={() =>
                             void handleResolveReport(report.id, "resolved")
                           }
@@ -827,7 +871,7 @@ export function ModerationWorkspace({
                         <Button
                           type="button"
                           variant="ghost"
-                          disabled={busyId === report.id}
+                          disabled={busyIds.has(report.id)}
                           onClick={() =>
                             void handleResolveReport(report.id, "dismissed")
                           }
@@ -865,8 +909,8 @@ export function ModerationWorkspace({
                 onClick={() =>
                   navigateTab(
                     "reports",
-                    userSearch,
-                    hiddenSearch,
+                    initialSearch,
+                    initialHiddenQuery,
                     initialHiddenPage,
                     Math.min(reportsMaxPage, initialReportsPage - 1)
                   )
@@ -885,8 +929,8 @@ export function ModerationWorkspace({
                 onClick={() =>
                   navigateTab(
                     "reports",
-                    userSearch,
-                    hiddenSearch,
+                    initialSearch,
+                    initialHiddenQuery,
                     initialHiddenPage,
                     initialReportsPage + 1
                   )
@@ -964,7 +1008,7 @@ export function ModerationWorkspace({
                           <Select
                             value={u.role}
                             items={roleItems}
-                            disabled={busyId === u.id}
+                            disabled={busyIds.has(u.id)}
                             onValueChange={(value) => {
                               if (value) {
                                 void handleRoleChange(
@@ -999,8 +1043,8 @@ export function ModerationWorkspace({
                             <Button
                               type="button"
                               variant="outline"
-                              disabled={busyId === u.id}
-                              onClick={() => void handleUnban(u.id, u.name)}
+                              disabled={busyIds.has(u.id)}
+                              onClick={() => void handleUnban(u)}
                               className="min-h-11 gap-1.5"
                             >
                               <RotateCcw className="size-4" />
@@ -1010,7 +1054,7 @@ export function ModerationWorkspace({
                             <Button
                               type="button"
                               variant="destructive"
-                              disabled={busyId === u.id}
+                              disabled={busyIds.has(u.id)}
                               onClick={() =>
                                 openBanDialog({ id: u.id, name: u.name })
                               }
@@ -1032,8 +1076,31 @@ export function ModerationWorkspace({
         <TabsContent value="audit" className="flex flex-col gap-3 pt-3">
           {auditLogs.length === 0 ? (
             <Card>
-              <CardContent className="py-8 text-center text-sm text-muted-foreground">
-                No moderation actions recorded yet.
+              <CardContent className="flex flex-col items-center gap-3 py-8 text-center text-sm text-muted-foreground">
+                <p>
+                  {auditLogsTotal > 0 && initialAuditPage > 1
+                    ? "No audit entries on this page."
+                    : "No moderation actions recorded yet."}
+                </p>
+                {auditLogsTotal > 0 && initialAuditPage > 1 && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() =>
+                      navigateTab(
+                        "audit",
+                        initialSearch,
+                        initialHiddenQuery,
+                        initialHiddenPage,
+                        initialReportsPage,
+                        auditMaxPage
+                      )
+                    }
+                    className="min-h-11"
+                  >
+                    Go to page {auditMaxPage}
+                  </Button>
+                )}
               </CardContent>
             </Card>
           ) : (
@@ -1055,12 +1122,63 @@ export function ModerationWorkspace({
                   <p className="text-xs text-muted-foreground">
                     Target ID: {log.targetId}
                   </p>
+                  {log.action === "role_changed" &&
+                    typeof log.metadata.previousRole === "string" &&
+                    typeof log.metadata.nextRole === "string" && (
+                      <p className="text-sm text-foreground">
+                        Role changed: {log.metadata.previousRole} to{" "}
+                        {log.metadata.nextRole}
+                      </p>
+                    )}
                   {log.reason && (
                     <p className="text-sm text-foreground">{log.reason}</p>
                   )}
                 </CardContent>
               </Card>
             ))
+          )}
+          {(auditMaxPage > 1 || initialAuditPage > 1) && (
+            <div className="flex items-center justify-between gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={initialAuditPage <= 1}
+                onClick={() =>
+                  navigateTab(
+                    "audit",
+                    initialSearch,
+                    initialHiddenQuery,
+                    initialHiddenPage,
+                    initialReportsPage,
+                    Math.min(auditMaxPage, initialAuditPage - 1)
+                  )
+                }
+                className="min-h-11"
+              >
+                Previous
+              </Button>
+              <span className="text-xs text-muted-foreground">
+                Page {initialAuditPage} of {auditMaxPage}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={initialAuditPage >= auditMaxPage}
+                onClick={() =>
+                  navigateTab(
+                    "audit",
+                    initialSearch,
+                    initialHiddenQuery,
+                    initialHiddenPage,
+                    initialReportsPage,
+                    initialAuditPage + 1
+                  )
+                }
+                className="min-h-11"
+              >
+                Next
+              </Button>
+            </div>
           )}
         </TabsContent>
       </Tabs>
@@ -1141,10 +1259,12 @@ export function ModerationWorkspace({
               <Button
                 type="submit"
                 variant="destructive"
-                disabled={busyId === banTarget?.id}
+                disabled={busyIds.has(banTarget?.id ?? "")}
                 className="min-h-11"
               >
-                {busyId === banTarget?.id ? "Suspending..." : "Confirm ban"}
+                {busyIds.has(banTarget?.id ?? "")
+                  ? "Suspending..."
+                  : "Confirm ban"}
               </Button>
             </DialogFooter>
           </form>

@@ -68,6 +68,14 @@ async function verifyModeratorActorInTx(
 
 type UserRole = typeof user.$inferSelect.role;
 
+interface LockedModerationUser {
+  id: string;
+  role: UserRole;
+  banned: boolean | null;
+  banReason: string | null;
+  banExpires: Date | null;
+}
+
 async function lockActorAndTargetUsersInTx(
   tx: ModerationTx,
   {
@@ -82,8 +90,8 @@ async function lockActorAndTargetUsersInTx(
 ): Promise<
   | {
       ok: true;
-      actor: { id: string; role: UserRole };
-      targetUser: { id: string; role: UserRole };
+      actor: LockedModerationUser;
+      targetUser: LockedModerationUser;
     }
   | { ok: false; error: string }
 > {
@@ -94,6 +102,7 @@ async function lockActorAndTargetUsersInTx(
       id: user.id,
       role: user.role,
       banned: user.banned,
+      banReason: user.banReason,
       banExpires: user.banExpires,
     })
     .from(user)
@@ -122,8 +131,8 @@ async function lockActorAndTargetUsersInTx(
 
   return {
     ok: true,
-    actor: { id: actor.id, role: actor.role },
-    targetUser: { id: targetUser.id, role: targetUser.role },
+    actor,
+    targetUser,
   };
 }
 
@@ -176,6 +185,23 @@ export async function createReportAction(
   let canonicalTargetId = targetId;
 
   const insertOutcome = await db.transaction(async (tx) => {
+    const [reporter] = await tx
+      .select({
+        banned: user.banned,
+        banExpires: user.banExpires,
+      })
+      .from(user)
+      .where(eq(user.id, session.user.id))
+      .for("share")
+      .limit(1);
+
+    if (!reporter || isActivelyBanned(reporter)) {
+      return {
+        ok: false as const,
+        error: "Your account is currently suspended.",
+      };
+    }
+
     if (targetType === "post") {
       const [target] = await tx
         .select({
@@ -343,14 +369,29 @@ export async function moderatePostAction(
     const actorCheck = await verifyModeratorActorInTx(tx, session.user.id);
     if (!actorCheck.ok) return actorCheck;
 
+    const postConditions = [eq(posts.id, id), isNull(posts.deletedAt)];
+    if (decision === "approve") {
+      postConditions.push(eq(posts.status, "pending"));
+    } else if (decision === "restore") {
+      postConditions.push(eq(posts.status, "hidden"));
+    }
+
     const [updated] = await tx
       .update(posts)
       .set({ status: nextStatus, updatedAt: new Date() })
-      .where(and(eq(posts.id, id), isNull(posts.deletedAt)))
+      .where(and(...postConditions))
       .returning({ id: posts.id });
 
     if (!updated) {
-      return { ok: false as const, error: "Post not found." };
+      return {
+        ok: false as const,
+        error:
+          decision === "approve"
+            ? "Post is no longer pending approval."
+            : decision === "restore"
+              ? "Post is no longer hidden."
+              : "Post not found.",
+      };
     }
 
     if (decision === "hide") {
@@ -419,14 +460,29 @@ export async function moderateCommentAction(
     const actorCheck = await verifyModeratorActorInTx(tx, session.user.id);
     if (!actorCheck.ok) return actorCheck;
 
+    const commentConditions = [eq(comments.id, id), isNull(comments.deletedAt)];
+    if (decision === "approve") {
+      commentConditions.push(eq(comments.status, "pending"));
+    } else if (decision === "restore") {
+      commentConditions.push(eq(comments.status, "hidden"));
+    }
+
     const [updated] = await tx
       .update(comments)
       .set({ status: nextStatus, updatedAt: new Date() })
-      .where(and(eq(comments.id, id), isNull(comments.deletedAt)))
+      .where(and(...commentConditions))
       .returning({ id: comments.id, postId: comments.postId });
 
     if (!updated) {
-      return { ok: false as const, error: "Comment not found." };
+      return {
+        ok: false as const,
+        error:
+          decision === "approve"
+            ? "Comment is no longer pending approval."
+            : decision === "restore"
+              ? "Comment is no longer hidden."
+              : "Comment not found.",
+      };
     }
 
     if (decision === "hide") {
@@ -650,7 +706,7 @@ export async function unbanUserAction(
     return { ok: false, error: "Invalid unban request." };
   }
 
-  const { userId, note } = parsed.data;
+  const { userId, note, expectedBanReason, expectedBanExpires } = parsed.data;
 
   const result = await db.transaction(async (tx) => {
     const locked = await lockActorAndTargetUsersInTx(tx, {
@@ -671,6 +727,28 @@ export async function unbanUserAction(
       return {
         ok: false as const,
         error: "You do not have permission to unban this account.",
+      };
+    }
+
+    if (!targetUser.banned) {
+      return {
+        ok: false as const,
+        error: "Account is no longer banned.",
+      };
+    }
+
+    const actualExpires = targetUser.banExpires
+      ? targetUser.banExpires.toISOString()
+      : null;
+    if (
+      (expectedBanReason !== undefined &&
+        (targetUser.banReason ?? null) !== expectedBanReason) ||
+      (expectedBanExpires !== undefined && actualExpires !== expectedBanExpires)
+    ) {
+      return {
+        ok: false as const,
+        error:
+          "Suspension details changed; please reload before unbanning.",
       };
     }
 

@@ -50,6 +50,7 @@ export interface OpenReportItem {
     status: string | null;
     postId: string | null;
     imageUrl: string | null;
+    isDeleted: boolean;
     authorId: string | null;
     authorName: string | null;
     authorRole: string | null;
@@ -215,7 +216,7 @@ export async function getModerationQueues({
       .from(posts)
       .innerJoin(user, eq(posts.authorId, user.id))
       .where(hiddenPostWhere)
-      .orderBy(desc(posts.updatedAt))
+      .orderBy(desc(posts.updatedAt), desc(posts.id))
       .limit(pageSize)
       .offset(offset),
     db
@@ -233,7 +234,7 @@ export async function getModerationQueues({
       .from(comments)
       .innerJoin(user, eq(comments.authorId, user.id))
       .where(hiddenCommentWhere)
-      .orderBy(desc(comments.updatedAt))
+      .orderBy(desc(comments.updatedAt), desc(comments.id))
       .limit(pageSize)
       .offset(offset),
     db
@@ -343,6 +344,7 @@ export async function getOpenReportsQueue({
             title: posts.title,
             body: posts.body,
             status: posts.status,
+            deletedAt: posts.deletedAt,
             authorId: posts.authorId,
             authorName: user.name,
             authorRole: user.role,
@@ -361,6 +363,7 @@ export async function getOpenReportsQueue({
             body: comments.body,
             imageStorageKey: comments.imageStorageKey,
             status: comments.status,
+            deletedAt: comments.deletedAt,
             authorId: comments.authorId,
             authorName: user.name,
             authorRole: user.role,
@@ -426,6 +429,7 @@ export async function getOpenReportsQueue({
           status: target?.status ?? null,
           postId: target?.id ?? null,
           imageUrl: null,
+          isDeleted: !target || Boolean(target.deletedAt),
           authorId: target?.authorId ?? null,
           authorName: target?.authorName ?? null,
           authorRole: target?.authorRole ?? null,
@@ -453,6 +457,7 @@ export async function getOpenReportsQueue({
           imageUrl: target?.imageStorageKey
             ? `/api/media/comments/${target.id}`
             : null,
+          isDeleted: !target || Boolean(target.deletedAt),
           authorId: target?.authorId ?? null,
           authorName: target?.authorName ?? null,
           authorRole: target?.authorRole ?? null,
@@ -477,6 +482,7 @@ export async function getOpenReportsQueue({
         status: null,
         postId: null,
         imageUrl: null,
+        isDeleted: false,
         authorId: target?.id ?? r.targetId,
         authorName: target?.name ?? "Unknown user",
         authorRole: target?.role ?? null,
@@ -620,26 +626,43 @@ export async function getModerationUsers(
   }));
 }
 
-export async function getModerationAuditLogs(): Promise<ModerationAuditItem[]> {
-  const rows = await db
-    .select({
-      id: moderationLogs.id,
-      action: moderationLogs.action,
-      targetType: moderationLogs.targetType,
-      targetId: moderationLogs.targetId,
-      reason: moderationLogs.reason,
-      metadata: moderationLogs.metadata,
-      createdAt: moderationLogs.createdAt,
-      actorName: user.name,
-      actorRole: user.role,
-    })
-    .from(moderationLogs)
-    .leftJoin(user, eq(moderationLogs.actorId, user.id))
-    .orderBy(desc(moderationLogs.createdAt), desc(moderationLogs.id))
-    .limit(60);
+export async function getModerationAuditLogs({
+  page = 1,
+  pageSize = 30,
+}: {
+  page?: number;
+  pageSize?: number;
+} = {}): Promise<{ items: ModerationAuditItem[]; total: number }> {
+  const safePage = clampModerationPage(page);
+  const safePageSize = Math.min(Math.max(Math.trunc(pageSize), 1), 50);
+  const offset = (safePage - 1) * safePageSize;
 
-  return rows.map((r) => ({
-    ...r,
-    createdAt: r.createdAt.toISOString(),
-  }));
+  const [rows, totalRes] = await Promise.all([
+    db
+      .select({
+        id: moderationLogs.id,
+        action: moderationLogs.action,
+        targetType: moderationLogs.targetType,
+        targetId: moderationLogs.targetId,
+        reason: moderationLogs.reason,
+        metadata: moderationLogs.metadata,
+        createdAt: moderationLogs.createdAt,
+        actorName: user.name,
+        actorRole: user.role,
+      })
+      .from(moderationLogs)
+      .leftJoin(user, eq(moderationLogs.actorId, user.id))
+      .orderBy(desc(moderationLogs.createdAt), desc(moderationLogs.id))
+      .limit(safePageSize)
+      .offset(offset),
+    db.select({ count: sql<number>`count(*)::int` }).from(moderationLogs),
+  ]);
+
+  return {
+    items: rows.map((r) => ({
+      ...r,
+      createdAt: r.createdAt.toISOString(),
+    })),
+    total: totalRes[0]?.count ?? 0,
+  };
 }

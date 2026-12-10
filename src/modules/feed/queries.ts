@@ -636,8 +636,8 @@ export async function getPostComments({
       ? or(eq(posts.status, "published"), eq(posts.authorId, viewerId))
       : eq(posts.status, "published");
 
-  const parent = await db
-    .select({ id: posts.id })
+  const [parent] = await db
+    .select({ id: posts.id, status: posts.status })
     .from(posts)
     .innerJoin(user, eq(posts.authorId, user.id))
     .where(
@@ -650,7 +650,9 @@ export async function getPostComments({
     )
     .limit(1);
 
-  if (parent.length === 0) return null;
+  if (!parent) return null;
+
+  const canReadCommentMedia = isMod || parent.status === "published";
 
   const safeLimit = Math.min(Math.max(Math.trunc(limit), 1), 50);
   const decodedCursor = decodeCursor(cursor);
@@ -698,7 +700,10 @@ export async function getPostComments({
       postId: row.postId,
       body: row.body,
       externalUrl: row.externalUrl,
-      imageUrl: row.imageStorageKey ? `/api/media/comments/${row.id}` : null,
+      imageUrl:
+        canReadCommentMedia && row.imageStorageKey
+          ? `/api/media/comments/${row.id}`
+          : null,
       imageWidth: row.imageWidth,
       imageHeight: row.imageHeight,
       createdAt: row.createdAt.toISOString(),

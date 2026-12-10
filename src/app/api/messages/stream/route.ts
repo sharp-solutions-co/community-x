@@ -1,22 +1,48 @@
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { isActivelyBanned } from "@/lib/permissions";
-import { subscribeDmEvents } from "@/lib/pg-pubsub";
+import { isDmPubSubReady, subscribeDmEvents } from "@/lib/pg-pubsub";
 
-export async function GET(request: Request) {
+async function authorizeStream() {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) {
-    return new Response("Unauthorized", { status: 401 });
+    return { error: new Response("Unauthorized", { status: 401 }) };
   }
   if (isActivelyBanned(session.user)) {
-    return new Response("Forbidden", { status: 403 });
+    return { error: new Response("Forbidden", { status: 403 }) };
   }
+  return { session };
+}
+
+const sseHeaders = {
+  "Content-Type": "text/event-stream; charset=utf-8",
+  "Cache-Control": "no-cache, no-transform",
+  Connection: "keep-alive",
+  "X-Accel-Buffering": "no",
+};
+
+export async function HEAD() {
+  const authResult = await authorizeStream();
+  if ("error" in authResult) {
+    return authResult.error;
+  }
+  return new Response(null, { status: 200, headers: sseHeaders });
+}
+
+export async function GET(request: Request) {
+  const authResult = await authorizeStream();
+  if ("error" in authResult) {
+    return authResult.error;
+  }
+  const { session } = authResult;
 
   const lastEventId = request.headers.get("last-event-id");
   const encoder = new TextEncoder();
   let closed = false;
+  let pendingResync = false;
   let unsubscribe: (() => void) | null = null;
   let heartbeat: ReturnType<typeof setInterval> | null = null;
+  let onAbort: (() => void) | null = null;
 
   const cleanup = () => {
     if (closed) return;
@@ -29,71 +55,122 @@ export async function GET(request: Request) {
       unsubscribe();
       unsubscribe = null;
     }
+    if (onAbort) {
+      request.signal.removeEventListener("abort", onAbort);
+      onAbort = null;
+    }
   };
 
-  const stream = new ReadableStream<Uint8Array>({
-    start(controller) {
-      const sendFrame = (id: string, data: string) => {
-        if (closed) return;
+  const stream = new ReadableStream<Uint8Array>(
+    {
+      start(controller) {
+        if (request.signal.aborted) {
+          controller.close();
+          return;
+        }
+
+        const sendFrame = (id: string, data: string) => {
+          if (closed) return;
+          if ((controller.desiredSize ?? 0) <= 0) {
+            pendingResync = true;
+            return;
+          }
+          try {
+            controller.enqueue(
+              encoder.encode(`id: ${id}\nevent: dm\ndata: ${data}\n\n`)
+            );
+          } catch {
+            cleanup();
+          }
+        };
+
+        unsubscribe = subscribeDmEvents(session.user.id, (event) => {
+          void (async () => {
+            if (closed) return;
+            const current = await auth.api
+              .getSession({ headers: request.headers })
+              .catch(() => null);
+            if (closed) return;
+            if (
+              !current ||
+              current.user.id !== session.user.id ||
+              isActivelyBanned(current.user)
+            ) {
+              cleanup();
+              try {
+                controller.close();
+              } catch {
+                return;
+              }
+              return;
+            }
+            sendFrame(event.createdAt, JSON.stringify(event));
+          })();
+        });
+
+        if (lastEventId || isDmPubSubReady()) {
+          sendFrame(
+            new Date().toISOString(),
+            JSON.stringify({
+              type: "resync",
+              createdAt: new Date().toISOString(),
+            })
+          );
+        } else {
+          try {
+            controller.enqueue(encoder.encode(": connected\n\n"));
+          } catch {
+            cleanup();
+            return;
+          }
+        }
+
+        heartbeat = setInterval(() => {
+          if (closed) return;
+          if ((controller.desiredSize ?? 0) <= 0) return;
+          try {
+            controller.enqueue(encoder.encode(": heartbeat\n\n"));
+          } catch {
+            cleanup();
+          }
+        }, 25_000);
+
+        onAbort = () => {
+          cleanup();
+          try {
+            controller.close();
+          } catch {
+            return;
+          }
+        };
+        request.signal.addEventListener("abort", onAbort, { once: true });
+      },
+      pull(controller) {
+        if (closed || !pendingResync) return;
+        if ((controller.desiredSize ?? 0) <= 0) return;
+        pendingResync = false;
+        const nowIso = new Date().toISOString();
         try {
           controller.enqueue(
-            encoder.encode(`id: ${id}\nevent: dm\ndata: ${data}\n\n`)
+            encoder.encode(
+              `id: ${nowIso}\nevent: dm\ndata: ${JSON.stringify({
+                type: "resync",
+                createdAt: nowIso,
+              })}\n\n`
+            )
           );
         } catch {
           cleanup();
         }
-      };
-
-      unsubscribe = subscribeDmEvents(session.user.id, (event) => {
-        sendFrame(event.createdAt, JSON.stringify(event));
-      });
-
-      if (lastEventId) {
-        sendFrame(
-          new Date().toISOString(),
-          JSON.stringify({
-            type: "resync",
-            createdAt: new Date().toISOString(),
-          })
-        );
-      } else {
-        try {
-          controller.enqueue(encoder.encode(": connected\n\n"));
-        } catch {
-          cleanup();
-          return;
-        }
-      }
-
-      heartbeat = setInterval(() => {
-        if (closed) return;
-        try {
-          controller.enqueue(encoder.encode(": heartbeat\n\n"));
-        } catch {
-          cleanup();
-        }
-      }, 25_000);
-
-      request.signal.addEventListener("abort", () => {
+      },
+      cancel() {
         cleanup();
-        try {
-          controller.close();
-        } catch {
-          return;
-        }
-      });
+      },
     },
-    cancel() {
-      cleanup();
-    },
-  });
+    new CountQueuingStrategy({ highWaterMark: 32 })
+  );
 
   return new Response(stream, {
-    headers: {
-      "Content-Type": "text/event-stream; charset=utf-8",
-      "Cache-Control": "no-cache, no-transform",
-      Connection: "keep-alive",
-      "X-Accel-Buffering": "no",
-    },
+    headers: sseHeaders,
   });
 }

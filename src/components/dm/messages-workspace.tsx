@@ -75,7 +75,14 @@ export function MessagesWorkspace({
   const queryClient = useQueryClient();
   const [sseConnected, setSseConnected] = useState(false);
   const [listTab, setListTab] = useState<"inbox" | "requests">("inbox");
-  const [draftBody, setDraftBody] = useState("");
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [olderMessagesByKey, setOlderMessagesByKey] = useState<
+    Record<string, DmThreadResult["messages"]>
+  >({});
+  const [olderCursorByKey, setOlderCursorByKey] = useState<
+    Record<string, string | null | undefined>
+  >({});
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const [sending, setSending] = useState(false);
   const [busyAction, setBusyAction] = useState(false);
   const [newDmOpen, setNewDmOpen] = useState(false);
@@ -83,14 +90,22 @@ export function MessagesWorkspace({
   const [memberResults, setMemberResults] = useState<DmMemberSearchItem[]>([]);
   const [searchingMembers, setSearchingMembers] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const draftRevisionRef = useRef(0);
+  const skipNextScrollRef = useRef(false);
 
   const hasThreadTarget = Boolean(activeConversationId || activeRecipientId);
+  const draftKey = activeConversationId
+    ? `c:${activeConversationId}`
+    : activeRecipientId
+      ? `to:${activeRecipientId}`
+      : "";
+  const draftBody = draftKey ? (drafts[draftKey] ?? "") : "";
 
   const listQuery = useQuery<{
     conversations: DmConversationItem[];
     unreadCount: number;
   }>({
-    queryKey: ["dm", "conversations"],
+    queryKey: ["dm", "conversations", currentUserId],
     initialData: {
       conversations: initialConversations,
       unreadCount: initialUnreadCount,
@@ -103,12 +118,18 @@ export function MessagesWorkspace({
         unreadCount: number;
       };
     },
-    refetchInterval: sseConnected ? false : 15_000,
+    refetchInterval: sseConnected ? 30_000 : 15_000,
     refetchOnWindowFocus: true,
   });
 
   const threadQuery = useQuery<DmThreadResult | null>({
-    queryKey: ["dm", "thread", activeConversationId, activeRecipientId],
+    queryKey: [
+      "dm",
+      "thread",
+      activeConversationId,
+      activeRecipientId,
+      currentUserId,
+    ],
     enabled: hasThreadTarget,
     initialData: hasThreadTarget ? initialThread : null,
     queryFn: async () => {
@@ -119,7 +140,7 @@ export function MessagesWorkspace({
       if (!res.ok) return null;
       return (await res.json()) as DmThreadResult;
     },
-    refetchInterval: sseConnected ? false : 15_000,
+    refetchInterval: sseConnected ? 30_000 : 15_000,
     refetchOnWindowFocus: true,
   });
 
@@ -146,26 +167,43 @@ export function MessagesWorkspace({
 
   const thread = threadQuery.data;
   const activeConv = thread?.conversation ?? null;
+  const olderMessages = draftKey ? (olderMessagesByKey[draftKey] ?? []) : [];
+  const mergedMessages = (() => {
+    const base = thread?.messages ?? [];
+    if (olderMessages.length === 0) return base;
+    const seen = new Set(olderMessages.map((m) => m.id));
+    return [...olderMessages, ...base.filter((m) => !seen.has(m.id))];
+  })();
+  const effectiveCursor =
+    draftKey && draftKey in olderCursorByKey
+      ? olderCursorByKey[draftKey]
+      : (thread?.nextCursor ?? null);
 
   useEffect(() => {
-    if (!activeConv || activeConv.unreadCount === 0) return;
+    const lastMsg = thread?.messages.at(-1);
+    if (!activeConv || activeConv.unreadCount === 0 || !lastMsg) return;
     if (
       activeConv.status === "accepted" ||
       activeConv.requestedById !== currentUserId
     ) {
-      void markConversationReadAction({ conversationId: activeConv.id }).then(
-        (res) => {
-          if (res.ok) {
-            void queryClient.invalidateQueries({ queryKey: ["dm"] });
-          }
+      void markConversationReadAction({
+        conversationId: activeConv.id,
+        lastReadMessageId: lastMsg.id,
+      }).then((res) => {
+        if (res.ok) {
+          void queryClient.invalidateQueries({ queryKey: ["dm"] });
         }
-      );
+      });
     }
-  }, [activeConv, currentUserId, queryClient]);
+  }, [activeConv, thread?.messages, currentUserId, queryClient]);
 
   useEffect(() => {
+    if (skipNextScrollRef.current) {
+      skipNextScrollRef.current = false;
+      return;
+    }
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [thread?.messages.length]);
+  }, [mergedMessages.length]);
 
   const conversations = listQuery.data?.conversations ?? [];
   const inboxConversations = conversations.filter(
@@ -215,12 +253,41 @@ export function MessagesWorkspace({
     }
   }
 
+  async function handleLoadOlder() {
+    if (!activeConv || !effectiveCursor || loadingOlder || !draftKey) return;
+    setLoadingOlder(true);
+    try {
+      const params = new URLSearchParams({
+        c: activeConv.id,
+        cursor: effectiveCursor,
+      });
+      const res = await fetch(`/api/messages?${params.toString()}`);
+      if (!res.ok) throw new Error("Failed to load older messages.");
+      const data = (await res.json()) as DmThreadResult;
+      skipNextScrollRef.current = true;
+      setOlderMessagesByKey((prev) => ({
+        ...prev,
+        [draftKey]: [...data.messages, ...(prev[draftKey] ?? [])],
+      }));
+      setOlderCursorByKey((prev) => ({
+        ...prev,
+        [draftKey]: data.hasMore ? data.nextCursor : null,
+      }));
+    } catch {
+      toast.error("Could not load older messages.");
+    } finally {
+      setLoadingOlder(false);
+    }
+  }
+
   async function handleSend(e?: React.FormEvent) {
     if (e) e.preventDefault();
     if (!counterpart) return;
     const trimmed = draftBody.trim();
     if (!trimmed || sending) return;
 
+    const sentRevision = draftRevisionRef.current;
+    const targetDraftKey = draftKey;
     setSending(true);
     try {
       const result = await sendMessageAction({
@@ -231,7 +298,9 @@ export function MessagesWorkspace({
         toast.error(result.error);
         return;
       }
-      setDraftBody("");
+      if (draftRevisionRef.current === sentRevision && targetDraftKey) {
+        setDrafts((prev) => ({ ...prev, [targetDraftKey]: "" }));
+      }
       await queryClient.invalidateQueries({ queryKey: ["dm"] });
       if (result.conversationId && result.conversationId !== activeConversationId) {
         router.push(`/messages?c=${result.conversationId}`);
@@ -589,12 +658,25 @@ export function MessagesWorkspace({
                 className="flex flex-1 flex-col gap-3"
                 aria-live="polite"
               >
-                {(thread?.messages ?? []).length === 0 ? (
+                {effectiveCursor && (
+                  <div className="flex justify-center">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={loadingOlder}
+                      onClick={() => void handleLoadOlder()}
+                      className="min-h-11"
+                    >
+                      {loadingOlder ? "Loading..." : "Load older messages"}
+                    </Button>
+                  </div>
+                )}
+                {mergedMessages.length === 0 ? (
                   <p className="my-auto text-center text-sm text-muted-foreground">
                     No messages yet. Say hello to {counterpart.name}.
                   </p>
                 ) : (
-                  (thread?.messages ?? []).map((msg) => {
+                  mergedMessages.map((msg) => {
                     const isMine = msg.senderId === currentUserId;
                     return (
                       <div
@@ -651,7 +733,13 @@ export function MessagesWorkspace({
                   <Textarea
                     aria-label="Message input"
                     value={draftBody}
-                    onChange={(e) => setDraftBody(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      draftRevisionRef.current += 1;
+                      if (draftKey) {
+                        setDrafts((prev) => ({ ...prev, [draftKey]: val }));
+                      }
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" && !e.shiftKey) {
                         e.preventDefault();

@@ -20,12 +20,14 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const conversationId = searchParams.get("c");
   const recipientId = searchParams.get("to");
+  const cursor = searchParams.get("cursor");
 
   if (conversationId || recipientId) {
     const thread = await getConversationThread({
       viewerId: session.user.id,
       conversationId,
       recipientId,
+      cursor,
     });
     if (!thread) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -33,10 +35,15 @@ export async function GET(request: Request) {
     return NextResponse.json(thread);
   }
 
-  const [conversations, unreadCount] = await Promise.all([
-    listDmConversations(session.user.id),
-    getUnreadDmCount(session.user.id),
-  ]);
+  const [inboxConversations, requestConversations, unreadCount] =
+    await Promise.all([
+      listDmConversations(session.user.id, undefined, "inbox"),
+      listDmConversations(session.user.id, undefined, "requests"),
+      getUnreadDmCount(session.user.id),
+    ]);
 
-  return NextResponse.json({ conversations, unreadCount });
+  return NextResponse.json({
+    conversations: [...inboxConversations, ...requestConversations],
+    unreadCount,
+  });
 }

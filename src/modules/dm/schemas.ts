@@ -16,6 +16,7 @@ export const respondDmRequestSchema = z.object({
 
 export const markConversationReadSchema = z.object({
   conversationId: z.string().uuid("Invalid conversation ID."),
+  lastReadMessageId: z.string().uuid("Invalid message ID."),
 });
 
 export const blockUserSchema = z.object({

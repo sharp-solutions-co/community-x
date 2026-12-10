@@ -21,7 +21,7 @@ export function MessagesNavBadge({ initialCount }: { initialCount: number }) {
       const data = (await res.json()) as { unreadCount?: number };
       return { unreadCount: data.unreadCount ?? 0 };
     },
-    refetchInterval: sseConnected ? false : 20_000,
+    refetchInterval: sseConnected ? 30_000 : 20_000,
     refetchOnWindowFocus: true,
   });
 

@@ -31,6 +31,20 @@ export type DmActionResult =
   | { ok: true; conversationId?: string; messageId?: string }
   | { ok: false; error: string };
 
+async function acquirePairLock(
+  executor: Pick<typeof db, "execute">,
+  userA: string,
+  userB: string
+): Promise<void> {
+  const [lowId, highId] = canonicalPair(userA, userB);
+  await executor.execute(
+    sql`SELECT pg_advisory_xact_lock(
+      hashtext('dm_pair_1:' || ${lowId} || ':' || ${highId}),
+      hashtext('dm_pair_2:' || ${lowId} || ':' || ${highId})
+    )`
+  );
+}
+
 export async function sendMessageAction(
   input: SendMessageInput
 ): Promise<DmActionResult> {
@@ -72,6 +86,8 @@ export async function sendMessageAction(
   const isFamilyConnected = connectedFamily.has(recipientId);
 
   const outcome = await db.transaction(async (tx) => {
+    await acquirePairLock(tx, session.user.id, recipientId);
+
     const [recipient] = await tx
       .select({
         id: user.id,
@@ -110,7 +126,6 @@ export async function sendMessageAction(
       };
     }
 
-    const now = new Date();
     let [conv] = await tx
       .select()
       .from(conversations)
@@ -120,6 +135,7 @@ export async function sendMessageAction(
           eq(conversations.userHighId, highId)
         )
       )
+      .for("update")
       .limit(1);
 
     if (!conv) {
@@ -130,8 +146,8 @@ export async function sendMessageAction(
           userHighId: highId,
           status: isFamilyConnected ? "accepted" : "pending",
           requestedById: session.user.id,
-          respondedAt: isFamilyConnected ? now : null,
-          lastMessageAt: now,
+          respondedAt: isFamilyConnected ? sql`now()` : null,
+          lastMessageAt: sql`now()`,
           lastMessageSenderId: session.user.id,
         })
         .onConflictDoNothing()
@@ -145,7 +161,7 @@ export async function sendMessageAction(
             {
               conversationId: conv.id,
               userId: session.user.id,
-              lastReadAt: now,
+              lastReadAt: created.createdAt,
             },
             {
               conversationId: conv.id,
@@ -164,6 +180,7 @@ export async function sendMessageAction(
               eq(conversations.userHighId, highId)
             )
           )
+          .for("update")
           .limit(1);
         conv = refetched;
       }
@@ -197,10 +214,10 @@ export async function sendMessageAction(
       .update(conversations)
       .set({
         status: shouldAutoAccept ? "accepted" : conv.status,
-        respondedAt: shouldAutoAccept ? now : conv.respondedAt,
-        lastMessageAt: insertedMsg.createdAt,
-        lastMessageSenderId: session.user.id,
-        updatedAt: now,
+        respondedAt: shouldAutoAccept ? sql`now()` : conv.respondedAt,
+        lastMessageAt: sql`CASE WHEN ${conversations.lastMessageAt} IS NULL OR ${conversations.lastMessageAt} <= ${insertedMsg.createdAt} THEN ${insertedMsg.createdAt} ELSE ${conversations.lastMessageAt} END`,
+        lastMessageSenderId: sql`CASE WHEN ${conversations.lastMessageAt} IS NULL OR ${conversations.lastMessageAt} <= ${insertedMsg.createdAt} THEN ${session.user.id} ELSE ${conversations.lastMessageSenderId} END`,
+        updatedAt: sql`now()`,
       })
       .where(eq(conversations.id, conv.id));
 
@@ -278,10 +295,20 @@ export async function respondDmRequestAction(
     }
 
     const now = new Date();
-    await tx
+    const updated = await tx
       .update(conversations)
       .set({ status: decision, respondedAt: now, updatedAt: now })
-      .where(eq(conversations.id, conv.id));
+      .where(
+        and(
+          eq(conversations.id, conv.id),
+          eq(conversations.status, "pending")
+        )
+      )
+      .returning({ id: conversations.id });
+
+    if (updated.length === 0) {
+      return { ok: false as const, error: "Request already handled." };
+    }
 
     const otherUserId =
       conv.userLowId === session.user.id ? conv.userHighId : conv.userLowId;
@@ -310,18 +337,55 @@ export async function markConversationReadAction(
   if (!session) return { ok: false, error: "Unauthorized." };
 
   const parsed = markConversationReadSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Invalid conversation ID." };
+  if (!parsed.success) return { ok: false, error: "Invalid read marker." };
 
-  const now = new Date();
-  await db
-    .update(conversationParticipants)
-    .set({ lastReadAt: now })
-    .where(
-      and(
-        eq(conversationParticipants.conversationId, parsed.data.conversationId),
-        eq(conversationParticipants.userId, session.user.id)
+  const { conversationId, lastReadMessageId } = parsed.data;
+
+  const outcome = await db.transaction(async (tx) => {
+    const [boundaryMsg] = await tx
+      .select({ createdAt: messages.createdAt })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.id, lastReadMessageId),
+          eq(messages.conversationId, conversationId)
+        )
       )
-    );
+      .limit(1);
+
+    if (!boundaryMsg) {
+      return { ok: false as const, error: "Message not found." };
+    }
+
+    const updated = await tx
+      .update(conversationParticipants)
+      .set({
+        lastReadAt: sql`GREATEST(COALESCE(${conversationParticipants.lastReadAt}, ${boundaryMsg.createdAt}), ${boundaryMsg.createdAt})`,
+      })
+      .where(
+        and(
+          eq(conversationParticipants.conversationId, conversationId),
+          eq(conversationParticipants.userId, session.user.id)
+        )
+      )
+      .returning({ userId: conversationParticipants.userId });
+
+    if (updated.length === 0) {
+      return { ok: false as const, error: "Conversation not found." };
+    }
+
+    const payload = JSON.stringify({
+      type: "conversation_updated",
+      conversationId,
+      recipientIds: [session.user.id],
+      createdAt: new Date().toISOString(),
+    });
+    await tx.execute(sql`SELECT pg_notify('dm_events', ${payload})`);
+
+    return { ok: true as const };
+  });
+
+  if (!outcome.ok) return outcome;
 
   revalidatePath("/messages");
   revalidatePath("/", "layout");
@@ -345,13 +409,23 @@ export async function blockUserAction(
     return { ok: false, error: "You cannot block yourself." };
   }
 
-  await db
-    .insert(userBlocks)
-    .values({
-      blockerId: session.user.id,
-      blockedId: targetUserId,
-    })
-    .onConflictDoNothing();
+  await db.transaction(async (tx) => {
+    await acquirePairLock(tx, session.user.id, targetUserId);
+    await tx
+      .insert(userBlocks)
+      .values({
+        blockerId: session.user.id,
+        blockedId: targetUserId,
+      })
+      .onConflictDoNothing();
+
+    const payload = JSON.stringify({
+      type: "block_updated",
+      recipientIds: [session.user.id, targetUserId],
+      createdAt: new Date().toISOString(),
+    });
+    await tx.execute(sql`SELECT pg_notify('dm_events', ${payload})`);
+  });
 
   revalidatePath("/messages");
   revalidatePath("/", "layout");
@@ -367,14 +441,26 @@ export async function unblockUserAction(
   const parsed = blockUserSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Invalid user." };
 
-  await db
-    .delete(userBlocks)
-    .where(
-      and(
-        eq(userBlocks.blockerId, session.user.id),
-        eq(userBlocks.blockedId, parsed.data.targetUserId)
-      )
-    );
+  const { targetUserId } = parsed.data;
+
+  await db.transaction(async (tx) => {
+    await acquirePairLock(tx, session.user.id, targetUserId);
+    await tx
+      .delete(userBlocks)
+      .where(
+        and(
+          eq(userBlocks.blockerId, session.user.id),
+          eq(userBlocks.blockedId, targetUserId)
+        )
+      );
+
+    const payload = JSON.stringify({
+      type: "block_updated",
+      recipientIds: [session.user.id, targetUserId],
+      createdAt: new Date().toISOString(),
+    });
+    await tx.execute(sql`SELECT pg_notify('dm_events', ${payload})`);
+  });
 
   revalidatePath("/messages");
   revalidatePath("/", "layout");

@@ -15,6 +15,11 @@ export type DmRealtimeEvent =
       createdAt: string;
     }
   | {
+      type: "block_updated";
+      recipientIds: string[];
+      createdAt: string;
+    }
+  | {
       type: "resync";
       createdAt: string;
     };
@@ -26,6 +31,7 @@ interface PubSubState {
   connecting: Promise<void> | null;
   reconnectTimer: ReturnType<typeof setTimeout> | null;
   keepaliveTimer: ReturnType<typeof setInterval> | null;
+  keepaliveInFlight: boolean;
   attempt: number;
   listeners: Map<string, Set<Listener>>;
 }
@@ -41,6 +47,7 @@ const state: PubSubState =
     connecting: null,
     reconnectTimer: null,
     keepaliveTimer: null,
+    keepaliveInFlight: false,
     attempt: 0,
     listeners: new Map(),
   };
@@ -86,21 +93,40 @@ function stopKeepalive() {
     clearInterval(state.keepaliveTimer);
     state.keepaliveTimer = null;
   }
+  state.keepaliveInFlight = false;
+}
+
+function retireClient(client: Client) {
+  if (state.client === client) {
+    state.client = null;
+    stopKeepalive();
+    void client.end().catch(() => undefined);
+    scheduleReconnect();
+  }
 }
 
 function startKeepalive() {
   if (state.keepaliveTimer) return;
   state.keepaliveTimer = setInterval(() => {
     const client = state.client;
-    if (!client || state.listeners.size === 0) return;
-    void client.query("SELECT 1").catch(() => {
-      if (state.client === client) {
-        state.client = null;
-        stopKeepalive();
-        void client.end().catch(() => undefined);
-        scheduleReconnect();
-      }
-    });
+    if (!client || state.listeners.size === 0 || state.keepaliveInFlight) return;
+    state.keepaliveInFlight = true;
+    let deadline: ReturnType<typeof setTimeout> | null = setTimeout(() => {
+      deadline = null;
+      retireClient(client);
+    }, 10_000);
+    void client
+      .query("SELECT 1")
+      .catch(() => {
+        retireClient(client);
+      })
+      .finally(() => {
+        if (deadline) {
+          clearTimeout(deadline);
+          deadline = null;
+        }
+        state.keepaliveInFlight = false;
+      });
   }, 60_000);
 }
 
@@ -123,6 +149,8 @@ async function ensureConnected(): Promise<void> {
     const client = new Client({
       connectionString,
       keepAlive: true,
+      connectionTimeoutMillis: 10_000,
+      query_timeout: 10_000,
     });
 
     client.on("notification", (msg) => {
@@ -136,20 +164,11 @@ async function ensureConnected(): Promise<void> {
     });
 
     client.on("error", () => {
-      if (state.client === client) {
-        state.client = null;
-        stopKeepalive();
-        void client.end().catch(() => undefined);
-        scheduleReconnect();
-      }
+      retireClient(client);
     });
 
     client.on("end", () => {
-      if (state.client === client) {
-        state.client = null;
-        stopKeepalive();
-        scheduleReconnect();
-      }
+      retireClient(client);
     });
 
     try {
@@ -171,6 +190,10 @@ async function ensureConnected(): Promise<void> {
   })();
 
   return state.connecting;
+}
+
+export function isDmPubSubReady(): boolean {
+  return Boolean(state.client);
 }
 
 export function subscribeDmEvents(

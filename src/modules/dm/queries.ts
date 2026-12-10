@@ -83,8 +83,34 @@ export async function getUnreadDmCount(userId: string): Promise<number> {
 
 export async function listDmConversations(
   viewerId: string,
-  onlyConversationId?: string
+  onlyConversationId?: string,
+  bucket?: "inbox" | "requests"
 ): Promise<DmConversationItem[]> {
+  const participantCondition = or(
+    eq(conversations.userLowId, viewerId),
+    eq(conversations.userHighId, viewerId)
+  );
+
+  const bucketCondition =
+    bucket === "inbox"
+      ? and(
+          participantCondition,
+          or(
+            eq(conversations.status, "accepted"),
+            and(
+              eq(conversations.status, "pending"),
+              eq(conversations.requestedById, viewerId)
+            )
+          )
+        )
+      : bucket === "requests"
+        ? and(
+            participantCondition,
+            eq(conversations.status, "pending"),
+            ne(conversations.requestedById, viewerId)
+          )
+        : participantCondition;
+
   const convRows = await db
     .select({
       id: conversations.id,
@@ -107,12 +133,9 @@ export async function listDmConversations(
     .where(
       onlyConversationId
         ? eq(conversations.id, onlyConversationId)
-        : or(
-            eq(conversations.userLowId, viewerId),
-            eq(conversations.userHighId, viewerId)
-          )
+        : bucketCondition
     )
-    .orderBy(desc(conversations.lastMessageAt))
+    .orderBy(desc(conversations.lastMessageAt), desc(conversations.id))
     .limit(onlyConversationId ? 1 : 60);
 
   if (convRows.length === 0) return [];
@@ -231,11 +254,13 @@ export async function getConversationThread({
   viewerId,
   conversationId,
   recipientId,
+  cursor,
   limit = 40,
 }: {
   viewerId: string;
   conversationId?: string | null;
   recipientId?: string | null;
+  cursor?: string | null;
   limit?: number;
 }): Promise<DmThreadResult | null> {
   const uuidRegex =
@@ -313,6 +338,20 @@ export async function getConversationThread({
   if (!conv) return null;
 
   const safeLimit = Math.min(Math.max(Math.trunc(limit), 1), 100);
+  let cursorCondition = sql`true`;
+  if (cursor) {
+    const [rawTs, rawId] = cursor.split("|");
+    const parsedDate = rawTs ? new Date(rawTs) : null;
+    if (
+      parsedDate &&
+      !Number.isNaN(parsedDate.getTime()) &&
+      rawId &&
+      uuidRegex.test(rawId)
+    ) {
+      cursorCondition = sql`(${messages.createdAt} < ${parsedDate} OR (${messages.createdAt} = ${parsedDate} AND ${messages.id} < ${rawId}::uuid))`;
+    }
+  }
+
   const msgRows = await db
     .select({
       id: messages.id,
@@ -325,7 +364,8 @@ export async function getConversationThread({
     .where(
       and(
         eq(messages.conversationId, targetConvId),
-        isNull(messages.deletedAt)
+        isNull(messages.deletedAt),
+        cursorCondition
       )
     )
     .orderBy(desc(messages.createdAt), desc(messages.id))
@@ -341,6 +381,8 @@ export async function getConversationThread({
     createdAt: m.createdAt.toISOString(),
   }));
 
+  const oldest = chronological[0];
+
   return {
     conversation: conv,
     draftCounterpart: null,
@@ -348,7 +390,7 @@ export async function getConversationThread({
     isBlockingViewer: conv.isBlockingViewer,
     messages: chronological,
     hasMore,
-    nextCursor: hasMore ? (chronological[0]?.createdAt ?? null) : null,
+    nextCursor: hasMore && oldest ? `${oldest.createdAt}|${oldest.id}` : null,
   };
 }
 

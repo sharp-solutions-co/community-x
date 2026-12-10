@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { auth } from "@/lib/auth";
 import { isActivelyBanned, isModeratorOrAdmin } from "@/lib/permissions";
 import {
+  MAX_MODERATION_PAGE,
   getModerationAuditLogs,
   getModerationQueues,
   getModerationUsers,
@@ -43,10 +44,14 @@ async function ModerationContent({
   const initialHiddenQuery = typeof sp.hq === "string" ? sp.hq.trim() : "";
   const parsedHp = Number(sp.hp ?? "1");
   const initialHiddenPage =
-    Number.isFinite(parsedHp) && parsedHp >= 1 ? Math.trunc(parsedHp) : 1;
+    Number.isFinite(parsedHp) && parsedHp >= 1
+      ? Math.min(Math.trunc(parsedHp), MAX_MODERATION_PAGE)
+      : 1;
   const parsedRp = Number(sp.rp ?? "1");
   const initialReportsPage =
-    Number.isFinite(parsedRp) && parsedRp >= 1 ? Math.trunc(parsedRp) : 1;
+    Number.isFinite(parsedRp) && parsedRp >= 1
+      ? Math.min(Math.trunc(parsedRp), MAX_MODERATION_PAGE)
+      : 1;
 
   const [queues, reportsQueue, users, auditLogs] = await Promise.all([
     getModerationQueues({
@@ -54,7 +59,10 @@ async function ModerationContent({
       hiddenPage: initialHiddenPage,
     }),
     getOpenReportsQueue({ page: initialReportsPage }),
-    getModerationUsers(initialSearch),
+    getModerationUsers(initialSearch, {
+      id: session.user.id,
+      role: session.user.role,
+    }),
     getModerationAuditLogs(),
   ]);
 

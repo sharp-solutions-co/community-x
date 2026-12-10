@@ -748,6 +748,13 @@ export function ModerationWorkspace({
                             {report.targetSummary.body}
                           </p>
                         )}
+                        {report.targetSummary.imageUrl && (
+                          <img
+                            src={report.targetSummary.imageUrl}
+                            alt={`Attachment on reported ${report.targetType}`}
+                            className="mt-2 max-h-40 rounded-md border object-contain"
+                          />
+                        )}
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
@@ -1018,47 +1025,6 @@ export function ModerationWorkspace({
                   </Card>
                 );
               })}
-            </div>
-          )}
-          {(reportsMaxPage > 1 || initialReportsPage > 1) && (
-            <div className="flex items-center justify-between gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={initialReportsPage <= 1}
-                onClick={() =>
-                  navigateTab(
-                    "reports",
-                    userSearch,
-                    hiddenSearch,
-                    initialHiddenPage,
-                    Math.min(reportsMaxPage, initialReportsPage - 1)
-                  )
-                }
-                className="min-h-11"
-              >
-                Previous
-              </Button>
-              <span className="text-xs text-muted-foreground">
-                Page {initialReportsPage} of {reportsMaxPage}
-              </span>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={initialReportsPage >= reportsMaxPage}
-                onClick={() =>
-                  navigateTab(
-                    "reports",
-                    userSearch,
-                    hiddenSearch,
-                    initialHiddenPage,
-                    initialReportsPage + 1
-                  )
-                }
-                className="min-h-11"
-              >
-                Next
-              </Button>
             </div>
           )}
         </TabsContent>

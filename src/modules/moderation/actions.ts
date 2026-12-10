@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
@@ -40,6 +40,92 @@ import {
 export type ModerationActionResult =
   | { ok: true; postId?: string }
   | { ok: false; error: string };
+
+type ModerationTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+async function verifyModeratorActorInTx(
+  tx: ModerationTx,
+  actorId: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const [actor] = await tx
+    .select({
+      id: user.id,
+      role: user.role,
+      banned: user.banned,
+      banExpires: user.banExpires,
+    })
+    .from(user)
+    .where(eq(user.id, actorId))
+    .for("share")
+    .limit(1);
+
+  if (!actor || isActivelyBanned(actor) || !isModeratorOrAdmin(actor.role)) {
+    return { ok: false, error: "Moderator access is required." };
+  }
+
+  return { ok: true };
+}
+
+type UserRole = typeof user.$inferSelect.role;
+
+async function lockActorAndTargetUsersInTx(
+  tx: ModerationTx,
+  {
+    actorId,
+    targetUserId,
+    requireAdmin = false,
+  }: {
+    actorId: string;
+    targetUserId: string;
+    requireAdmin?: boolean;
+  }
+): Promise<
+  | {
+      ok: true;
+      actor: { id: string; role: UserRole };
+      targetUser: { id: string; role: UserRole };
+    }
+  | { ok: false; error: string }
+> {
+  const idsToLock =
+    actorId === targetUserId ? [actorId] : [actorId, targetUserId];
+  const lockedUsers = await tx
+    .select({
+      id: user.id,
+      role: user.role,
+      banned: user.banned,
+      banExpires: user.banExpires,
+    })
+    .from(user)
+    .where(inArray(user.id, idsToLock))
+    .orderBy(asc(user.id))
+    .for("no key update");
+
+  const actor = lockedUsers.find((u) => u.id === actorId);
+  if (
+    !actor ||
+    isActivelyBanned(actor) ||
+    (requireAdmin ? !isAdmin(actor.role) : !isModeratorOrAdmin(actor.role))
+  ) {
+    return {
+      ok: false,
+      error: requireAdmin
+        ? "Admin access is required to change roles."
+        : "Moderator access is required.",
+    };
+  }
+
+  const targetUser = lockedUsers.find((u) => u.id === targetUserId);
+  if (!targetUser) {
+    return { ok: false, error: "User not found." };
+  }
+
+  return {
+    ok: true,
+    actor: { id: actor.id, role: actor.role },
+    targetUser: { id: targetUser.id, role: targetUser.role },
+  };
+}
 
 const uuidSchema = z.string().uuid();
 
@@ -254,6 +340,9 @@ export async function moderatePostAction(
         : "post_restored";
 
   const result = await db.transaction(async (tx) => {
+    const actorCheck = await verifyModeratorActorInTx(tx, session.user.id);
+    if (!actorCheck.ok) return actorCheck;
+
     const [updated] = await tx
       .update(posts)
       .set({ status: nextStatus, updatedAt: new Date() })
@@ -327,6 +416,9 @@ export async function moderateCommentAction(
         : "comment_restored";
 
   const result = await db.transaction(async (tx) => {
+    const actorCheck = await verifyModeratorActorInTx(tx, session.user.id);
+    if (!actorCheck.ok) return actorCheck;
+
     const [updated] = await tx
       .update(comments)
       .set({ status: nextStatus, updatedAt: new Date() })
@@ -392,6 +484,9 @@ export async function resolveReportAction(
   const { reportId, decision, resolutionNote } = parsed.data;
 
   const result = await db.transaction(async (tx) => {
+    const actorCheck = await verifyModeratorActorInTx(tx, session.user.id);
+    if (!actorCheck.ok) return actorCheck;
+
     const [updated] = await tx
       .update(reports)
       .set({
@@ -457,21 +552,17 @@ export async function banUserAction(
       : new Date(Date.now() + Number(durationDays) * 24 * 60 * 60 * 1000);
 
   const result = await db.transaction(async (tx) => {
-    const [targetUser] = await tx
-      .select({ id: user.id, role: user.role })
-      .from(user)
-      .where(eq(user.id, userId))
-      .for("update")
-      .limit(1);
-
-    if (!targetUser) {
-      return { ok: false as const, error: "User not found." };
-    }
+    const locked = await lockActorAndTargetUsersInTx(tx, {
+      actorId: session.user.id,
+      targetUserId: userId,
+    });
+    if (!locked.ok) return locked;
+    const { actor, targetUser } = locked;
 
     if (
       !canBanTarget({
-        actorRole: session.user.role,
-        actorId: session.user.id,
+        actorRole: actor.role,
+        actorId: actor.id,
         targetRole: targetUser.role,
         targetId: targetUser.id,
       })
@@ -562,21 +653,17 @@ export async function unbanUserAction(
   const { userId, note } = parsed.data;
 
   const result = await db.transaction(async (tx) => {
-    const [targetUser] = await tx
-      .select({ id: user.id, role: user.role })
-      .from(user)
-      .where(eq(user.id, userId))
-      .for("update")
-      .limit(1);
-
-    if (!targetUser) {
-      return { ok: false as const, error: "User not found." };
-    }
+    const locked = await lockActorAndTargetUsersInTx(tx, {
+      actorId: session.user.id,
+      targetUserId: userId,
+    });
+    if (!locked.ok) return locked;
+    const { actor, targetUser } = locked;
 
     if (
       !canBanTarget({
-        actorRole: session.user.role,
-        actorId: session.user.id,
+        actorRole: actor.role,
+        actorId: actor.id,
         targetRole: targetUser.role,
         targetId: targetUser.id,
       })
@@ -647,16 +734,13 @@ export async function changeUserRoleAction(
   }
 
   const result = await db.transaction(async (tx) => {
-    const [targetUser] = await tx
-      .select({ id: user.id, role: user.role })
-      .from(user)
-      .where(eq(user.id, userId))
-      .for("update")
-      .limit(1);
-
-    if (!targetUser) {
-      return { ok: false as const, error: "User not found." };
-    }
+    const locked = await lockActorAndTargetUsersInTx(tx, {
+      actorId: session.user.id,
+      targetUserId: userId,
+      requireAdmin: true,
+    });
+    if (!locked.ok) return locked;
+    const { targetUser } = locked;
 
     if (targetUser.role === role) {
       return { ok: true as const, changed: false };

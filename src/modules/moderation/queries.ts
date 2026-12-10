@@ -8,6 +8,7 @@ import {
   user,
 } from "@/db/schema";
 import { isActivelyBanned } from "@/lib/permissions";
+import { FAMILY_PHONE_DEPTH } from "@/modules/family/queries";
 
 export interface PendingPostItem {
   id: string;
@@ -48,6 +49,7 @@ export interface OpenReportItem {
     body: string | null;
     status: string | null;
     postId: string | null;
+    imageUrl: string | null;
     authorId: string | null;
     authorName: string | null;
     authorRole: string | null;
@@ -76,6 +78,13 @@ export interface ModerationAuditItem {
   createdAt: string;
   actorName: string | null;
   actorRole: string | null;
+}
+
+export const MAX_MODERATION_PAGE = 10_000;
+
+function clampModerationPage(page: number): number {
+  if (!Number.isFinite(page)) return 1;
+  return Math.min(Math.max(1, Math.trunc(page)), MAX_MODERATION_PAGE);
 }
 
 export async function getModerationBadgeCounts(): Promise<{
@@ -118,7 +127,7 @@ export async function getModerationQueues({
   hiddenPostsTotal: number;
   hiddenCommentsTotal: number;
 }> {
-  const safePage = Math.max(1, Math.trunc(hiddenPage));
+  const safePage = clampModerationPage(hiddenPage);
   const pageSize = 20;
   const offset = (safePage - 1) * pageSize;
   const trimmedHidden = hiddenQuery.trim();
@@ -284,7 +293,7 @@ export async function getOpenReportsQueue({
   page?: number;
   pageSize?: number;
 } = {}): Promise<{ items: OpenReportItem[]; total: number }> {
-  const safePage = Math.max(1, Math.trunc(page));
+  const safePage = clampModerationPage(page);
   const safePageSize = Math.min(Math.max(Math.trunc(pageSize), 1), 50);
   const offset = (safePage - 1) * safePageSize;
 
@@ -350,6 +359,7 @@ export async function getOpenReportsQueue({
             id: comments.id,
             postId: comments.postId,
             body: comments.body,
+            imageStorageKey: comments.imageStorageKey,
             status: comments.status,
             authorId: comments.authorId,
             authorName: user.name,
@@ -415,6 +425,7 @@ export async function getOpenReportsQueue({
           body: target?.body ?? null,
           status: target?.status ?? null,
           postId: target?.id ?? null,
+          imageUrl: null,
           authorId: target?.authorId ?? null,
           authorName: target?.authorName ?? null,
           authorRole: target?.authorRole ?? null,
@@ -439,6 +450,9 @@ export async function getOpenReportsQueue({
           body: target?.body ?? null,
           status: target?.status ?? null,
           postId: target?.postId ?? null,
+          imageUrl: target?.imageStorageKey
+            ? `/api/media/comments/${target.id}`
+            : null,
           authorId: target?.authorId ?? null,
           authorName: target?.authorName ?? null,
           authorRole: target?.authorRole ?? null,
@@ -462,6 +476,7 @@ export async function getOpenReportsQueue({
         body: null,
         status: null,
         postId: null,
+        imageUrl: null,
         authorId: target?.id ?? r.targetId,
         authorName: target?.name ?? "Unknown user",
         authorRole: target?.role ?? null,
@@ -479,10 +494,94 @@ export async function getOpenReportsQueue({
 }
 
 export async function getModerationUsers(
-  search?: string
+  search?: string,
+  viewer?: { id: string; role?: string | null }
 ): Promise<ModerationUserItem[]> {
   const trimmed = search?.trim() ?? "";
   const escaped = trimmed.replace(/[%_\\]/g, "\\$&");
+
+  if (trimmed.length > 0 && viewer?.role !== "ADMIN") {
+    const viewerId = viewer?.id ?? "";
+    const result = await db.execute<{
+      id: string;
+      name: string;
+      role: string;
+      banned: boolean | null;
+      ban_reason: string | null;
+      ban_expires: Date | string | null;
+      created_at: Date | string;
+    }>(sql`
+      WITH RECURSIVE
+      bidir_edges AS (
+        SELECT from_node_id AS src_id, to_node_id AS dst_id FROM family_edges
+        UNION ALL
+        SELECT to_node_id AS src_id, from_node_id AS dst_id FROM family_edges
+      ),
+      tree AS (
+        SELECT fn.id AS node_id, 0 AS depth
+        FROM family_nodes fn
+        WHERE fn.user_id = ${viewerId}
+        UNION
+        SELECT e.dst_id AS node_id, t.depth + 1 AS depth
+        FROM tree t
+        JOIN bidir_edges e ON e.src_id = t.node_id
+        WHERE t.depth < ${FAMILY_PHONE_DEPTH}
+      ),
+      connected_users AS (
+        SELECT DISTINCT fn.user_id
+        FROM tree t
+        JOIN family_nodes fn ON fn.id = t.node_id
+        WHERE fn.user_id IS NOT NULL
+      )
+      SELECT
+        u.id,
+        u.name,
+        u.role,
+        u.banned,
+        u.ban_reason,
+        u.ban_expires,
+        u.created_at
+      FROM "user" u
+      WHERE (
+        u.name ILIKE ${`%${escaped}%`} ESCAPE '\\'
+        OR (
+          u.phone_number ILIKE ${`%${escaped}%`} ESCAPE '\\'
+          AND (
+            u.phone_visibility = 'public'
+            OR u.id = ${viewerId}
+            OR EXISTS (
+              SELECT 1 FROM connected_users cu WHERE cu.user_id = u.id
+            )
+          )
+        )
+      )
+      ORDER BY u.banned DESC, u.created_at DESC
+      LIMIT 50
+    `);
+
+    return result.rows.map((u) => ({
+      id: u.id,
+      name: u.name,
+      role: u.role,
+      banned: Boolean(u.banned),
+      activelyBanned: isActivelyBanned({
+        banned: u.banned,
+        banExpires: u.ban_expires,
+      }),
+      banReason: u.ban_reason,
+      banExpires: u.ban_expires
+        ? (u.ban_expires instanceof Date
+            ? u.ban_expires
+            : new Date(u.ban_expires)
+          ).toISOString()
+        : null,
+      createdAt: (u.created_at instanceof Date
+        ? u.created_at
+        : new Date(u.created_at)
+      ).toISOString(),
+    }));
+  }
+
   const whereClause =
     trimmed.length > 0
       ? or(

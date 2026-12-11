@@ -94,12 +94,14 @@ test("buildSeedDataset satisfies all schema check constraints and feature covera
     assert.ok(att.byteSize > 0 && att.byteSize <= 10485760);
   }
   assert.ok(
-    dataset.comments.some((c) => c.body.trim().length === 0 && c.imageStorageKey !== null)
+    dataset.comments.some(
+      (c) => (c.body ?? "").trim().length === 0 && c.imageStorageKey !== null
+    )
   );
   assert.ok(dataset.comments.some((c) => c.status === "pending"));
   assert.ok(dataset.comments.some((c) => c.status === "hidden"));
   for (const c of dataset.comments) {
-    assert.ok(c.body.trim().length > 0 || c.imageStorageKey !== null);
+    assert.ok((c.body ?? "").trim().length > 0 || c.imageStorageKey !== null);
     if (c.imageMimeType) {
       assert.ok(
         ["image/jpeg", "image/png", "image/webp"].includes(c.imageMimeType)

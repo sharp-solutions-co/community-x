@@ -68,7 +68,9 @@ export function seedUuid(slug: string): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
 }
 
-export function getSeedPersonas(env: NodeJS.ProcessEnv = process.env): SeedPersona[] {
+export function getSeedPersonas(
+  env: Record<string, string | undefined> = process.env
+): SeedPersona[] {
   const rawAdminPhone = env.SEED_ADMIN_PHONE ?? "+14155550100";
   const adminPhone = normalizePhoneE164(rawAdminPhone) ?? "+14155550100";
   const adminName = env.SEED_ADMIN_NAME ?? "Community Admin";

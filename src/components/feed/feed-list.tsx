@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/empty-state";
 import { useFeedSearch } from "@/components/feed/feed-controls";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { feedSurface } from "@/lib/surface";
 import { cn } from "@/lib/utils";
 import type { FeedPageResult } from "@/modules/feed/queries";
 import { PostCard } from "./post-card";
@@ -14,7 +15,7 @@ import { PostCard } from "./post-card";
 export type FeedFilter = "all" | "job" | "event" | "news" | "matrimonial";
 
 const filterOptions: Array<{ value: FeedFilter; label: string }> = [
-  { value: "all", label: "All updates" },
+  { value: "all", label: "All" },
   { value: "job", label: "Jobs" },
   { value: "event", label: "Events" },
   { value: "news", label: "News" },
@@ -99,11 +100,11 @@ export function FeedList({
   const posts = query.data?.pages.flatMap((page) => page.items) ?? [];
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-2.5 sm:gap-3">
       <div
         role="group"
         aria-label="Filter posts by category"
-        className="flex items-center gap-2 overflow-x-auto pb-0.5"
+        className="flex items-center gap-1.5 overflow-x-auto px-4 py-0.5 sm:px-0"
       >
         {filterOptions.map((option) => {
           const active = filter === option.value;
@@ -114,7 +115,7 @@ export function FeedList({
               aria-pressed={active}
               onClick={() => setFilter(option.value)}
               className={cn(
-                "inline-flex min-h-11 shrink-0 items-center rounded-full px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "inline-flex min-h-11 shrink-0 items-center rounded-full px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 active
                   ? "bg-primary text-primary-foreground"
                   : "border border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -127,18 +128,23 @@ export function FeedList({
       </div>
 
       {query.isPending ? (
-        <div className="flex flex-col gap-3.5">
-          <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
+        <div className="flex flex-col gap-2.5 sm:gap-3">
+          <div className={cn(feedSurface, "flex flex-col gap-3 p-4")}>
             <Skeleton className="h-5 w-40" />
-            <Skeleton className="h-20 w-full rounded-lg" />
+            <Skeleton className="h-20 w-full rounded-md" />
           </div>
-          <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
+          <div className={cn(feedSurface, "flex flex-col gap-3 p-4")}>
             <Skeleton className="h-5 w-48" />
-            <Skeleton className="h-24 w-full rounded-lg" />
+            <Skeleton className="h-24 w-full rounded-md" />
           </div>
         </div>
       ) : query.isError ? (
-        <div className="flex flex-col items-center gap-3 rounded-xl border border-border bg-card p-6 text-center">
+        <div
+          className={cn(
+            feedSurface,
+            "flex flex-col items-center gap-3 p-6 text-center"
+          )}
+        >
           <p className="text-sm text-muted-foreground">
             Could not load this feed right now.
           </p>
@@ -151,7 +157,7 @@ export function FeedList({
           </Button>
         </div>
       ) : posts.length === 0 ? (
-        <div className="rounded-xl border border-border bg-card p-6">
+        <div className={cn(feedSurface, "p-6")}>
           <EmptyState
             icon={<Sparkles />}
             title={
@@ -179,7 +185,7 @@ export function FeedList({
           />
         </div>
       ) : (
-        <div className="flex flex-col gap-3.5">
+        <div className="flex flex-col gap-2.5 sm:gap-3">
           {posts.map((post) => (
             <PostCard
               key={post.id}

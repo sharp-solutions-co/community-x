@@ -141,6 +141,7 @@ export type LifeEventSidebarItem = {
   familyName: string | null;
   eventDate: string;
   location: string | null;
+  thumbnailUrl: string | null;
 };
 
 export function encodeCursor(createdAt: Date, id: string): string {
@@ -550,12 +551,46 @@ export async function getLifeEventsSidebar(): Promise<{
     }));
   };
 
-  const [newborns, obituaries] = await Promise.all([
+  const [newbornsRaw, obituariesRaw] = await Promise.all([
     fetchByType("newborn"),
     fetchByType("obituary"),
   ]);
 
-  return { newborns, obituaries };
+  const allIds = [...newbornsRaw, ...obituariesRaw].map((item) => item.id);
+  const thumbByPost = new Map<string, string>();
+
+  if (allIds.length > 0) {
+    const thumbRows = await db
+      .select({
+        id: postAttachments.id,
+        postId: postAttachments.postId,
+      })
+      .from(postAttachments)
+      .where(
+        and(
+          inArray(postAttachments.postId, allIds),
+          eq(postAttachments.kind, "image")
+        )
+      )
+      .orderBy(asc(postAttachments.sortOrder), asc(postAttachments.createdAt));
+
+    for (const row of thumbRows) {
+      if (!thumbByPost.has(row.postId)) {
+        thumbByPost.set(row.postId, `/api/media/attachments/${row.id}`);
+      }
+    }
+  }
+
+  return {
+    newborns: newbornsRaw.map((item) => ({
+      ...item,
+      thumbnailUrl: thumbByPost.get(item.id) ?? null,
+    })),
+    obituaries: obituariesRaw.map((item) => ({
+      ...item,
+      thumbnailUrl: thumbByPost.get(item.id) ?? null,
+    })),
+  };
 }
 
 export async function getPostById(

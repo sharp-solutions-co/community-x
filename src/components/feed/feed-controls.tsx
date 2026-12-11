@@ -10,11 +10,12 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useComposer } from "@/components/composer-provider";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { UserAvatar } from "@/components/user-avatar";
+import { feedSurface } from "@/lib/surface";
 import { cn } from "@/lib/utils";
 import type { PostType } from "@/modules/feed/schemas";
 
@@ -54,10 +55,13 @@ export function FeedSearchProvider({
 
   const effectiveQuery = debouncedQuery.length >= 2 ? debouncedQuery : "";
 
+  const value = useMemo(
+    () => ({ searchInput, setSearchInput, effectiveQuery, clearSearch }),
+    [searchInput, effectiveQuery, clearSearch]
+  );
+
   return (
-    <FeedSearchContext.Provider
-      value={{ searchInput, setSearchInput, effectiveQuery, clearSearch }}
-    >
+    <FeedSearchContext.Provider value={value}>
       {children}
     </FeedSearchContext.Provider>
   );
@@ -84,15 +88,15 @@ export function FeedSearchInput({ id = "feed-search" }: { id?: string }) {
         type="search"
         value={searchInput}
         onChange={(e) => setSearchInput(e.target.value)}
-        placeholder="Search posts, jobs, members"
-        className="h-11 rounded-md border-border bg-card pl-9 pr-11 text-base sm:text-sm"
+        placeholder="Search people, jobs, news..."
+        className="h-11 rounded-full border-border bg-card pl-9 pr-11 text-base sm:text-sm"
       />
       {searchInput.length > 0 && (
         <button
           type="button"
           onClick={clearSearch}
           aria-label="Clear search"
-          className="absolute right-0 top-1/2 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="absolute right-0 top-1/2 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <X className="size-4" aria-hidden="true" />
         </button>
@@ -114,7 +118,12 @@ export function FeedComposerCard({
 
   if (!user) {
     return (
-      <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
+      <div
+        className={cn(
+          feedSurface,
+          "flex items-center justify-between gap-3 px-4 py-3 text-sm text-muted-foreground"
+        )}
+      >
         <span>Sign in to post, comment, and message neighbors.</span>
         <Link
           href="/login"
@@ -131,7 +140,12 @@ export function FeedComposerCard({
 
   if (isBanned) {
     return (
-      <div className="rounded-xl border border-destructive/30 bg-card px-4 py-3 text-sm text-muted-foreground">
+      <div
+        className={cn(
+          feedSurface,
+          "border-destructive/30 px-4 py-3 text-sm text-muted-foreground"
+        )}
+      >
         Your account is currently suspended from posting or messaging.
       </div>
     );
@@ -145,29 +159,29 @@ export function FeedComposerCard({
     {
       type: "job",
       label: "Job",
-      icon: <Briefcase className="size-4" aria-hidden="true" />,
+      icon: <Briefcase className="size-4 text-primary" aria-hidden="true" />,
     },
     {
       type: "matrimonial",
       label: "Matrimonial",
-      icon: <Heart className="size-4" aria-hidden="true" />,
+      icon: <Heart className="size-4 text-primary" aria-hidden="true" />,
     },
     ...(canPublishOfficial
       ? [
           {
             type: "news" as const,
             label: "News",
-            icon: <Newspaper className="size-4" aria-hidden="true" />,
+            icon: <Newspaper className="size-4 text-primary" aria-hidden="true" />,
           },
           {
             type: "event" as const,
             label: "Event",
-            icon: <Calendar className="size-4" aria-hidden="true" />,
+            icon: <Calendar className="size-4 text-primary" aria-hidden="true" />,
           },
           {
             type: "newborn" as const,
             label: "Life event",
-            icon: <Baby className="size-4" aria-hidden="true" />,
+            icon: <Baby className="size-4 text-primary" aria-hidden="true" />,
           },
         ]
       : []),
@@ -175,8 +189,8 @@ export function FeedComposerCard({
 
   return (
     <section
-      aria-label="Create a post"
-      className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4"
+      aria-label="Start a post"
+      className={cn(feedSurface, "flex flex-col gap-2.5 p-4")}
     >
       <div className="flex items-center gap-3">
         <UserAvatar
@@ -188,34 +202,24 @@ export function FeedComposerCard({
         <button
           type="button"
           onClick={() => openComposer("job")}
-          className="flex min-h-11 flex-1 items-center rounded-full border border-border bg-muted px-4 text-left text-sm text-muted-foreground transition-colors hover:bg-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex min-h-11 flex-1 items-center rounded-full border border-border bg-background px-4 text-left text-sm text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          What&apos;s happening in your community?
+          Start a post, job, or family update...
         </button>
       </div>
 
-      <div className="flex items-center justify-between gap-2 border-t border-border pt-2.5">
-        <div className="flex flex-wrap items-center gap-1">
-          {quickTypes.map((item) => (
-            <button
-              key={item.type}
-              type="button"
-              onClick={() => openComposer(item.type)}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {item.icon}
-              <span>{item.label}</span>
-            </button>
-          ))}
-        </div>
-
-        <Button
-          type="button"
-          onClick={() => openComposer("job")}
-          className="min-h-11 shrink-0 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary-hover"
-        >
-          Publish
-        </Button>
+      <div className="flex flex-wrap items-center justify-between gap-1 border-t border-border pt-2">
+        {quickTypes.map((item) => (
+          <button
+            key={item.type}
+            type="button"
+            onClick={() => openComposer(item.type)}
+            className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {item.icon}
+            <span>{item.label}</span>
+          </button>
+        ))}
       </div>
     </section>
   );

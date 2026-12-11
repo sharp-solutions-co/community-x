@@ -2,13 +2,13 @@ import { Suspense } from "react";
 import {
   FeedComposerCard,
   FeedSearchInput,
-  FeedSearchProvider,
 } from "@/components/feed/feed-controls";
 import { FeedList } from "@/components/feed/feed-list";
 import {
-  LifeEventsDisclosure,
   LifeEventsSidebar,
+  LifeEventsStrip,
 } from "@/components/feed/life-events-sidebar";
+import { LeftProfileRail } from "@/components/left-profile-rail";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getShellData } from "@/lib/shell-data";
 import { getFeedPage, getLifeEventsSidebar } from "@/modules/feed/queries";
@@ -26,74 +26,57 @@ async function FeedWorkspace() {
   ]);
 
   return (
-    <FeedSearchProvider>
-      <div className="mx-auto flex w-full max-w-[620px] flex-col gap-4 xl:max-w-none xl:grid xl:grid-cols-[minmax(0,620px)_300px] xl:items-start xl:justify-center xl:gap-6">
-        <div className="flex min-w-0 flex-col gap-4">
-          <header className="flex items-center justify-between gap-3">
-            <h1 className="font-heading text-2xl font-bold tracking-tight text-foreground">
-              Home
-            </h1>
-            <span className="text-xs font-medium text-muted-foreground">
-              Community feed
-            </span>
-          </header>
+    <div className="mx-auto grid w-full max-w-[1160px] grid-cols-1 items-start gap-3 py-2 sm:gap-5 sm:px-4 sm:py-4 lg:grid-cols-[232px_minmax(0,1fr)] lg:px-5 lg:py-6 xl:grid-cols-[232px_minmax(0,1fr)_300px]">
+      <LeftProfileRail data={shell} />
 
-          <div className="scroll-mt-20 xl:hidden">
-            <FeedSearchInput id="feed-search" />
-          </div>
-
-          <LifeEventsDisclosure
-            newborns={sidebar.newborns}
-            obituaries={sidebar.obituaries}
-          />
-
-          <FeedComposerCard
-            user={shell.user}
-            canPublishOfficial={shell.canPublishOfficial}
-            isBanned={shell.isBanned}
-          />
-
-          <FeedList
-            initialPage={initialPage}
-            initialFilter="all"
-            viewerId={shell.user?.id ?? null}
-          />
+      <div className="flex min-w-0 flex-col gap-2.5 sm:gap-3">
+        <div className="scroll-mt-20 px-4 sm:px-0 lg:hidden">
+          <FeedSearchInput id="feed-search" />
         </div>
 
-        <div className="hidden xl:sticky xl:top-6 xl:flex xl:flex-col xl:gap-4">
-          <FeedSearchInput id="feed-search-desktop" />
-          <LifeEventsSidebar
-            newborns={sidebar.newborns}
-            obituaries={sidebar.obituaries}
-          />
-        </div>
+        <FeedComposerCard
+          user={shell.user}
+          canPublishOfficial={shell.canPublishOfficial}
+          isBanned={shell.isBanned}
+        />
+
+        <LifeEventsStrip
+          newborns={sidebar.newborns}
+          obituaries={sidebar.obituaries}
+        />
+
+        <FeedList
+          initialPage={initialPage}
+          initialFilter="all"
+          viewerId={shell.user?.id ?? null}
+        />
       </div>
-    </FeedSearchProvider>
+
+      <LifeEventsSidebar
+        newborns={sidebar.newborns}
+        obituaries={sidebar.obituaries}
+      />
+    </div>
   );
 }
 
 export default function HomePage() {
   return (
-    <div className="w-full px-4 py-4 sm:px-6 lg:px-0 lg:py-6">
-      <Suspense
-        fallback={
-          <div className="mx-auto flex w-full max-w-[620px] flex-col gap-4 xl:max-w-none xl:grid xl:grid-cols-[minmax(0,620px)_300px] xl:items-start xl:justify-center xl:gap-6">
-            <div className="flex flex-col gap-4">
-              <Skeleton className="h-8 w-32 rounded-md" />
-              <Skeleton className="h-11 w-full rounded-full" />
-              <Skeleton className="h-28 w-full rounded-xl" />
-              <Skeleton className="h-44 w-full rounded-xl" />
-              <Skeleton className="h-44 w-full rounded-xl" />
-            </div>
-            <div className="hidden xl:flex xl:flex-col xl:gap-4">
-              <Skeleton className="h-11 w-full rounded-md" />
-              <Skeleton className="h-48 w-full rounded-xl" />
-            </div>
+    <Suspense
+      fallback={
+        <div className="mx-auto grid w-full max-w-[1160px] grid-cols-1 items-start gap-3 py-2 sm:gap-5 sm:px-4 sm:py-4 lg:grid-cols-[232px_minmax(0,1fr)] lg:px-5 lg:py-6 xl:grid-cols-[232px_minmax(0,1fr)_300px]">
+          <Skeleton className="hidden h-64 rounded-lg lg:block" />
+          <div className="flex flex-col gap-3">
+            <Skeleton className="h-28 w-full sm:rounded-lg" />
+            <Skeleton className="h-11 w-full sm:rounded-lg" />
+            <Skeleton className="h-44 w-full sm:rounded-lg" />
+            <Skeleton className="h-44 w-full sm:rounded-lg" />
           </div>
-        }
-      >
-        <FeedWorkspace />
-      </Suspense>
-    </div>
+          <Skeleton className="hidden h-72 rounded-lg xl:block" />
+        </div>
+      }
+    >
+      <FeedWorkspace />
+    </Suspense>
   );
 }

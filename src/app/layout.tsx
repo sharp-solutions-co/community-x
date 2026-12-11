@@ -7,10 +7,10 @@ import {
 import { Suspense } from "react";
 import {
   AppShellMobileBottom,
-  AppShellMobileTop,
-  AppShellSidebar,
+  AppShellTopBar,
 } from "@/components/app-shell";
 import { ComposerProvider } from "@/components/composer-provider";
+import { FeedSearchProvider } from "@/components/feed/feed-controls";
 import { Providers } from "@/components/providers";
 import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
@@ -52,46 +52,35 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="flex min-h-full flex-col bg-background text-foreground has-[[data-mobile-nav]]:pb-[calc(4rem+env(safe-area-inset-bottom))] lg:has-[[data-mobile-nav]]:pb-0">
         <Providers>
           <ComposerProvider>
-            <a
-              href="#main-content"
-              className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-foreground"
-            >
-              Skip to main content
-            </a>
+            <FeedSearchProvider>
+              <a
+                href="#main-content"
+                className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-foreground"
+              >
+                Skip to main content
+              </a>
 
-            <Suspense
-              fallback={
-                <header
-                  className="h-14 border-b border-border bg-card lg:hidden"
-                  aria-hidden
-                />
-              }
-            >
-              <AppShellMobileTop />
-            </Suspense>
-
-            <div className="mx-auto flex w-full max-w-[1280px] flex-1 flex-col lg:grid lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-6 lg:px-5">
               <Suspense
                 fallback={
-                  <aside
+                  <header
+                    className="sticky top-0 z-40 h-14 border-b border-border bg-card"
                     aria-hidden
-                    className="hidden lg:sticky lg:top-0 lg:block lg:h-dvh lg:border-r lg:border-border lg:py-6 lg:pr-4"
                   />
                 }
               >
-                <AppShellSidebar />
+                <AppShellTopBar />
               </Suspense>
 
-              <main id="main-content" className="flex min-w-0 flex-1 flex-col">
+              <main id="main-content" className="flex w-full flex-1 flex-col">
                 {children}
               </main>
-            </div>
 
-            <Suspense fallback={null}>
-              <AppShellMobileBottom />
-            </Suspense>
+              <Suspense fallback={null}>
+                <AppShellMobileBottom />
+              </Suspense>
 
-            <Toaster />
+              <Toaster />
+            </FeedSearchProvider>
           </ComposerProvider>
         </Providers>
       </body>

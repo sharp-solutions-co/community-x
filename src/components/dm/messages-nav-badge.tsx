@@ -9,14 +9,20 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-export function MessagesNavBadge({ initialCount }: { initialCount: number }) {
+export function MessagesNavBadge({
+  userId,
+  initialCount,
+}: {
+  userId: string;
+  initialCount: number;
+}) {
   const pathname = usePathname();
   const isOnMessagesPage = pathname === "/messages";
   const queryClient = useQueryClient();
   const [sseConnected, setSseConnected] = useState(false);
 
   const query = useQuery<{ unreadCount: number }>({
-    queryKey: ["dm", "unread-count"],
+    queryKey: ["dm", "unread-count", userId],
     initialData: { unreadCount: initialCount },
     queryFn: async () => {
       const res = await fetch("/api/messages?unreadOnly=1", {
@@ -40,7 +46,9 @@ export function MessagesNavBadge({ initialCount }: { initialCount: number }) {
     const onOpen = () => setSseConnected(true);
     const onError = () => setSseConnected(false);
     const onDm = () => {
-      void queryClient.invalidateQueries({ queryKey: ["dm", "unread-count"] });
+      void queryClient.invalidateQueries({
+        queryKey: ["dm", "unread-count", userId],
+      });
     };
 
     source.addEventListener("open", onOpen);
@@ -53,7 +61,7 @@ export function MessagesNavBadge({ initialCount }: { initialCount: number }) {
       source.removeEventListener("dm", onDm);
       source.close();
     };
-  }, [queryClient, isOnMessagesPage]);
+  }, [queryClient, isOnMessagesPage, userId]);
 
   const count = query.data?.unreadCount ?? 0;
 

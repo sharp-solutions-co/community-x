@@ -484,8 +484,23 @@ export async function blockUserAction(
     return { ok: false, error: "You cannot block yourself." };
   }
 
-  await db.transaction(async (tx) => {
+  const [lowId, highId] = canonicalPair(session.user.id, targetUserId);
+  const blockResult = await db.transaction(async (tx) => {
     await acquirePairLock(tx, session.user.id, targetUserId);
+    const lockedUsers = await tx
+      .select({ id: user.id })
+      .from(user)
+      .where(inArray(user.id, [lowId, highId]))
+      .orderBy(asc(user.id))
+      .for("share");
+
+    if (!lockedUsers.some((u) => u.id === session.user.id)) {
+      return { ok: false as const, error: "Unauthorized." };
+    }
+    if (!lockedUsers.some((u) => u.id === targetUserId)) {
+      return { ok: false as const, error: "User no longer exists." };
+    }
+
     await tx
       .insert(userBlocks)
       .values({
@@ -500,7 +515,12 @@ export async function blockUserAction(
       createdAt: new Date().toISOString(),
     });
     await tx.execute(sql`SELECT pg_notify('dm_events', ${payload})`);
+    return { ok: true as const };
   });
+
+  if (!blockResult.ok) {
+    return blockResult;
+  }
 
   revalidatePath("/messages");
   revalidatePath("/", "layout");

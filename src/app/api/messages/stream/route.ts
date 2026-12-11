@@ -1,4 +1,7 @@
+import { eq, sql } from "drizzle-orm";
 import { headers } from "next/headers";
+import { db } from "@/db";
+import { session as sessionTable, user } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { isActivelyBanned } from "@/lib/permissions";
 import {
@@ -10,6 +13,39 @@ import {
 const authErrorHeaders = {
   "Cache-Control": "private, no-store",
 };
+
+async function isStreamSessionValid(
+  sessionId: string,
+  expectedUserId: string
+): Promise<boolean> {
+  try {
+    const rows = await db.transaction(
+      async (tx) => {
+        await tx.execute(sql`SET LOCAL statement_timeout = 4000`);
+        return tx
+          .select({
+            userId: user.id,
+            expiresAt: sessionTable.expiresAt,
+            banned: user.banned,
+            banExpires: user.banExpires,
+          })
+          .from(sessionTable)
+          .innerJoin(user, eq(sessionTable.userId, user.id))
+          .where(eq(sessionTable.id, sessionId))
+          .limit(1);
+      },
+      { accessMode: "read only" }
+    );
+    const row = rows[0];
+    if (!row) return false;
+    if (row.userId !== expectedUserId) return false;
+    if (row.expiresAt.getTime() <= Date.now()) return false;
+    if (isActivelyBanned(row)) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 async function authorizeStream() {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -115,22 +151,16 @@ export async function GET(request: Request) {
             let nextEvent: DmRealtimeEvent | null = initialEvent;
             while (nextEvent && !closed) {
               let authTimer: ReturnType<typeof setTimeout> | null = null;
-              const current = await Promise.race([
-                auth.api
-                  .getSession({ headers: request.headers })
-                  .catch(() => null),
-                new Promise<null>((resolve) => {
-                  authTimer = setTimeout(() => resolve(null), 5_000);
+              const isValid = await Promise.race([
+                isStreamSessionValid(session.session.id, session.user.id),
+                new Promise<false>((resolve) => {
+                  authTimer = setTimeout(() => resolve(false), 5_000);
                 }),
               ]).finally(() => {
                 if (authTimer) clearTimeout(authTimer);
               });
               if (closed) return;
-              if (
-                !current ||
-                current.user.id !== session.user.id ||
-                isActivelyBanned(current.user)
-              ) {
+              if (!isValid) {
                 cleanup();
                 try {
                   controller.error(new Error("Unauthorized"));

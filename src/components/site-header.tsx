@@ -54,7 +54,10 @@ export async function SiteHeader() {
           {session ? (
             <>
               {!isActivelyBanned(session.user) && (
-                <MessagesNavBadge initialCount={unreadDmCount} />
+                <MessagesNavBadge
+                  userId={session.user.id}
+                  initialCount={unreadDmCount}
+                />
               )}
               <Link
                 href="/family"

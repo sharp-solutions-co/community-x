@@ -218,17 +218,26 @@ export function MessagesWorkspace({
 
   const thread = threadQuery.data;
   const activeConv = thread?.conversation ?? null;
-  const draftKey = activeConv?.id ? `c:${activeConv.id}` : urlDraftKey;
+  const counterpart =
+    activeConv?.counterpart ?? thread?.draftCounterpart ?? null;
+  const threadStateKey = activeConv?.id ? `c:${activeConv.id}` : urlDraftKey;
+  const draftKey = counterpart?.id
+    ? `u:${counterpart.id}`
+    : urlDraftKey;
   const draftBody = draftKey ? (drafts[draftKey] ?? "") : "";
 
   const currentBase = thread?.messages;
-  if (draftKey && currentBase && prevBaseByKey[draftKey] !== currentBase) {
-    const prevBase = prevBaseByKey[draftKey] ?? [];
-    setPrevBaseByKey((prev) => ({ ...prev, [draftKey]: currentBase }));
+  if (
+    threadStateKey &&
+    currentBase &&
+    prevBaseByKey[threadStateKey] !== currentBase
+  ) {
+    const prevBase = prevBaseByKey[threadStateKey] ?? [];
+    setPrevBaseByKey((prev) => ({ ...prev, [threadStateKey]: currentBase }));
     if (
-      (draftKey in olderMessagesByKey ||
-        draftKey in olderCursorByKey ||
-        draftKey in gapStateByKey) &&
+      (threadStateKey in olderMessagesByKey ||
+        threadStateKey in olderCursorByKey ||
+        threadStateKey in gapStateByKey) &&
       prevBase.length > 0 &&
       currentBase.length > 0
     ) {
@@ -237,22 +246,22 @@ export function MessagesWorkspace({
       const displaced = prevBase.filter((m) => m.seq < firstNewSeq);
       if (displaced.length > 0) {
         setOlderMessagesByKey((prev) => {
-          const existing = prev[draftKey] ?? [];
+          const existing = prev[threadStateKey] ?? [];
           const seen = new Set(existing.map((m) => m.id));
           const merged = [
             ...existing,
             ...displaced.filter((m) => !seen.has(m.id)),
           ].sort((a, b) => a.seq - b.seq);
-          return { ...prev, [draftKey]: merged };
+          return { ...prev, [threadStateKey]: merged };
         });
       }
       if (firstNewSeq > lastPrevSeq + 1 && thread?.hasMore && thread.nextCursor) {
         const nextGapCursor = thread.nextCursor;
         setGapStateByKey((prev) => {
-          const existingGap = prev[draftKey];
+          const existingGap = prev[threadStateKey];
           return {
             ...prev,
-            [draftKey]: {
+            [threadStateKey]: {
               cursor: nextGapCursor,
               stopAtSeq: existingGap?.stopAtSeq ?? lastPrevSeq,
             },
@@ -262,32 +271,50 @@ export function MessagesWorkspace({
     }
   }
 
-  const olderMessages = draftKey ? (olderMessagesByKey[draftKey] ?? []) : [];
+  const olderMessages = threadStateKey
+    ? (olderMessagesByKey[threadStateKey] ?? [])
+    : [];
   const mergedMessages = (() => {
     const base = thread?.messages ?? [];
     if (olderMessages.length === 0) return base;
     const seen = new Set(olderMessages.map((m) => m.id));
     return [...olderMessages, ...base.filter((m) => !seen.has(m.id))];
   })();
-  const activeGap = draftKey ? (gapStateByKey[draftKey] ?? null) : null;
+  const activeGap = threadStateKey
+    ? (gapStateByKey[threadStateKey] ?? null)
+    : null;
   const effectiveCursor =
     activeGap?.cursor ??
-    (draftKey && draftKey in olderCursorByKey
-      ? olderCursorByKey[draftKey]
+    (threadStateKey && threadStateKey in olderCursorByKey
+      ? olderCursorByKey[threadStateKey]
       : (thread?.nextCursor ?? null));
 
   const listUnreadCount = listQuery.data?.unreadCount;
   useEffect(() => {
     if (typeof listUnreadCount === "number") {
-      queryClient.setQueryData(["dm", "unread-count"], {
+      queryClient.setQueryData(["dm", "unread-count", currentUserId], {
         unreadCount: listUnreadCount,
       });
     }
-  }, [listUnreadCount, queryClient]);
+  }, [listUnreadCount, currentUserId, queryClient]);
+
+  const loadedIncomingCount = mergedMessages.filter(
+    (m) => m.senderId !== currentUserId
+  ).length;
+  const canAutoMarkRead =
+    !activeGap &&
+    (!effectiveCursor ||
+      (activeConv !== null && loadedIncomingCount >= activeConv.unreadCount));
 
   useEffect(() => {
     const lastMsg = thread?.messages.at(-1);
-    if (!isPageVisible || !activeConv || activeConv.unreadCount === 0 || !lastMsg) {
+    if (
+      !isPageVisible ||
+      !activeConv ||
+      activeConv.unreadCount === 0 ||
+      !lastMsg ||
+      !canAutoMarkRead
+    ) {
       return;
     }
     const readKey = `${activeConv.id}:${lastMsg.id}`;
@@ -312,7 +339,14 @@ export function MessagesWorkspace({
           }
         });
     }
-  }, [activeConv, thread?.messages, currentUserId, queryClient, isPageVisible]);
+  }, [
+    activeConv,
+    thread?.messages,
+    currentUserId,
+    queryClient,
+    isPageVisible,
+    canAutoMarkRead,
+  ]);
 
   const latestMessageId = mergedMessages.at(-1)?.id ?? null;
   useEffect(() => {
@@ -321,7 +355,7 @@ export function MessagesWorkspace({
       return;
     }
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [draftKey, latestMessageId]);
+  }, [threadStateKey, latestMessageId]);
 
   const conversations = listQuery.data?.conversations ?? [];
   const blockedUsers = listQuery.data?.blockedUsers ?? [];
@@ -334,8 +368,6 @@ export function MessagesWorkspace({
     (c) => c.status === "pending" && c.requestedById !== currentUserId
   );
 
-  const counterpart =
-    activeConv?.counterpart ?? thread?.draftCounterpart ?? null;
   const hasActiveThread = Boolean(
     hasThreadTarget && (counterpart || threadQuery.isError)
   );
@@ -375,8 +407,9 @@ export function MessagesWorkspace({
   }
 
   async function handleLoadOlder() {
-    if (!activeConv || !effectiveCursor || loadingOlder || !draftKey) return;
-    const targetKey = draftKey;
+    if (!activeConv || !effectiveCursor || loadingOlder || !threadStateKey)
+      return;
+    const targetKey = threadStateKey;
     const loadGen = ++olderLoadGenRef.current;
     const snapshotBase = thread?.messages ?? [];
     const usedGap = activeGap;
@@ -413,10 +446,20 @@ export function MessagesWorkspace({
           (earliestFetchedSeq !== null &&
             earliestFetchedSeq <= usedGap.stopAtSeq + 1);
         if (gapClosed) {
-          setGapStateByKey((prev) => ({
-            ...prev,
-            [targetKey]: null,
-          }));
+          setGapStateByKey((prev) => {
+            const currentGap = prev[targetKey];
+            if (
+              !currentGap ||
+              currentGap.cursor !== usedGap.cursor ||
+              currentGap.stopAtSeq !== usedGap.stopAtSeq
+            ) {
+              return prev;
+            }
+            return {
+              ...prev,
+              [targetKey]: null,
+            };
+          });
           setOlderCursorByKey((prev) => {
             const existingOlder = prev[targetKey];
             if (
@@ -435,10 +478,20 @@ export function MessagesWorkspace({
           });
         } else if (data.nextCursor) {
           const nextCursor = data.nextCursor;
-          setGapStateByKey((prev) => ({
-            ...prev,
-            [targetKey]: { cursor: nextCursor, stopAtSeq: usedGap.stopAtSeq },
-          }));
+          setGapStateByKey((prev) => {
+            const currentGap = prev[targetKey];
+            if (
+              !currentGap ||
+              currentGap.cursor !== usedGap.cursor ||
+              currentGap.stopAtSeq !== usedGap.stopAtSeq
+            ) {
+              return prev;
+            }
+            return {
+              ...prev,
+              [targetKey]: { cursor: nextCursor, stopAtSeq: usedGap.stopAtSeq },
+            };
+          });
         }
       } else {
         setOlderCursorByKey((prev) => ({
@@ -476,10 +529,6 @@ export function MessagesWorkspace({
         toast.error(result.error);
         return;
       }
-      const nextConvKey = result.conversationId
-        ? `c:${result.conversationId}`
-        : targetDraftKey;
-
       if (targetDraftKey) {
         const currentRev = draftRevisionsRef.current[targetDraftKey] ?? 0;
         if (currentRev === sentRevision) {
@@ -488,18 +537,6 @@ export function MessagesWorkspace({
             delete next[targetDraftKey];
             return next;
           });
-        } else if (nextConvKey && nextConvKey !== targetDraftKey) {
-          setDrafts((prev) => {
-            const remaining = prev[targetDraftKey] ?? "";
-            const next = { ...prev };
-            delete next[targetDraftKey];
-            if (remaining.length > 0) {
-              next[nextConvKey] = remaining;
-            }
-            return next;
-          });
-          draftRevisionsRef.current[nextConvKey] =
-            (draftRevisionsRef.current[nextConvKey] ?? 0) + 1;
         }
       }
 
@@ -658,7 +695,7 @@ export function MessagesWorkspace({
                       variant="outline"
                       onClick={() => {
                         setNewDmOpen(false);
-                        router.push(`/messages?to=${m.id}`);
+                        router.push(`/messages?to=${encodeURIComponent(m.id)}`);
                       }}
                       className="min-h-11 justify-between"
                     >
@@ -836,14 +873,25 @@ export function MessagesWorkspace({
             <p className="text-sm text-destructive">
               Could not load this conversation right now.
             </p>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => void threadQuery.refetch()}
-              className="min-h-11"
-            >
-              Retry
-            </Button>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void threadQuery.refetch()}
+                className="min-h-11"
+              >
+                Retry
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => router.push("/messages")}
+                className="min-h-11"
+              >
+                <ArrowLeft className="size-4" />
+                Back to conversations
+              </Button>
+            </div>
           </CardContent>
         ) : !counterpart ? (
           <CardContent className="flex flex-1 items-center justify-center py-12 text-center text-sm text-muted-foreground">

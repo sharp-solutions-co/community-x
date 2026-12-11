@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { ReportDialog } from "@/components/moderation/report-dialog";
 import { UserAvatar } from "@/components/user-avatar";
+import { formatRoleLabel } from "@/lib/post-theme";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -44,6 +45,7 @@ function formatCommentDate(iso: string, timeZone?: string) {
 export function CommentsSection({
   postId,
   initialPage,
+  initialTotalCount,
   currentUserId,
   canModerate,
   canComment = true,
@@ -51,6 +53,7 @@ export function CommentsSection({
 }: {
   postId: string;
   initialPage: CommentsPageResult;
+  initialTotalCount?: number;
   currentUserId: string | null;
   canModerate: boolean;
   canComment?: boolean;
@@ -77,6 +80,8 @@ export function CommentsSection({
   );
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -90,9 +95,10 @@ export function CommentsSection({
   }, []);
 
   const query = useInfiniteQuery<CommentsPageResult>({
-    queryKey: ["comments", postId],
+    queryKey: ["comments", postId, currentUserId ?? "anon"],
     initialPageParam: null as string | null,
     initialData: { pages: [initialPage], pageParams: [null] },
+    staleTime: 0,
     queryFn: async ({ pageParam }) => {
       const params = new URLSearchParams();
       if (typeof pageParam === "string" && pageParam.length > 0) {
@@ -226,6 +232,7 @@ export function CommentsSection({
   }
 
   async function handleDelete(commentId: string) {
+    setDeletingId(commentId);
     try {
       const result = await deleteCommentAction(commentId);
       if (!result.ok) {
@@ -233,20 +240,27 @@ export function CommentsSection({
         return;
       }
       toast.success("Comment deleted.");
+      setConfirmDeleteId(null);
       await queryClient.invalidateQueries({ queryKey: ["comments", postId] });
       await queryClient.invalidateQueries({ queryKey: ["posts"] });
       router.refresh();
     } catch {
       toast.error("Could not delete comment.");
+    } finally {
+      setDeletingId(null);
     }
   }
+
+  const displayCount = Math.max(initialTotalCount ?? 0, comments.length);
 
   return (
     <section id="comments" aria-labelledby="comments-heading">
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">
-            <h2 id="comments-heading">Comments ({comments.length})</h2>
+            <h2 id="comments-heading" className="tabular-nums">
+              Comments ({displayCount})
+            </h2>
           </CardTitle>
         </CardHeader>
 
@@ -336,7 +350,11 @@ export function CommentsSection({
 
                 <Button
                   type="submit"
-                  disabled={submitting || uploading}
+                  disabled={
+                    submitting ||
+                    uploading ||
+                    (!body.trim() && !uploadedImage)
+                  }
                   className="min-h-11 w-full sm:w-auto"
                 >
                   <Send data-icon="inline-start" />
@@ -366,93 +384,121 @@ export function CommentsSection({
               No comments yet. Be the first to reply.
             </p>
           ) : (
-            <ul className="flex flex-col gap-4" aria-live="polite">
+            <ul className="divide-y divide-border/60" aria-live="polite">
               {comments.map((comment) => {
                 const canDelete =
                   currentUserId === comment.author.id || canModerate;
+                const isConfirmingDelete = confirmDeleteId === comment.id;
                 return (
                   <li
                     key={comment.id}
-                    className="flex flex-col gap-2 rounded-xl border bg-muted/25 p-3.5"
+                    className="flex gap-3 py-4 first:pt-0 last:pb-0"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-2.5">
-                        <UserAvatar
-                          userId={comment.author.id}
-                          name={comment.author.name}
-                          image={comment.author.image}
-                          size="sm"
-                        />
-                        <span className="text-sm font-semibold">
-                          {comment.author.name}
-                        </span>
-                        {comment.author.role !== "USER" && (
-                          <Badge variant="outline" className="text-[11px]">
-                            {comment.author.role}
-                          </Badge>
-                        )}
-                        <time
-                          dateTime={comment.createdAt}
-                          className="text-xs text-muted-foreground"
-                        >
-                          {formatCommentDate(comment.createdAt, timeZone)}
-                        </time>
-                      </div>
-
-                      <div className="flex items-center gap-1">
-                        {canComment &&
-                          currentUserId &&
-                          currentUserId !== comment.author.id && (
-                            <ReportDialog
-                              targetType="comment"
-                              targetId={comment.id}
-                              iconOnly
-                            />
+                    <UserAvatar
+                      userId={comment.author.id}
+                      name={comment.author.name}
+                      image={comment.author.image}
+                      size="sm"
+                      className="mt-0.5"
+                    />
+                    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-semibold">
+                            {comment.author.name}
+                          </span>
+                          {comment.author.role !== "USER" && (
+                            <Badge variant="outline" className="text-[10px]">
+                              {formatRoleLabel(comment.author.role)}
+                            </Badge>
                           )}
-                        {canDelete && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => void handleDelete(comment.id)}
-                            aria-label="Delete comment"
-                            className="min-h-11 min-w-11 text-muted-foreground hover:text-destructive"
+                          <time
+                            dateTime={comment.createdAt}
+                            className="text-xs text-muted-foreground"
                           >
-                            <Trash2 />
-                          </Button>
-                        )}
+                            {formatCommentDate(comment.createdAt, timeZone)}
+                          </time>
+                        </div>
+
+                        <div className="flex items-center gap-1">
+                          {canComment &&
+                            currentUserId &&
+                            currentUserId !== comment.author.id && (
+                              <ReportDialog
+                                targetType="comment"
+                                targetId={comment.id}
+                                iconOnly
+                              />
+                            )}
+                          {canDelete &&
+                            (isConfirmingDelete ? (
+                              <div className="flex items-center gap-1">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="destructive"
+                                  disabled={deletingId === comment.id}
+                                  onClick={() => void handleDelete(comment.id)}
+                                  className="min-h-11"
+                                >
+                                  Delete
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="ghost"
+                                  disabled={deletingId === comment.id}
+                                  onClick={() => setConfirmDeleteId(null)}
+                                  className="min-h-11"
+                                >
+                                  Cancel
+                                </Button>
+                              </div>
+                            ) : (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => setConfirmDeleteId(comment.id)}
+                                aria-label="Delete comment"
+                                className="min-h-11 min-w-11 text-muted-foreground hover:text-destructive"
+                              >
+                                <Trash2 />
+                              </Button>
+                            ))}
+                        </div>
                       </div>
+
+                      {comment.body && (
+                        <LinkifiedText
+                          text={comment.body}
+                          className="whitespace-pre-line text-sm leading-relaxed text-foreground"
+                        />
+                      )}
+
+                      {comment.externalUrl && isSafeHttpUrl(comment.externalUrl) && (
+                        <a
+                          href={comment.externalUrl}
+                          target="_blank"
+                          rel="noopener noreferrer nofollow ugc"
+                          className="inline-flex min-h-11 w-fit items-center break-all text-sm font-medium text-primary underline underline-offset-4"
+                        >
+                          {formatUrlDisplay(comment.externalUrl)}
+                        </a>
+                      )}
+
+                      {comment.imageUrl && (
+                        <img
+                          src={comment.imageUrl}
+                          alt={`Attachment by ${comment.author.name}`}
+                          width={comment.imageWidth ?? 800}
+                          height={comment.imageHeight ?? 600}
+                          loading="lazy"
+                          decoding="async"
+                          className="max-h-72 w-fit rounded-xl border object-contain"
+                        />
+                      )}
                     </div>
-
-                    {comment.body && (
-                      <LinkifiedText
-                        text={comment.body}
-                        className="whitespace-pre-line text-sm text-foreground"
-                      />
-                    )}
-
-                    {comment.externalUrl && isSafeHttpUrl(comment.externalUrl) && (
-                      <a
-                        href={comment.externalUrl}
-                        target="_blank"
-                        rel="noopener noreferrer nofollow ugc"
-                        className="inline-flex min-h-11 w-fit items-center break-all text-sm font-medium text-primary underline underline-offset-4"
-                      >
-                        {formatUrlDisplay(comment.externalUrl)}
-                      </a>
-                    )}
-
-                    {comment.imageUrl && (
-                      <img
-                        src={comment.imageUrl}
-                        alt={`Attachment by ${comment.author.name}`}
-                        width={comment.imageWidth ?? 800}
-                        height={comment.imageHeight ?? 600}
-                        loading="lazy"
-                        decoding="async"
-                        className="max-h-72 w-fit rounded-lg border object-contain"
-                      />
-                    )}
                   </li>
                 );
               })}

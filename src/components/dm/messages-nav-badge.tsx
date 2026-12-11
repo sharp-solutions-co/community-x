@@ -9,6 +9,20 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+class AuthStoppedError extends Error {}
+
+async function fetchUnreadDmCount(): Promise<{ unreadCount: number }> {
+  const res = await fetch("/api/messages?unreadOnly=1", {
+    cache: "no-store",
+  });
+  if (res.status === 401 || res.status === 403) {
+    throw new AuthStoppedError("Session unauthorized");
+  }
+  if (!res.ok) throw new Error("Failed to fetch unread count.");
+  const data = (await res.json()) as { unreadCount?: number };
+  return { unreadCount: data.unreadCount ?? 0 };
+}
+
 export function DmUnreadSync({
   userId,
   initialCount,
@@ -21,18 +35,22 @@ export function DmUnreadSync({
   const queryClient = useQueryClient();
   const [sseConnected, setSseConnected] = useState(false);
 
+  useEffect(() => {
+    queryClient.setQueryData(["dm", "unread-count", userId], {
+      unreadCount: initialCount,
+    });
+  }, [queryClient, userId, initialCount]);
+
   useQuery<{ unreadCount: number }>({
     queryKey: ["dm", "unread-count", userId],
     initialData: { unreadCount: initialCount },
-    queryFn: async () => {
-      const res = await fetch("/api/messages?unreadOnly=1", {
-        cache: "no-store",
-      });
-      if (!res.ok) throw new Error("Failed to fetch unread count.");
-      const data = (await res.json()) as { unreadCount?: number };
-      return { unreadCount: data.unreadCount ?? 0 };
+    queryFn: fetchUnreadDmCount,
+    retry: (_failureCount, error) => !(error instanceof AuthStoppedError),
+    refetchInterval: (query) => {
+      if (isOnMessagesPage) return false;
+      if (query.state.error instanceof AuthStoppedError) return false;
+      return sseConnected ? 30_000 : 20_000;
     },
-    refetchInterval: isOnMessagesPage ? false : sseConnected ? 30_000 : 20_000,
     refetchOnWindowFocus: !isOnMessagesPage,
   });
 
@@ -41,11 +59,37 @@ export function DmUnreadSync({
       return;
     }
 
+    let cancelled = false;
     const source = new EventSource("/api/messages/stream");
 
-    const onOpen = () => setSseConnected(true);
-    const onError = () => setSseConnected(false);
+    const onOpen = () => {
+      if (cancelled) return;
+      setSseConnected(true);
+      void queryClient.invalidateQueries({
+        queryKey: ["dm", "unread-count", userId],
+      });
+    };
+
+    const onError = async () => {
+      if (cancelled) return;
+      setSseConnected(false);
+      try {
+        const res = await fetch("/api/messages?unreadOnly=1", {
+          cache: "no-store",
+        });
+        if (res.status === 401 || res.status === 403) {
+          source.close();
+          queryClient.setQueryData(["dm", "unread-count", userId], {
+            unreadCount: 0,
+          });
+        }
+      } catch {
+        setSseConnected(false);
+      }
+    };
+
     const onDm = () => {
+      if (cancelled) return;
       void queryClient.invalidateQueries({
         queryKey: ["dm", "unread-count", userId],
       });
@@ -56,6 +100,8 @@ export function DmUnreadSync({
     source.addEventListener("dm", onDm);
 
     return () => {
+      cancelled = true;
+      setSseConnected(false);
       source.removeEventListener("open", onOpen);
       source.removeEventListener("error", onError);
       source.removeEventListener("dm", onDm);
@@ -70,6 +116,7 @@ export function useUnreadDmCount(userId: string, initialCount: number): number {
   const query = useQuery<{ unreadCount: number }>({
     queryKey: ["dm", "unread-count", userId],
     initialData: { unreadCount: initialCount },
+    queryFn: fetchUnreadDmCount,
     enabled: false,
   });
 
@@ -92,14 +139,20 @@ export function MessagesNavBadge({
       href="/messages"
       aria-current={isActive ? "page" : undefined}
       className={cn(
-        buttonVariants({ variant: isActive ? "secondary" : "ghost" }),
-        "min-h-11 gap-1.5 rounded-full px-3.5",
-        isActive && "font-semibold"
+        buttonVariants({ variant: "ghost" }),
+        "h-10 gap-1.5 rounded-full px-4 pointer-coarse:h-11",
+        isActive
+          ? "bg-accent font-semibold text-accent-foreground hover:bg-accent"
+          : "text-muted-foreground hover:text-foreground"
       )}
     >
       <MessageCircle className="size-4" />
       <span>Messages</span>
-      {count > 0 && <Badge variant="default">{count}</Badge>}
+      {count > 0 && (
+        <Badge variant="default" className="tabular-nums">
+          {count}
+        </Badge>
+      )}
     </Link>
   );
 }

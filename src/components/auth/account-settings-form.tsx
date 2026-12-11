@@ -3,7 +3,6 @@
 import {
   AlertCircle,
   Camera,
-  CheckCircle2,
   Loader2,
   Save,
   Trash2,
@@ -16,26 +15,18 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   Field,
   FieldContent,
   FieldDescription,
   FieldError,
-  FieldGroup,
   FieldLabel,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { UserAvatar } from "@/components/user-avatar";
+import { formatRoleLabel } from "@/lib/post-theme";
 import {
   type ActionState,
   removeAvatarAction,
@@ -67,18 +58,22 @@ export function AccountSettingsForm({
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [name, setName] = useState(initialName);
+  const [savedName, setSavedName] = useState(initialName);
   const [avatarOverride, setAvatarOverride] = useState<string | null | undefined>(
     undefined
   );
   const avatarUrl =
     avatarOverride !== undefined ? avatarOverride : initialImage;
   const [avatarBusy, setAvatarBusy] = useState(false);
+  const [confirmRemoveAvatar, setConfirmRemoveAvatar] = useState(false);
   const [draftPublicPhone, setDraftPublicPhone] = useState<boolean | null>(null);
   const [state, formAction, pending] = useActionState(
     async (prevState: ActionState, formData: FormData) => {
+      const submittedName = String(formData.get("name") ?? "").trim();
       const submittedPublic = formData.get("phoneVisibility") === "public";
       const result = await updateAccountAction(prevState, formData);
       if (result.success) {
+        if (submittedName) setSavedName(submittedName);
         setDraftPublicPhone((current) =>
           current === submittedPublic ? null : current
         );
@@ -94,6 +89,8 @@ export function AccountSettingsForm({
   const isPublicPhone = draftPublicPhone ?? savedPublicPhone;
   const visibilityChanged =
     draftPublicPhone !== null && draftPublicPhone !== savedPublicPhone;
+  const nameChanged = name.trim() !== savedName.trim();
+  const isDirty = nameChanged || visibilityChanged;
 
   useEffect(() => {
     if (state.success && state.savedAt) {
@@ -135,6 +132,7 @@ export function AccountSettingsForm({
       }
 
       setAvatarOverride(result.image);
+      setConfirmRemoveAvatar(false);
       toast.success("Profile photo updated.");
       router.refresh();
     } catch {
@@ -153,6 +151,7 @@ export function AccountSettingsForm({
         return;
       }
       setAvatarOverride(null);
+      setConfirmRemoveAvatar(false);
       toast.success("Profile photo removed.");
       router.refresh();
     } catch {
@@ -163,36 +162,17 @@ export function AccountSettingsForm({
   }
 
   return (
-    <div className="flex w-full max-w-2xl flex-col gap-5">
+    <div className="flex w-full flex-col gap-6">
       <Card>
-        <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <CardTitle className="text-xl">Profile & Identity</CardTitle>
-            <Badge variant="secondary">{role}</Badge>
-          </div>
-          <CardDescription>
-            Your photo and display name appear on posts, comments, messages, and your family tree.
-          </CardDescription>
-        </CardHeader>
-
-        <CardContent className="flex flex-col gap-6">
-          <div className="flex flex-col gap-4 rounded-xl border bg-muted/30 p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-4">
+        <CardContent className="flex flex-col items-center gap-4 pt-6 text-center sm:flex-row sm:items-center sm:justify-between sm:text-left">
+          <div className="flex flex-col items-center gap-4 sm:flex-row">
+            <div className="relative">
               <UserAvatar
                 userId={userId}
                 name={name || initialName}
                 image={avatarUrl}
                 size="xl"
               />
-              <div className="flex flex-col gap-1">
-                <span className="text-sm font-semibold">Profile photo</span>
-                <p className="text-xs text-muted-foreground">
-                  JPEG, PNG, or WebP up to 5 MB. Cropped to square automatically.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
               <input
                 ref={fileInputRef}
                 type="file"
@@ -202,142 +182,195 @@ export function AccountSettingsForm({
                 className="sr-only"
                 aria-label="Upload profile photo"
               />
-              <Button
+              <button
                 type="button"
-                variant="outline"
                 disabled={avatarBusy}
                 onClick={() => fileInputRef.current?.click()}
-                className="min-h-11 gap-1.5"
+                aria-label={avatarUrl ? "Change profile photo" : "Upload profile photo"}
+                className="absolute -bottom-1 -right-1 inline-flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm ring-4 ring-card transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {avatarBusy ? (
                   <Loader2 className="size-4 animate-spin" />
                 ) : (
                   <Camera className="size-4" />
                 )}
-                <span>{avatarUrl ? "Change photo" : "Upload photo"}</span>
-              </Button>
-              {avatarUrl && (
+              </button>
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
+                <span className="font-heading text-lg font-semibold">
+                  {name || initialName}
+                </span>
+                <Badge variant="secondary">{formatRoleLabel(role)}</Badge>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-muted-foreground sm:justify-start">
+                <span className="font-mono">{phoneNumber}</span>
+                <Badge variant={phoneNumberVerified ? "outline" : "secondary"}>
+                  {phoneNumberVerified ? "Verified" : "Unverified (v1)"}
+                </Badge>
+              </div>
+            </div>
+          </div>
+
+          {avatarUrl && (
+            <div className="flex items-center gap-2">
+              {confirmRemoveAvatar ? (
+                <>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="destructive"
+                    disabled={avatarBusy}
+                    onClick={() => void handleRemoveAvatar()}
+                  >
+                    Confirm remove
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={avatarBusy}
+                    onClick={() => setConfirmRemoveAvatar(false)}
+                  >
+                    Cancel
+                  </Button>
+                </>
+              ) : (
                 <Button
                   type="button"
+                  size="sm"
                   variant="ghost"
                   disabled={avatarBusy}
-                  onClick={() => void handleRemoveAvatar()}
-                  className="min-h-11 gap-1.5 text-destructive hover:text-destructive"
+                  onClick={() => setConfirmRemoveAvatar(true)}
+                  className="gap-1.5 text-destructive hover:text-destructive"
                 >
                   <Trash2 className="size-4" />
-                  <span>Remove</span>
+                  <span>Remove photo</span>
                 </Button>
               )}
             </div>
-          </div>
+          )}
+        </CardContent>
+      </Card>
 
-          <div className="flex flex-col gap-2 rounded-xl border bg-muted/30 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-sm font-medium">Registered phone</span>
-              <Badge variant={phoneNumberVerified ? "default" : "outline"}>
-                {phoneNumberVerified ? "Verified" : "Unverified (v1)"}
-              </Badge>
-            </div>
-            <p className="font-mono text-sm">{phoneNumber}</p>
-          </div>
+      <form action={formAction} noValidate className="flex flex-col gap-5">
+        {state.error && (
+          <Alert variant="destructive">
+            <AlertCircle />
+            <AlertTitle>Update failed</AlertTitle>
+            <AlertDescription>{state.error}</AlertDescription>
+          </Alert>
+        )}
 
-          <form action={formAction} noValidate className="flex flex-col gap-5">
-            {state.error && (
-              <Alert variant="destructive">
-                <AlertCircle />
-                <AlertTitle>Update failed</AlertTitle>
-                <AlertDescription>{state.error}</AlertDescription>
-              </Alert>
-            )}
+        <input
+          type="hidden"
+          name="phoneVisibility"
+          value={isPublicPhone ? "public" : "private"}
+        />
+        <input
+          type="hidden"
+          name="visibilityChanged"
+          value={visibilityChanged ? "true" : "false"}
+        />
 
-            {state.success && (
-              <Alert>
-                <CheckCircle2 />
-                <AlertTitle>Saved</AlertTitle>
-                <AlertDescription>{state.success}</AlertDescription>
-              </Alert>
-            )}
+        <div className="flex flex-col gap-2">
+          <p className="px-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Profile &amp; Privacy
+          </p>
+          <Card className="py-0">
+            <CardContent className="divide-y divide-border/60 px-0">
+              <div className="p-5">
+                <Field data-invalid={Boolean(state.fieldErrors?.name)}>
+                  <FieldLabel htmlFor="account-name">Display name</FieldLabel>
+                  <Input
+                    id="account-name"
+                    name="name"
+                    type="text"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    aria-invalid={Boolean(state.fieldErrors?.name)}
+                    aria-describedby={
+                      state.fieldErrors?.name ? "account-name-error" : undefined
+                    }
+                    className="min-h-11 text-base sm:text-sm"
+                    required
+                  />
+                  {state.fieldErrors?.name && (
+                    <FieldError id="account-name-error">
+                      {state.fieldErrors.name}
+                    </FieldError>
+                  )}
+                </Field>
+              </div>
 
-            <input
-              type="hidden"
-              name="phoneVisibility"
-              value={isPublicPhone ? "public" : "private"}
-            />
-            <input
-              type="hidden"
-              name="visibilityChanged"
-              value={visibilityChanged ? "true" : "false"}
-            />
+              <div className="p-5">
+                <Field orientation="horizontal">
+                  <FieldContent>
+                    <FieldLabel htmlFor="account-phone-visibility">
+                      Public phone number
+                    </FieldLabel>
+                    <FieldDescription>
+                      {isPublicPhone
+                        ? "Visible to all community members."
+                        : "Private: visible only to connected family members and admins."}
+                    </FieldDescription>
+                  </FieldContent>
+                  <Switch
+                    id="account-phone-visibility"
+                    checked={isPublicPhone}
+                    disabled={pending}
+                    onCheckedChange={(checked) => setDraftPublicPhone(checked)}
+                  />
+                </Field>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
 
-            <FieldGroup>
-              <Field data-invalid={Boolean(state.fieldErrors?.name)}>
-                <FieldLabel htmlFor="account-name">Display name</FieldLabel>
-                <Input
-                  id="account-name"
-                  name="name"
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  aria-invalid={Boolean(state.fieldErrors?.name)}
-                  aria-describedby={
-                    state.fieldErrors?.name ? "account-name-error" : undefined
-                  }
-                  className="min-h-11 text-base sm:text-sm"
-                  required
-                />
-                {state.fieldErrors?.name && (
-                  <FieldError id="account-name-error">
-                    {state.fieldErrors.name}
-                  </FieldError>
-                )}
-              </Field>
-
-              <Field orientation="horizontal" className="rounded-xl border p-4">
-                <FieldContent>
-                  <FieldLabel htmlFor="account-phone-visibility">
-                    Public phone number
-                  </FieldLabel>
-                  <FieldDescription>
-                    {isPublicPhone
-                      ? "Visible to all community members."
-                      : "Private: visible only to connected family members and admins."}
-                  </FieldDescription>
-                </FieldContent>
-                <Switch
-                  id="account-phone-visibility"
-                  checked={isPublicPhone}
-                  disabled={pending}
-                  onCheckedChange={(checked) => setDraftPublicPhone(checked)}
-                />
-              </Field>
-            </FieldGroup>
-
+        {isDirty && (
+          <div className="flex justify-end">
             <Button type="submit" disabled={pending} className="min-h-11 w-full sm:w-fit">
               <Save data-icon="inline-start" />
               {pending ? "Saving..." : "Save changes"}
             </Button>
-          </form>
+          </div>
+        )}
+      </form>
 
-          <Separator />
-
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1">
-              <span className="text-sm font-medium">Appearance</span>
+      <div className="flex flex-col gap-2">
+        <p className="px-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          Appearance
+        </p>
+        <Card className="py-0">
+          <CardContent className="flex flex-col gap-3 p-5">
+            <div className="flex flex-col gap-0.5">
+              <span className="text-sm font-medium">Theme</span>
               <p className="text-xs text-muted-foreground">
                 Choose how Community X looks on this device.
               </p>
             </div>
             <ThemeToggle variant="segmented" />
-          </div>
-        </CardContent>
+          </CardContent>
+        </Card>
+      </div>
 
-        <CardFooter className="flex items-center justify-between border-t pt-4">
-          <span className="text-xs text-muted-foreground">
-            Signed in on this device
-          </span>
-          <SignOutButton />
-        </CardFooter>
-      </Card>
+      <div className="flex flex-col gap-2">
+        <p className="px-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          Session
+        </p>
+        <Card className="py-0">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 p-5">
+            <div className="flex flex-col gap-0.5">
+              <span className="text-sm font-medium">Signed in on this device</span>
+              <span className="text-xs text-muted-foreground">
+                End your current session on this browser.
+              </span>
+            </div>
+            <SignOutButton />
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

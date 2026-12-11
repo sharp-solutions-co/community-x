@@ -1,7 +1,9 @@
+import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ModerationWorkspace } from "@/components/moderation/moderation-workspace";
+import { PageHeader } from "@/components/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { auth } from "@/lib/auth";
 import { isActivelyBanned, isModeratorOrAdmin } from "@/lib/permissions";
@@ -103,6 +105,10 @@ async function ModerationContent({
   );
 }
 
+export const metadata: Metadata = {
+  title: "Moderation",
+};
+
 export default function ModerationPage({
   searchParams,
 }: {
@@ -116,13 +122,21 @@ export default function ModerationPage({
   }>;
 }) {
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 py-6">
+    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
+      <PageHeader
+        title="Moderation Console"
+        description="Review pending submissions, resolve community reports, manage suspensions, and inspect audit logs."
+      />
       <Suspense
         fallback={
           <div className="flex flex-col gap-4">
-            <Skeleton className="h-24 w-full rounded-xl" />
-            <Skeleton className="h-12 w-full rounded-xl" />
-            <Skeleton className="h-64 w-full rounded-xl" />
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <Skeleton className="h-22 rounded-2xl" />
+              <Skeleton className="h-22 rounded-2xl" />
+              <Skeleton className="h-22 rounded-2xl" />
+              <Skeleton className="h-22 rounded-2xl" />
+            </div>
+            <Skeleton className="h-64 w-full rounded-2xl" />
           </div>
         }
       >

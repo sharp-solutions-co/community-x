@@ -71,7 +71,7 @@ export function LoginForm({ nextPath = null }: { nextPath?: string | null }) {
 
       queryClient.clear();
       toast.success("Welcome back.");
-      router.push(getSafeReturnPath(nextPath) ?? "/account");
+      router.push(getSafeReturnPath(nextPath) ?? "/");
       router.refresh();
     } catch {
       setFormError("Unable to sign in right now. Please try again.");

@@ -28,16 +28,21 @@ export function DesktopNavLinks({
   const isFamily = pathname.startsWith("/family");
   const isMod = pathname.startsWith("/moderation");
 
+  const linkClass = (active: boolean) =>
+    cn(
+      buttonVariants({ variant: "ghost" }),
+      "h-10 gap-1.5 rounded-full px-4 pointer-coarse:h-11",
+      active
+        ? "bg-accent font-semibold text-accent-foreground hover:bg-accent"
+        : "text-muted-foreground hover:text-foreground"
+    );
+
   return (
     <div className="hidden items-center gap-1 md:flex">
       <Link
         href="/"
         aria-current={isFeed ? "page" : undefined}
-        className={cn(
-          buttonVariants({ variant: isFeed ? "secondary" : "ghost" }),
-          "min-h-11 gap-1.5 rounded-full px-3.5",
-          isFeed && "font-semibold"
-        )}
+        className={linkClass(isFeed)}
       >
         <Home className="size-4" />
         <span>Feed</span>
@@ -48,18 +53,16 @@ export function DesktopNavLinks({
       )}
 
       <Link
-        href="/family"
+        href={pendingFamilyCount > 0 ? "/family?tab=requests" : "/family"}
         aria-current={isFamily ? "page" : undefined}
-        className={cn(
-          buttonVariants({ variant: isFamily ? "secondary" : "ghost" }),
-          "min-h-11 gap-1.5 rounded-full px-3.5",
-          isFamily && "font-semibold"
-        )}
+        className={linkClass(isFamily)}
       >
         <Users className="size-4" />
         <span>Family</span>
         {pendingFamilyCount > 0 && (
-          <Badge variant="default">{pendingFamilyCount}</Badge>
+          <Badge variant="default" className="tabular-nums">
+            {pendingFamilyCount}
+          </Badge>
         )}
       </Link>
 
@@ -67,16 +70,14 @@ export function DesktopNavLinks({
         <Link
           href="/moderation"
           aria-current={isMod ? "page" : undefined}
-          className={cn(
-            buttonVariants({ variant: isMod ? "secondary" : "ghost" }),
-            "min-h-11 gap-1.5 rounded-full px-3.5",
-            isMod && "font-semibold"
-          )}
+          className={linkClass(isMod)}
         >
           <ShieldCheck className="size-4" />
           <span>Moderation</span>
           {totalModCount > 0 && (
-            <Badge variant="destructive">{totalModCount}</Badge>
+            <Badge variant="destructive" className="tabular-nums">
+              {totalModCount}
+            </Badge>
           )}
         </Link>
       )}

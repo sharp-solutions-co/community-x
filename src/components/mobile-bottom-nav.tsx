@@ -7,6 +7,57 @@ import { useUnreadDmCount } from "@/components/dm/messages-nav-badge";
 import { UserAvatar } from "@/components/user-avatar";
 import { cn } from "@/lib/utils";
 
+function NavItem({
+  href,
+  active,
+  icon,
+  label,
+  badgeCount = 0,
+  badgeTone = "primary",
+}: {
+  href: string;
+  active: boolean;
+  icon: React.ReactNode;
+  label: string;
+  badgeCount?: number;
+  badgeTone?: "primary" | "danger";
+}) {
+  return (
+    <Link
+      href={href}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "relative flex h-16 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        active
+          ? "font-semibold text-foreground"
+          : "text-muted-foreground hover:text-foreground"
+      )}
+    >
+      <span
+        className={cn(
+          "relative flex h-8 w-14 items-center justify-center rounded-full transition-colors",
+          active && "bg-accent text-accent-foreground"
+        )}
+      >
+        {icon}
+        {badgeCount > 0 && (
+          <span
+            className={cn(
+              "absolute right-1.5 top-0.5 inline-flex min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold leading-4 tabular-nums",
+              badgeTone === "danger"
+                ? "bg-red-600 text-white"
+                : "bg-primary text-primary-foreground"
+            )}
+          >
+            {badgeCount > 99 ? "99+" : badgeCount}
+          </span>
+        )}
+      </span>
+      <span className="truncate">{label}</span>
+    </Link>
+  );
+}
+
 export function MobileBottomNav({
   userId,
   userName,
@@ -38,109 +89,59 @@ export function MobileBottomNav({
   return (
     <nav
       aria-label="Mobile navigation"
-      className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/85 pb-[env(safe-area-inset-bottom)] md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-border/60 bg-background/95 shadow-[0_-4px_20px_-12px_oklch(0_0_0/0.15)] backdrop-blur-xl supports-[backdrop-filter]:bg-background/85 pb-[env(safe-area-inset-bottom)] md:hidden"
     >
-      <div className="mx-auto flex max-w-lg items-stretch justify-around px-1 py-1">
-        <Link
+      <div className="mx-auto flex max-w-lg items-stretch justify-around px-1">
+        <NavItem
           href="/"
-          aria-current={isFeed ? "page" : undefined}
-          className={cn(
-            "relative flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-2 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            isFeed
-              ? "text-primary font-semibold"
-              : "text-muted-foreground hover:text-foreground"
-          )}
-        >
-          <Home className="size-5" />
-          <span>Feed</span>
-        </Link>
+          active={isFeed}
+          icon={<Home className="size-5" />}
+          label="Feed"
+        />
 
         {!isBanned && (
-          <Link
+          <NavItem
             href="/messages"
-            aria-current={isMessages ? "page" : undefined}
-            className={cn(
-              "relative flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-2 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              isMessages
-                ? "text-primary font-semibold"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-          >
-            <div className="relative">
-              <MessageCircle className="size-5" />
-              {unreadDmCount > 0 && (
-                <span className="absolute -right-2 -top-1.5 inline-flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold leading-4 text-primary-foreground">
-                  {unreadDmCount > 99 ? "99+" : unreadDmCount}
-                </span>
-              )}
-            </div>
-            <span>Messages</span>
-          </Link>
+            active={isMessages}
+            icon={<MessageCircle className="size-5" />}
+            label="Messages"
+            badgeCount={unreadDmCount}
+          />
         )}
 
-        <Link
-          href="/family"
-          aria-current={isFamily ? "page" : undefined}
-          className={cn(
-            "relative flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-2 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            isFamily
-              ? "text-primary font-semibold"
-              : "text-muted-foreground hover:text-foreground"
-          )}
-        >
-          <div className="relative">
-            <Users className="size-5" />
-            {pendingFamilyCount > 0 && (
-              <span className="absolute -right-2 -top-1.5 inline-flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold leading-4 text-primary-foreground">
-                {pendingFamilyCount > 99 ? "99+" : pendingFamilyCount}
-              </span>
-            )}
-          </div>
-          <span>Family</span>
-        </Link>
+        <NavItem
+          href={pendingFamilyCount > 0 ? "/family?tab=requests" : "/family"}
+          active={isFamily}
+          icon={<Users className="size-5" />}
+          label="Family"
+          badgeCount={pendingFamilyCount}
+        />
 
         {canMod && (
-          <Link
+          <NavItem
             href="/moderation"
-            aria-current={isMod ? "page" : undefined}
-            className={cn(
-              "relative flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-2 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              isMod
-                ? "text-primary font-semibold"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-          >
-            <div className="relative">
-              <ShieldCheck className="size-5" />
-              {totalModCount > 0 && (
-                <span className="absolute -right-2 -top-1.5 inline-flex min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold leading-4 text-white">
-                  {totalModCount > 99 ? "99+" : totalModCount}
-                </span>
-              )}
-            </div>
-            <span>Mod</span>
-          </Link>
+            active={isMod}
+            icon={<ShieldCheck className="size-5" />}
+            label="Mod"
+            badgeCount={totalModCount}
+            badgeTone="danger"
+          />
         )}
 
-        <Link
+        <NavItem
           href="/account"
-          aria-current={isAccount ? "page" : undefined}
-          className={cn(
-            "relative flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-2 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            isAccount
-              ? "text-primary font-semibold"
-              : "text-muted-foreground hover:text-foreground"
-          )}
-        >
-          <UserAvatar
-            userId={userId}
-            name={userName}
-            image={userImage}
-            size="xs"
-            className={cn(isAccount && "ring-2 ring-primary")}
-          />
-          <span>Account</span>
-        </Link>
+          active={isAccount}
+          icon={
+            <UserAvatar
+              userId={userId}
+              name={userName}
+              image={userImage}
+              size="xs"
+              className={cn(isAccount && "ring-2 ring-primary")}
+            />
+          }
+          label="Account"
+        />
       </div>
     </nav>
   );

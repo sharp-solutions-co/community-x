@@ -1,8 +1,8 @@
-import { Sparkles } from "lucide-react";
+import { UsersRound } from "lucide-react";
 import { headers } from "next/headers";
 import Link from "next/link";
-import { MobileBottomNav } from "@/components/mobile-bottom-nav";
 import { DmUnreadSync } from "@/components/dm/messages-nav-badge";
+import { MobileBottomNav } from "@/components/mobile-bottom-nav";
 import { DesktopNavLinks } from "@/components/nav-links";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Badge } from "@/components/ui/badge";
@@ -10,6 +10,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { UserAvatar } from "@/components/user-avatar";
 import { auth } from "@/lib/auth";
 import { isActivelyBanned, isModeratorOrAdmin } from "@/lib/permissions";
+import { formatRoleLabel } from "@/lib/post-theme";
 import { cn } from "@/lib/utils";
 import { getUnreadDmCount } from "@/modules/dm/queries";
 import { getPendingFamilyRequestCount } from "@/modules/family/queries";
@@ -51,15 +52,15 @@ export async function SiteHeader() {
           initialCount={unreadDmCount}
         />
       )}
-      <header className="sticky top-0 z-40 border-b bg-background/90 backdrop-blur supports-[backdrop-filter]:bg-background/75">
-        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-3 px-4 md:h-16">
-          <div className="flex items-center gap-4">
+      <header className="sticky top-0 z-40 border-b border-border/60 bg-background/80 backdrop-blur-xl supports-[backdrop-filter]:bg-background/75">
+        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-2 px-4 sm:px-6 md:h-16">
+          <div className="flex items-center gap-5">
             <Link
               href="/"
-              className="inline-flex min-h-11 items-center gap-2.5 rounded-lg text-base font-bold tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex min-h-11 items-center gap-2.5 rounded-xl font-heading text-lg font-bold tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs">
-                <Sparkles className="size-4" aria-hidden="true" />
+              <span className="flex size-9 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-chart-1 text-primary-foreground shadow-xs ring-1 ring-inset ring-white/20">
+                <UsersRound className="size-4" aria-hidden="true" />
               </span>
               <span>Community X</span>
             </Link>
@@ -85,9 +86,10 @@ export async function SiteHeader() {
             {session ? (
               <Link
                 href="/account"
+                aria-label={`Account: ${session.user.name}`}
                 className={cn(
                   buttonVariants({ variant: "ghost" }),
-                  "min-h-11 gap-2 rounded-full pl-1.5 pr-3"
+                  "h-11 gap-2 rounded-full p-1 md:pl-1.5 md:pr-3"
                 )}
               >
                 <UserAvatar
@@ -96,12 +98,12 @@ export async function SiteHeader() {
                   image={!isBanned ? session.user.image : null}
                   size="sm"
                 />
-                <span className="max-w-28 truncate text-sm font-medium sm:max-w-40">
+                <span className="hidden max-w-36 truncate text-sm font-medium md:inline">
                   {session.user.name}
                 </span>
                 {session.user.role && session.user.role !== "USER" && (
-                  <Badge variant="secondary" className="hidden sm:inline-flex">
-                    {session.user.role}
+                  <Badge variant="secondary" className="hidden md:inline-flex">
+                    {formatRoleLabel(session.user.role)}
                   </Badge>
                 )}
               </Link>
@@ -111,7 +113,7 @@ export async function SiteHeader() {
                   href="/login"
                   className={cn(
                     buttonVariants({ variant: "ghost" }),
-                    "min-h-11 rounded-full"
+                    "h-10 rounded-full px-3.5 pointer-coarse:h-11"
                   )}
                 >
                   Sign in
@@ -120,7 +122,7 @@ export async function SiteHeader() {
                   href="/register"
                   className={cn(
                     buttonVariants({ variant: "default" }),
-                    "min-h-11 rounded-full"
+                    "h-10 rounded-full px-4 pointer-coarse:h-11"
                   )}
                 >
                   Register

@@ -94,8 +94,10 @@ type UploadedAttachment = {
 
 export function PostComposerDialog({
   canPublishOfficial,
+  trigger,
 }: {
   canPublishOfficial: boolean;
+  trigger?: React.ReactElement;
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -398,15 +400,23 @@ export function PostComposerDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!pending) setOpen(next);
+        if (!pending) {
+          setOpen(next);
+          if (!next) {
+            setError(null);
+            setFieldErrors({});
+          }
+        }
       }}
     >
       <DialogTrigger
         render={
-          <Button className="min-h-11 w-full sm:w-auto">
-            <Plus data-icon="inline-start" />
-            Create post
-          </Button>
+          trigger ?? (
+            <Button className="min-h-11 w-full sm:w-auto">
+              <Plus data-icon="inline-start" />
+              Create post
+            </Button>
+          )
         }
       />
 
@@ -435,7 +445,11 @@ export function PostComposerDialog({
                 value={type}
                 items={postTypeItems}
                 onValueChange={(value) => {
-                  if (value) setType(value as PostType);
+                  if (value) {
+                    setType(value as PostType);
+                    setError(null);
+                    setFieldErrors({});
+                  }
                 }}
               >
                 <SelectTrigger id="post-type" className="min-h-11 w-full text-base sm:text-sm">

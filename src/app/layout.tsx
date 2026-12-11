@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist, Geist_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import { Suspense } from "react";
 import { Providers } from "@/components/providers";
 import { SiteHeader } from "@/components/site-header";
@@ -16,8 +16,16 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const plusJakarta = Plus_Jakarta_Sans({
+  variable: "--font-display",
+  subsets: ["latin"],
+});
+
 export const metadata: Metadata = {
-  title: "Community X",
+  title: {
+    default: "Community X",
+    template: "%s · Community X",
+  },
   description:
     "Community portal for families, jobs, events, matrimonial listings, and local updates.",
 };
@@ -27,9 +35,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${plusJakarta.variable} h-full antialiased`}
     >
-      <body className="flex min-h-full flex-col bg-background text-foreground">
+      <body className="flex min-h-full flex-col bg-background text-foreground has-[nav[aria-label='Mobile\ navigation']]:pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:has-[nav[aria-label='Mobile\ navigation']]:pb-0">
         <Providers>
           <a
             href="#main-content"
@@ -39,12 +47,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           </a>
           <Suspense
             fallback={
-              <header className="h-16 border-b bg-background" aria-hidden />
+              <header className="h-14 border-b bg-background md:h-16" aria-hidden />
             }
           >
             <SiteHeader />
           </Suspense>
-          <main id="main-content" className="flex flex-1 flex-col pb-16 md:pb-0">
+          <main id="main-content" className="flex flex-1 flex-col">
             {children}
           </main>
           <Toaster />

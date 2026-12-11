@@ -1,13 +1,19 @@
+import type { Metadata } from "next";
 import { eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { AccountSettingsForm } from "@/components/auth/account-settings-form";
+import { PageHeader } from "@/components/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { db } from "@/db";
 import { user } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { isActivelyBanned } from "@/lib/permissions";
+
+export const metadata: Metadata = {
+  title: "Account",
+};
 
 async function AccountContent() {
   const session = await auth.api.getSession({
@@ -54,8 +60,12 @@ async function AccountContent() {
 
 export default function AccountPage() {
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col px-4 py-6 sm:py-8">
-      <Suspense fallback={<Skeleton className="h-120 w-full rounded-xl" />}>
+    <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
+      <PageHeader
+        title="Account"
+        description="Manage your profile photo, display name, phone privacy, and appearance."
+      />
+      <Suspense fallback={<Skeleton className="h-120 w-full rounded-2xl" />}>
         <AccountContent />
       </Suspense>
     </div>

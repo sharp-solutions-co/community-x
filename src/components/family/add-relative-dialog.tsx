@@ -62,16 +62,30 @@ export function AddRelativeDialog({
   anchorNodeName,
   triggerLabel = "Add relative",
   triggerVariant = "default",
+  controlledOpen,
+  onControlledOpenChange,
+  hideTrigger = false,
 }: {
   anchorNodeId: string;
   anchorNodeName: string;
   triggerLabel?: string;
   triggerVariant?: "default" | "outline";
+  controlledOpen?: boolean;
+  onControlledOpenChange?: (open: boolean) => void;
+  hideTrigger?: boolean;
 }) {
   const router = useRouter();
   const searchGenerationRef = useRef(0);
   const searchAbortRef = useRef<AbortController | null>(null);
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen !== undefined ? controlledOpen : internalOpen;
+  const setOpen = (next: boolean) => {
+    if (onControlledOpenChange) {
+      onControlledOpenChange(next);
+    } else {
+      setInternalOpen(next);
+    }
+  };
   const [mode, setMode] = useState<"member" | "placeholder">("member");
   const [relationship, setRelationship] = useState<RelativeRole>("parent");
 
@@ -258,14 +272,16 @@ export function AddRelativeDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger
-        render={
-          <Button variant={triggerVariant} className="min-h-11 w-full sm:w-auto">
-            <UserPlus data-icon="inline-start" />
-            {triggerLabel}
-          </Button>
-        }
-      />
+      {!hideTrigger && (
+        <DialogTrigger
+          render={
+            <Button variant={triggerVariant} className="min-h-11 w-full sm:w-auto">
+              <UserPlus data-icon="inline-start" />
+              {triggerLabel}
+            </Button>
+          }
+        />
+      )}
 
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>

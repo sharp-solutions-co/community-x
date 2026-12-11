@@ -61,7 +61,7 @@ async function ModerationContent({
       ? Math.min(Math.trunc(parsedAp), MAX_MODERATION_PAGE)
       : 1;
 
-  const [queues, reportsQueue, users, auditQueue] = await Promise.all([
+  const [queues, reportsQueue, usersResult, auditQueue] = await Promise.all([
     getModerationQueues({
       hiddenQuery: initialHiddenQuery,
       hiddenPage: initialHiddenPage,
@@ -70,6 +70,9 @@ async function ModerationContent({
     getModerationUsers(initialSearch, {
       id: session.user.id,
       role: session.user.role,
+    }).catch((err: unknown) => {
+      console.error("Failed to search moderation users:", err);
+      return null;
     }),
     getModerationAuditLogs({ page: initialAuditPage }),
   ]);
@@ -92,7 +95,8 @@ async function ModerationContent({
       hiddenCommentsTotal={queues.hiddenCommentsTotal}
       openReports={reportsQueue.items}
       openReportsTotal={reportsQueue.total}
-      users={users}
+      users={usersResult ?? []}
+      userSearchError={usersResult === null}
       auditLogs={auditQueue.items}
       auditLogsTotal={auditQueue.total}
     />

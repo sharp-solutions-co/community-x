@@ -2,6 +2,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  AlertCircle,
   Ban,
   Check,
   Eye,
@@ -15,6 +16,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -99,6 +101,7 @@ export function ModerationWorkspace({
   openReports,
   openReportsTotal,
   users,
+  userSearchError = false,
   auditLogs,
   auditLogsTotal,
 }: {
@@ -119,6 +122,7 @@ export function ModerationWorkspace({
   openReports: OpenReportItem[];
   openReportsTotal: number;
   users: ModerationUserItem[];
+  userSearchError?: boolean;
   auditLogs: ModerationAuditItem[];
   auditLogsTotal: number;
 }) {
@@ -1001,7 +1005,15 @@ export function ModerationWorkspace({
             </Button>
           </form>
 
-          {users.length === 0 ? (
+          {userSearchError ? (
+            <Alert variant="destructive">
+              <AlertCircle />
+              <AlertTitle>Unable to load user search results</AlertTitle>
+              <AlertDescription>
+                Try clearing or adjusting your search query.
+              </AlertDescription>
+            </Alert>
+          ) : users.length === 0 ? (
             <Card>
               <CardContent className="py-8 text-center text-sm text-muted-foreground">
                 No matching users found.

@@ -133,7 +133,7 @@ export async function getModerationQueues({
   const safePage = clampModerationPage(hiddenPage);
   const pageSize = 20;
   const offset = (safePage - 1) * pageSize;
-  const trimmedHidden = hiddenQuery.trim();
+  const trimmedHidden = hiddenQuery.replace(/\0/g, "").trim();
   const escapedHidden = trimmedHidden.replace(/[%_\\]/g, "\\$&");
 
   const hiddenPostWhere =
@@ -505,8 +505,9 @@ export async function getModerationUsers(
   search?: string,
   viewer?: { id: string; role?: string | null }
 ): Promise<ModerationUserItem[]> {
-  const trimmed = search?.trim() ?? "";
+  const trimmed = (search ?? "").replace(/\0/g, "").trim();
   const escaped = trimmed.replace(/[%_\\]/g, "\\$&");
+  const rawEscaped = trimmed.replace(/[!%_]/g, "!$&");
   const normalizedPhone = trimmed ? normalizePhoneE164(trimmed) : null;
 
   if (trimmed.length > 0 && viewer?.role !== "ADMIN") {
@@ -587,7 +588,7 @@ export async function getModerationUsers(
         u.created_at AT TIME ZONE 'UTC' AS created_at
       FROM "user" u
       WHERE (
-        u.name ILIKE ${`%${escaped}%`} ESCAPE '\\'
+        u.name ILIKE ${`%${rawEscaped}%`} ESCAPE '!'
         ${phoneMatchClause}
       )
       ORDER BY u.banned DESC, u.created_at DESC

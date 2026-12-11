@@ -1,4 +1,5 @@
 import sharp from "sharp";
+import { buildAvatarStorageKey, getAvatarInitials } from "@/lib/avatar-utils";
 import { putMediaObject } from "@/lib/storage";
 
 export type SeedMediaKind = "image" | "pdf";
@@ -527,4 +528,61 @@ export async function generateAndStoreSeedMedia(): Promise<
   }
 
   return assets;
+}
+
+const SEED_AVATAR_PALETTES = [
+  ["#0f766e", "#14b8a6"],
+  ["#b45309", "#f59e0b"],
+  ["#be123c", "#fb7185"],
+  ["#0369a1", "#38bdf8"],
+  ["#047857", "#34d399"],
+  ["#4338ca", "#818cf8"],
+  ["#c2410c", "#fb923c"],
+  ["#6d28d9", "#a78bfa"],
+] as const;
+
+export async function renderAndStoreSeedAvatar({
+  userId,
+  name,
+  versionUuid,
+  paletteIndex,
+}: {
+  userId: string;
+  name: string;
+  versionUuid: string;
+  paletteIndex: number;
+}): Promise<string> {
+  const [from, to] =
+    SEED_AVATAR_PALETTES[paletteIndex % SEED_AVATAR_PALETTES.length];
+  const initials = escapeXml(getAvatarInitials(name));
+  const svg = `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="avatarGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="${from}" />
+      <stop offset="100%" stop-color="${to}" />
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" fill="url(#avatarGrad)" />
+  <circle cx="210" cy="46" r="64" fill="#ffffff" fill-opacity="0.1" />
+  <circle cx="48" cy="212" r="54" fill="#000000" fill-opacity="0.08" />
+  <circle cx="128" cy="128" r="112" fill="none" stroke="#ffffff" stroke-opacity="0.22" stroke-width="3" />
+  <text x="128" y="148" text-anchor="middle" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="88" font-weight="700" letter-spacing="-2" fill="#ffffff">${initials}</text>
+</svg>`;
+
+  const body = await sharp(Buffer.from(svg, "utf8"))
+    .resize(256, 256)
+    .webp({ quality: 86 })
+    .toBuffer();
+
+  const storageKey = buildAvatarStorageKey(userId, versionUuid);
+  await putMediaObject({
+    storageKey,
+    body,
+    mimeType: "image/webp",
+    originalName: "avatar.webp",
+    kind: "image",
+  });
+
+  return storageKey;
 }

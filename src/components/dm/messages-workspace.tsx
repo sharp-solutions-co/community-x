@@ -15,6 +15,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { ReportDialog } from "@/components/moderation/report-dialog";
+import { UserAvatar } from "@/components/user-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -33,7 +34,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import {
@@ -626,20 +627,27 @@ export function MessagesWorkspace({
   }
 
   return (
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-[320px_1fr]">
+    <div className="grid grid-cols-1 gap-4 md:h-[calc(100dvh-7.5rem)] md:grid-cols-[340px_1fr]">
       <Card
         className={cn(
-          "flex flex-col",
+          "flex min-h-0 flex-col",
           hasActiveThread ? "hidden md:flex" : "flex"
         )}
       >
-        <CardHeader className="gap-3">
+        <CardHeader className="gap-3 border-b pb-3">
           <div className="flex items-center justify-between gap-2">
             <div>
               <CardTitle className="text-lg">
                 <h1>Messages</h1>
               </CardTitle>
-              <CardDescription>
+              <CardDescription className="flex items-center gap-1.5">
+                <span
+                  className={cn(
+                    "inline-block size-2 rounded-full",
+                    sseConnected ? "bg-emerald-500" : "bg-amber-500"
+                  )}
+                  aria-hidden="true"
+                />
                 {sseConnected ? "Live connected" : "Syncing automatically"}
               </CardDescription>
             </div>
@@ -703,9 +711,17 @@ export function MessagesWorkspace({
                         setNewDmOpen(false);
                         router.push(`/messages?to=${encodeURIComponent(m.id)}`);
                       }}
-                      className="min-h-11 justify-between"
+                      className="min-h-12 justify-between gap-2"
                     >
-                      <span>{m.name}</span>
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <UserAvatar
+                          userId={m.id}
+                          name={m.name}
+                          image={m.image}
+                          size="sm"
+                        />
+                        <span className="truncate">{m.name}</span>
+                      </span>
                       <Badge variant="secondary">{m.role}</Badge>
                     </Button>
                   ))}
@@ -728,14 +744,15 @@ export function MessagesWorkspace({
                 setListTab(v);
               }
             }}
+            className="flex min-h-0 flex-1 flex-col"
           >
             <TabsList className="group-data-horizontal/tabs:h-auto w-full flex-wrap p-1 sm:flex-nowrap">
-              <TabsTrigger value="inbox" className="min-h-11 flex-1">
+              <TabsTrigger value="inbox" className="min-h-10 flex-1">
                 Inbox
               </TabsTrigger>
               <TabsTrigger
                 value="requests"
-                className="min-h-11 flex-1 gap-1.5"
+                className="min-h-10 flex-1 gap-1.5"
               >
                 <span>Requests</span>
                 {requestConversations.length > 0 && (
@@ -744,7 +761,7 @@ export function MessagesWorkspace({
               </TabsTrigger>
               <TabsTrigger
                 value="blocked"
-                className="min-h-11 flex-1 gap-1.5"
+                className="min-h-10 flex-1 gap-1.5"
               >
                 <span>Blocked</span>
                 {blockedUsers.length > 0 && (
@@ -752,8 +769,12 @@ export function MessagesWorkspace({
                 )}
               </TabsTrigger>
             </TabsList>
+          </Tabs>
+        </CardHeader>
 
-            <TabsContent value="inbox" className="mt-3 flex flex-col gap-2">
+        <CardContent className="flex-1 overflow-y-auto p-3">
+          {listTab === "inbox" && (
+            <div className="flex flex-col gap-2">
               {inboxConversations.length === 0 ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">
                   No conversations yet. Start a new message!
@@ -765,34 +786,44 @@ export function MessagesWorkspace({
                     type="button"
                     onClick={() => router.push(`/messages?c=${c.id}`)}
                     className={cn(
-                      "flex min-h-11 w-full flex-col gap-1 rounded-lg border p-3 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      "flex min-h-14 w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                       activeConv?.id === c.id && "border-primary bg-accent/50"
                     )}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate font-medium">
-                        {c.counterpart.name}
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        {c.status === "pending" && (
-                          <Badge variant="outline">Pending</Badge>
-                        )}
-                        {c.unreadCount > 0 && (
-                          <Badge variant="default">{c.unreadCount}</Badge>
-                        )}
+                    <UserAvatar
+                      userId={c.counterpart.id}
+                      name={c.counterpart.name}
+                      image={c.counterpart.image}
+                      size="md"
+                    />
+                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate text-sm font-semibold">
+                          {c.counterpart.name}
+                        </span>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {c.status === "pending" && (
+                            <Badge variant="outline">Pending</Badge>
+                          )}
+                          {c.unreadCount > 0 && (
+                            <Badge variant="default">{c.unreadCount}</Badge>
+                          )}
+                        </div>
                       </div>
+                      {c.lastMessagePreview && (
+                        <p className="truncate text-xs text-muted-foreground">
+                          {c.lastMessagePreview}
+                        </p>
+                      )}
                     </div>
-                    {c.lastMessagePreview && (
-                      <p className="truncate text-xs text-muted-foreground">
-                        {c.lastMessagePreview}
-                      </p>
-                    )}
                   </button>
                 ))
               )}
-            </TabsContent>
+            </div>
+          )}
 
-            <TabsContent value="requests" className="mt-3 flex flex-col gap-2">
+          {listTab === "requests" && (
+            <div className="flex flex-col gap-2">
               {requestConversations.length === 0 ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">
                   No pending message requests.
@@ -804,27 +835,37 @@ export function MessagesWorkspace({
                     type="button"
                     onClick={() => router.push(`/messages?c=${c.id}`)}
                     className={cn(
-                      "flex min-h-11 w-full flex-col gap-1 rounded-lg border p-3 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      "flex min-h-14 w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                       activeConv?.id === c.id && "border-primary bg-accent/50"
                     )}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate font-medium">
-                        {c.counterpart.name}
-                      </span>
-                      <Badge variant="outline">Request</Badge>
+                    <UserAvatar
+                      userId={c.counterpart.id}
+                      name={c.counterpart.name}
+                      image={c.counterpart.image}
+                      size="md"
+                    />
+                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate text-sm font-semibold">
+                          {c.counterpart.name}
+                        </span>
+                        <Badge variant="outline">Request</Badge>
+                      </div>
+                      {c.lastMessagePreview && (
+                        <p className="truncate text-xs text-muted-foreground">
+                          {c.lastMessagePreview}
+                        </p>
+                      )}
                     </div>
-                    {c.lastMessagePreview && (
-                      <p className="truncate text-xs text-muted-foreground">
-                        {c.lastMessagePreview}
-                      </p>
-                    )}
                   </button>
                 ))
               )}
-            </TabsContent>
+            </div>
+          )}
 
-            <TabsContent value="blocked" className="mt-3 flex flex-col gap-2">
+          {listTab === "blocked" && (
+            <div className="flex flex-col gap-2">
               {blockedUsers.length === 0 ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">
                   No blocked users.
@@ -833,15 +874,23 @@ export function MessagesWorkspace({
                 blockedUsers.map((b) => (
                   <div
                     key={b.id}
-                    className="flex min-h-11 items-center justify-between gap-2 rounded-lg border p-3"
+                    className="flex min-h-14 items-center justify-between gap-2 rounded-xl border p-3"
                   >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium">{b.name}</p>
-                      {b.role !== "USER" && (
-                        <Badge variant="secondary" className="mt-1">
-                          {b.role}
-                        </Badge>
-                      )}
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <UserAvatar
+                        userId={b.id}
+                        name={b.name}
+                        image={b.image}
+                        size="sm"
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium">{b.name}</p>
+                        {b.role !== "USER" && (
+                          <Badge variant="secondary" className="mt-0.5">
+                            {b.role}
+                          </Badge>
+                        )}
+                      </div>
                     </div>
                     <Button
                       type="button"
@@ -859,14 +908,14 @@ export function MessagesWorkspace({
                   </div>
                 ))
               )}
-            </TabsContent>
-          </Tabs>
-        </CardHeader>
+            </div>
+          )}
+        </CardContent>
       </Card>
 
       <Card
         className={cn(
-          "flex min-h-[65dvh] flex-col",
+          "flex min-h-[65dvh] flex-col md:min-h-0",
           hasActiveThread ? "flex" : "hidden md:flex"
         )}
       >
@@ -918,7 +967,13 @@ export function MessagesWorkspace({
                   >
                     <ArrowLeft className="size-4" />
                   </Button>
-                  <div>
+                  <div className="flex items-center gap-2.5">
+                    <UserAvatar
+                      userId={counterpart.id}
+                      name={counterpart.name}
+                      image={counterpart.image}
+                      size="sm"
+                    />
                     <CardTitle className="flex items-center gap-2 text-base">
                       <span>{counterpart.name}</span>
                       {counterpart.role !== "USER" && (
@@ -1027,23 +1082,43 @@ export function MessagesWorkspace({
                     No messages yet. Say hello to {counterpart.name}.
                   </p>
                 ) : (
-                  mergedMessages.map((msg) => {
+                  mergedMessages.map((msg, idx) => {
                     const isMine = msg.senderId === currentUserId;
+                    const prevSenderId = idx > 0 ? mergedMessages[idx - 1].senderId : null;
+                    const nextSenderId =
+                      idx < mergedMessages.length - 1
+                        ? mergedMessages[idx + 1].senderId
+                        : null;
+                    const isFirstInGroup = prevSenderId !== msg.senderId;
+                    const isLastInGroup = nextSenderId !== msg.senderId;
                     return (
                       <div
                         key={msg.id}
                         className={cn(
                           "flex flex-col gap-1",
-                          isMine ? "items-end" : "items-start"
+                          isMine ? "items-end" : "items-start",
+                          !isFirstInGroup && "-mt-2"
                         )}
                       >
-                        <div className="flex max-w-[85%] items-end gap-1">
+                        <div className="flex max-w-[85%] items-end gap-2">
+                          {!isMine && (
+                            <div className="w-7 shrink-0">
+                              {isLastInGroup && (
+                                <UserAvatar
+                                  userId={counterpart.id}
+                                  name={counterpart.name}
+                                  image={counterpart.image}
+                                  size="xs"
+                                />
+                              )}
+                            </div>
+                          )}
                           <div
                             className={cn(
-                              "min-w-0 rounded-2xl px-4 py-2.5 text-sm whitespace-pre-line [overflow-wrap:anywhere]",
+                              "min-w-0 rounded-2xl px-4 py-2 text-sm whitespace-pre-line [overflow-wrap:anywhere]",
                               isMine
-                                ? "bg-primary text-primary-foreground"
-                                : "bg-muted text-foreground"
+                                ? "rounded-br-sm bg-primary text-primary-foreground"
+                                : "rounded-bl-sm bg-muted text-foreground"
                             )}
                           >
                             {msg.body}
@@ -1056,9 +1131,16 @@ export function MessagesWorkspace({
                             />
                           )}
                         </div>
-                        <span className="px-1 text-[11px] text-muted-foreground">
-                          {formatShortTime(msg.createdAt, timeZone)}
-                        </span>
+                        {isLastInGroup && (
+                          <span
+                            className={cn(
+                              "px-1 text-[11px] text-muted-foreground",
+                              !isMine && "pl-9"
+                            )}
+                          >
+                            {formatShortTime(msg.createdAt, timeZone)}
+                          </span>
+                        )}
                       </div>
                     );
                   })

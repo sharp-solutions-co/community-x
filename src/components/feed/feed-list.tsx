@@ -1,6 +1,7 @@
 "use client";
 
 import { useInfiniteQuery } from "@tanstack/react-query";
+import { Briefcase, Calendar, Heart, LayoutGrid, Newspaper } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -95,16 +96,29 @@ export function FeedList({
         value={filter}
         onValueChange={(value) => setFilter(value as FeedFilter)}
       >
-        <TabsList className="group-data-horizontal/tabs:h-auto w-full justify-start gap-1 overflow-x-auto p-1">
-          {filterOptions.map((option) => (
-            <TabsTrigger
-              key={option.value}
-              value={option.value}
-              className="min-h-11 shrink-0 px-3"
-            >
-              {option.label}
-            </TabsTrigger>
-          ))}
+        <TabsList className="group-data-horizontal/tabs:h-auto w-full justify-start gap-1 overflow-x-auto rounded-xl border bg-card p-1 shadow-2xs">
+          {filterOptions.map((option) => {
+            const Icon =
+              option.value === "job"
+                ? Briefcase
+                : option.value === "event"
+                  ? Calendar
+                  : option.value === "news"
+                    ? Newspaper
+                    : option.value === "matrimonial"
+                      ? Heart
+                      : LayoutGrid;
+            return (
+              <TabsTrigger
+                key={option.value}
+                value={option.value}
+                className="min-h-10 shrink-0 gap-1.5 rounded-lg px-3"
+              >
+                <Icon className="size-3.5" aria-hidden="true" />
+                {option.label}
+              </TabsTrigger>
+            );
+          })}
         </TabsList>
       </Tabs>
 

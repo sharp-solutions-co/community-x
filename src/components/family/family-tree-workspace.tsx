@@ -19,6 +19,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { UserAvatar } from "@/components/user-avatar";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
@@ -588,15 +589,34 @@ export function FamilyTreeWorkspace({
                         key={node.id}
                         type="button"
                         onClick={() => setSelectedNodeId(node.id)}
-                        className={`flex min-h-16 min-w-48 shrink-0 snap-start flex-col items-start justify-between gap-2 rounded-lg border p-3 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-w-52 ${
-                          isFocal ? "border-primary bg-primary/5" : ""
+                        className={`flex min-h-20 min-w-52 shrink-0 snap-start flex-col items-start justify-between gap-2.5 rounded-xl border p-3.5 text-left transition-all hover:bg-muted/50 hover:shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-w-56 ${
+                          isFocal
+                            ? "border-primary bg-primary/5 ring-2 ring-primary/25"
+                            : node.kind === "placeholder"
+                              ? "border-dashed"
+                              : ""
                         }`}
                       >
-                        <div className="flex w-full items-center justify-between gap-2">
-                          <span className="truncate font-medium text-foreground">
-                            {node.displayName}
-                          </span>
-                          <Badge variant="outline" className="shrink-0 text-[11px]">
+                        <div className="flex w-full items-center gap-2.5">
+                          <UserAvatar
+                            userId={node.userId ?? node.id}
+                            name={node.displayName}
+                            image={node.image}
+                            isPlaceholder={node.kind === "placeholder"}
+                            size="md"
+                          />
+                          <div className="flex min-w-0 flex-1 flex-col">
+                            <span className="truncate text-sm font-semibold text-foreground">
+                              {node.displayName}
+                            </span>
+                            {(node.birthYear || node.deathYear) && (
+                              <span className="text-[11px] text-muted-foreground">
+                                {node.birthYear ? `b. ${node.birthYear}` : ""}
+                                {node.deathYear ? ` – d. ${node.deathYear}` : ""}
+                              </span>
+                            )}
+                          </div>
+                          <Badge variant={isFocal ? "default" : "outline"} className="shrink-0 text-[11px]">
                             {node.depth === 0 ? "Focus" : `${node.depth}°`}
                           </Badge>
                         </div>
@@ -689,19 +709,28 @@ export function FamilyTreeWorkspace({
                   <Card key={node.id}>
                     <CardContent className="flex flex-col gap-3 pt-4">
                       <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="truncate font-medium">
-                            {node.displayName}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            {node.depth === 0
-                              ? "Your profile"
-                              : node.depth > 4
-                                ? "Managed placeholder (outside 4-degree tree)"
-                                : `${node.depth} degree${node.depth > 1 ? "s" : ""} away`}
-                            {node.birthYear ? ` · b. ${node.birthYear}` : ""}
-                            {node.deathYear ? ` – d. ${node.deathYear}` : ""}
-                          </p>
+                        <div className="flex min-w-0 items-center gap-3">
+                          <UserAvatar
+                            userId={node.userId ?? node.id}
+                            name={node.displayName}
+                            image={node.image}
+                            isPlaceholder={node.kind === "placeholder"}
+                            size="md"
+                          />
+                          <div className="min-w-0">
+                            <p className="truncate font-medium">
+                              {node.displayName}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {node.depth === 0
+                                ? "Your profile"
+                                : node.depth > 4
+                                  ? "Managed placeholder (outside 4-degree tree)"
+                                  : `${node.depth} degree${node.depth > 1 ? "s" : ""} away`}
+                              {node.birthYear ? ` · b. ${node.birthYear}` : ""}
+                              {node.deathYear ? ` – d. ${node.deathYear}` : ""}
+                            </p>
+                          </div>
                         </div>
                         <Badge variant="outline">
                           {node.kind === "user" ? "Member" : "Placeholder"}
@@ -775,18 +804,25 @@ export function FamilyTreeWorkspace({
                         key={req.id}
                         className="flex flex-col gap-3 rounded-lg border p-3.5 sm:flex-row sm:items-center sm:justify-between"
                       >
-                        <div className="flex flex-col gap-1">
-                          <p className="text-sm font-medium">
-                            {req.counterpartName}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            {formatRelationLabel(req)}
-                          </p>
-                          {req.message && (
-                            <p className="text-xs text-foreground">
-                              &ldquo;{req.message}&rdquo;
+                        <div className="flex items-start gap-3">
+                          <UserAvatar
+                            name={req.counterpartName}
+                            image={req.counterpartImage}
+                            size="md"
+                          />
+                          <div className="flex flex-col gap-1">
+                            <p className="text-sm font-medium">
+                              {req.counterpartName}
                             </p>
-                          )}
+                            <p className="text-xs text-muted-foreground">
+                              {formatRelationLabel(req)}
+                            </p>
+                            {req.message && (
+                              <p className="text-xs text-foreground">
+                                &ldquo;{req.message}&rdquo;
+                              </p>
+                            )}
+                          </div>
                         </div>
                         <div className="flex gap-2">
                           <Button
@@ -838,13 +874,20 @@ export function FamilyTreeWorkspace({
                         key={req.id}
                         className="flex flex-col gap-3 rounded-lg border p-3.5 sm:flex-row sm:items-center sm:justify-between"
                       >
-                        <div className="flex flex-col gap-1">
-                          <p className="text-sm font-medium">
-                            To: {req.counterpartName}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            {formatRelationLabel(req)}
-                          </p>
+                        <div className="flex items-center gap-3">
+                          <UserAvatar
+                            name={req.counterpartName}
+                            image={req.counterpartImage}
+                            size="md"
+                          />
+                          <div className="flex flex-col gap-1">
+                            <p className="text-sm font-medium">
+                              To: {req.counterpartName}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {formatRelationLabel(req)}
+                            </p>
+                          </div>
                         </div>
                         <Button
                           type="button"
@@ -875,15 +918,24 @@ export function FamilyTreeWorkspace({
           {selectedNode && (
             <>
               <DialogHeader>
-                <DialogTitle className="pr-10">
-                  {selectedNode.displayName}
-                </DialogTitle>
-                <DialogDescription>
-                  {selectedNode.kind === "user"
-                    ? "Registered community member"
-                    : "Unregistered family placeholder"}
-                  {selectedNode.isDeceased ? " · Deceased" : ""}
-                </DialogDescription>
+                <div className="flex items-center gap-3 pr-8">
+                  <UserAvatar
+                    userId={selectedNode.userId ?? selectedNode.id}
+                    name={selectedNode.displayName}
+                    image={selectedNode.image}
+                    isPlaceholder={selectedNode.kind === "placeholder"}
+                    size="lg"
+                  />
+                  <div className="flex flex-col gap-1">
+                    <DialogTitle>{selectedNode.displayName}</DialogTitle>
+                    <DialogDescription>
+                      {selectedNode.kind === "user"
+                        ? "Registered community member"
+                        : "Unregistered family placeholder"}
+                      {selectedNode.isDeceased ? " · Deceased" : ""}
+                    </DialogDescription>
+                  </div>
+                </div>
               </DialogHeader>
 
               <div className="flex flex-col gap-4 text-sm">

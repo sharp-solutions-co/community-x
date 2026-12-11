@@ -24,7 +24,10 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { UserAvatar } from "@/components/user-avatar";
+import { formatRelativeTime, POST_TYPE_STYLES } from "@/lib/post-theme";
 import { formatUrlDisplay, isSafeHttpUrl } from "@/lib/url";
+import { cn } from "@/lib/utils";
 import type { FeedPostDTO } from "@/modules/feed/queries";
 import { AttachmentGallery } from "./attachment-gallery";
 import { LikeButton } from "./like-button";
@@ -82,41 +85,75 @@ export function PostCard({
   const timeZone = mounted ? undefined : "UTC";
   const meta = typeMeta[post.type];
   const Icon = meta.icon;
+  const typeStyle = POST_TYPE_STYLES[post.type];
+  const isPinned = Boolean(post.eventNews?.isPinned);
 
   const canInteract = post.status === "published" && post.author.isActive;
 
   return (
     <article aria-labelledby={`post-title-${post.id}`}>
-      <Card>
-        <CardHeader className="gap-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="secondary" className="gap-1">
+      <Card
+        className={cn(
+          "transition-shadow hover:shadow-sm",
+          isPinned && "border-l-4 border-l-primary bg-gradient-to-br from-card to-accent/25"
+        )}
+      >
+        <CardHeader className="gap-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <UserAvatar
+                userId={post.author.id}
+                name={post.author.name}
+                image={post.author.image}
+                size="md"
+              />
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="truncate text-sm font-semibold text-foreground">
+                    {post.author.name}
+                  </span>
+                  {post.author.role !== "USER" && (
+                    <Badge variant="secondary" className="text-[10px] uppercase tracking-wide">
+                      {post.author.role}
+                    </Badge>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-muted-foreground">
+                  <time
+                    dateTime={post.createdAt}
+                    title={formatShortDate(post.createdAt, timeZone)}
+                  >
+                    {formatRelativeTime(post.createdAt, mounted)}
+                  </time>
+                  {post.author.phoneNumber && (
+                    <span className="inline-flex items-center gap-1 font-mono text-[11px] text-foreground/85">
+                      <Phone className="size-3" />
+                      {post.author.phoneNumber}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge variant="outline" className={cn("gap-1 border", typeStyle.badgeClass)}>
                 <Icon className="size-3.5" />
                 {meta.label}
               </Badge>
               {post.job && (
-                <Badge variant="outline">
+                <Badge variant="outline" className="text-xs">
                   {post.job.intent === "hiring" ? "Hiring" : "Seeking work"}
                 </Badge>
               )}
-              {post.eventNews?.isPinned && (
-                <Badge variant="default">Pinned</Badge>
-              )}
+              {isPinned && <Badge variant="default">Pinned</Badge>}
               {post.matrimonial && (
-                <Badge variant="outline">
+                <Badge variant="outline" className="text-xs">
                   {post.matrimonial.lookingFor === "bride"
                     ? "Seeking Bride"
                     : "Seeking Groom"}
                 </Badge>
               )}
             </div>
-            <time
-              dateTime={post.createdAt}
-              className="text-xs text-muted-foreground"
-            >
-              {formatShortDate(post.createdAt, timeZone)}
-            </time>
           </div>
 
           <CardTitle className={compact ? "text-lg leading-snug" : "text-2xl leading-snug"}>
@@ -124,7 +161,7 @@ export function PostCard({
               <h2 id={`post-title-${post.id}`}>
                 <Link
                   href={`/posts/${post.id}`}
-                  className="inline-block rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="inline-block rounded-sm hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   {post.title}
                 </Link>
@@ -133,33 +170,20 @@ export function PostCard({
               <h1 id={`post-title-${post.id}`}>{post.title}</h1>
             )}
           </CardTitle>
-
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-            <span>By {post.author.name}</span>
-            {post.author.role !== "USER" && (
-              <Badge variant="outline" className="text-[11px]">
-                {post.author.role}
-              </Badge>
-            )}
-            {post.author.phoneNumber && (
-              <span className="inline-flex items-center gap-1 font-mono text-foreground">
-                <Phone className="size-3" />
-                {post.author.phoneNumber}
-              </span>
-            )}
-          </div>
         </CardHeader>
 
         <CardContent className="flex flex-col gap-3">
           {post.job && (
-            <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border bg-muted/35 px-3 py-2 text-xs text-muted-foreground">
               {post.job.companyOrPerson && (
-                <Badge variant="outline">{post.job.companyOrPerson}</Badge>
+                <span className="font-medium text-foreground">
+                  {post.job.companyOrPerson}
+                </span>
               )}
-              <Badge variant="outline">{post.job.workMode}</Badge>
-              <Badge variant="outline">
+              <span className="capitalize">{post.job.workMode}</span>
+              <span className="capitalize">
                 {post.job.employmentType.replace("_", " ")}
-              </Badge>
+              </span>
               {post.job.location && (
                 <span className="inline-flex items-center gap-1">
                   <MapPin className="size-3.5" />
@@ -167,16 +191,18 @@ export function PostCard({
                 </span>
               )}
               {post.job.compensation && (
-                <span>Pay: {post.job.compensation}</span>
+                <span className="font-medium text-foreground">
+                  {post.job.compensation}
+                </span>
               )}
             </div>
           )}
 
-          {post.eventNews && (
-            <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          {post.eventNews && (post.eventNews.startsAt || post.eventNews.venue) && (
+            <div className="flex flex-wrap gap-x-4 gap-y-1.5 rounded-lg border bg-muted/35 px-3 py-2 text-xs text-muted-foreground">
               {post.eventNews.startsAt && (
-                <span className="inline-flex items-center gap-1 text-foreground">
-                  <Calendar className="size-3.5" />
+                <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                  <Calendar className="size-3.5 text-primary" />
                   {formatDateTime(post.eventNews.startsAt, timeZone)}
                   {post.eventNews.endsAt
                     ? ` – ${formatDateTime(post.eventNews.endsAt, timeZone)}`
@@ -193,23 +219,19 @@ export function PostCard({
           )}
 
           {post.matrimonial && (
-            <div className="flex flex-wrap gap-2 text-xs">
-              <Badge variant="outline">Age {post.matrimonial.age}</Badge>
-              <Badge variant="outline">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border bg-muted/35 px-3 py-2 text-xs text-muted-foreground">
+              <span className="font-medium text-foreground">
+                Age {post.matrimonial.age}
+              </span>
+              <span className="capitalize">
                 Posted for {post.matrimonial.postedFor}
-              </Badge>
-              <Badge variant="outline">
+              </span>
+              <span className="capitalize">
                 {post.matrimonial.maritalStatus.replace("_", " ")}
-              </Badge>
-              {post.matrimonial.city && (
-                <Badge variant="outline">{post.matrimonial.city}</Badge>
-              )}
-              {post.matrimonial.education && (
-                <Badge variant="outline">{post.matrimonial.education}</Badge>
-              )}
-              {post.matrimonial.occupation && (
-                <Badge variant="outline">{post.matrimonial.occupation}</Badge>
-              )}
+              </span>
+              {post.matrimonial.city && <span>{post.matrimonial.city}</span>}
+              {post.matrimonial.education && <span>{post.matrimonial.education}</span>}
+              {post.matrimonial.occupation && <span>{post.matrimonial.occupation}</span>}
             </div>
           )}
 

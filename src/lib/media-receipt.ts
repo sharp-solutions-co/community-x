@@ -4,7 +4,7 @@ import { z } from "zod";
 const receiptPayloadSchema = z.object({
   key: z.string().min(1),
   uploaderId: z.string().min(1),
-  scope: z.enum(["post", "comment"]),
+  scope: z.enum(["post", "comment", "avatar"]),
   kind: z.enum(["image", "pdf"]),
   originalName: z.string().min(1).max(255),
   mimeType: z.enum([
@@ -42,7 +42,7 @@ export function signMediaReceipt(payload: MediaUploadReceiptPayload): string {
 
 export function verifyMediaReceipt(
   token: string,
-  expected: { uploaderId: string; scope: "post" | "comment" }
+  expected: { uploaderId: string; scope: "post" | "comment" | "avatar" }
 ): MediaUploadReceiptPayload | null {
   const parts = token.split(".");
   if (parts.length !== 2) return null;
@@ -69,7 +69,10 @@ export function verifyMediaReceipt(
     if (parsed.data.exp <= Date.now()) return null;
     if (parsed.data.uploaderId !== expected.uploaderId) return null;
     if (parsed.data.scope !== expected.scope) return null;
-    if (expected.scope === "comment" && parsed.data.kind !== "image") {
+    if (
+      (expected.scope === "comment" || expected.scope === "avatar") &&
+      parsed.data.kind !== "image"
+    ) {
       return null;
     }
     return parsed.data;

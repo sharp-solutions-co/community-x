@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, UserPlus } from "lucide-react";
+import { AlertCircle, Eye, EyeOff, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -38,6 +38,7 @@ export function RegisterForm({ nextPath = null }: { nextPath?: string | null }) 
   const [name, setName] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [isPublicPhone, setIsPublicPhone] = useState(false);
 
   return (
@@ -125,20 +126,30 @@ export function RegisterForm({ nextPath = null }: { nextPath?: string | null }) 
 
             <Field data-invalid={Boolean(state.fieldErrors?.password)}>
               <FieldLabel htmlFor="register-password">Password</FieldLabel>
-              <Input
-                id="register-password"
-                name="password"
-                type="password"
-                autoComplete="new-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                aria-invalid={Boolean(state.fieldErrors?.password)}
-                aria-describedby={
-                  state.fieldErrors?.password ? "register-password-error" : undefined
-                }
-                className="min-h-11 text-base sm:text-sm"
-                required
-              />
+              <div className="relative">
+                <Input
+                  id="register-password"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="new-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  aria-invalid={Boolean(state.fieldErrors?.password)}
+                  aria-describedby={
+                    state.fieldErrors?.password ? "register-password-error" : undefined
+                  }
+                  className="min-h-11 pr-11 text-base sm:text-sm"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-0 top-0 inline-flex size-11 items-center justify-center rounded-r-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                </button>
+              </div>
               <FieldDescription>Minimum 8 characters.</FieldDescription>
               {state.fieldErrors?.password && (
                 <FieldError id="register-password-error">

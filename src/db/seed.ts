@@ -28,9 +28,10 @@ import {
   verification,
 } from "@/db/schema";
 import { auth } from "@/lib/auth";
+import { buildAvatarUrl } from "@/lib/avatar-utils";
 import { normalizePhoneE164, phoneToPlaceholderEmail } from "@/lib/phone";
 import { buildSeedDataset, getSeedPersonas, seedUuid, type SeedPersona } from "./seed-data";
-import { generateAndStoreSeedMedia } from "./seed-media";
+import { generateAndStoreSeedMedia, renderAndStoreSeedAvatar } from "./seed-media";
 import { resolveSeedOptions } from "./seed-options";
 
 async function resetSeedDatabase() {
@@ -64,19 +65,23 @@ async function resetSeedDatabase() {
     recursive: true,
     force: true,
   });
+  await rm(path.resolve(process.cwd(), ".uploads", "media", "avatars"), {
+    recursive: true,
+    force: true,
+  });
 }
 
 async function ensurePersonaAccount(
   persona: SeedPersona,
   password: string
-): Promise<{ userId: string; created: boolean }> {
+): Promise<{ userId: string; created: boolean; hasImage: boolean }> {
   const phone = normalizePhoneE164(persona.phone);
   if (!phone) {
     throw new Error(`Invalid seed phone number for ${persona.key}: ${persona.phone}`);
   }
 
   const existing = await db
-    .select({ id: user.id, role: user.role })
+    .select({ id: user.id, role: user.role, image: user.image })
     .from(user)
     .where(eq(user.phoneNumber, phone))
     .limit(1);
@@ -88,7 +93,11 @@ async function ensurePersonaAccount(
         .set({ role: "ADMIN" })
         .where(eq(user.id, existing[0].id));
     }
-    return { userId: existing[0].id, created: false };
+    return {
+      userId: existing[0].id,
+      created: false,
+      hasImage: Boolean(existing[0].image),
+    };
   }
 
   const created = await auth.api.signUpEmail({
@@ -112,7 +121,7 @@ async function ensurePersonaAccount(
     })
     .where(eq(user.id, created.user.id));
 
-  return { userId: created.user.id, created: true };
+  return { userId: created.user.id, created: true, hasImage: false };
 }
 
 async function ensureUserFamilyNodes(
@@ -206,10 +215,26 @@ async function seed() {
     status: string;
   }> = [];
 
-  for (const persona of personas) {
+  for (let idx = 0; idx < personas.length; idx++) {
+    const persona = personas[idx];
     const password = persona.role === "ADMIN" ? adminPassword : userPassword;
     const result = await ensurePersonaAccount(persona, password);
     userIdByKey.set(persona.key, result.userId);
+
+    if (!result.hasImage && persona.key !== "unconnected_private") {
+      const versionUuid = seedUuid(`avatar:${persona.key}`);
+      await renderAndStoreSeedAvatar({
+        userId: result.userId,
+        name: persona.name,
+        versionUuid,
+        paletteIndex: idx,
+      });
+      await db
+        .update(user)
+        .set({ image: buildAvatarUrl(result.userId, versionUuid) })
+        .where(eq(user.id, result.userId));
+    }
+
     const statusLabel = persona.banned
       ? persona.banExpires
         ? "expired-ban"

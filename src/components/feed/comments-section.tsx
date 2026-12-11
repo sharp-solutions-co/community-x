@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { ReportDialog } from "@/components/moderation/report-dialog";
+import { UserAvatar } from "@/components/user-avatar";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -372,11 +373,17 @@ export function CommentsSection({
                 return (
                   <li
                     key={comment.id}
-                    className="flex flex-col gap-2 rounded-lg border p-3.5"
+                    className="flex flex-col gap-2 rounded-xl border bg-muted/25 p-3.5"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-medium">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <UserAvatar
+                          userId={comment.author.id}
+                          name={comment.author.name}
+                          image={comment.author.image}
+                          size="sm"
+                        />
+                        <span className="text-sm font-semibold">
                           {comment.author.name}
                         </span>
                         {comment.author.role !== "USER" && (

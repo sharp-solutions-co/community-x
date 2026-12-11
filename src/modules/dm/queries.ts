@@ -22,6 +22,7 @@ export interface DmConversationItem {
   counterpart: {
     id: string;
     name: string;
+    image: string | null;
     role: string;
     activelyBanned: boolean;
   };
@@ -41,6 +42,7 @@ export interface DmThreadResult {
   draftCounterpart: {
     id: string;
     name: string;
+    image: string | null;
     role: string;
     activelyBanned: boolean;
   } | null;
@@ -54,12 +56,14 @@ export interface DmThreadResult {
 export interface DmMemberSearchItem {
   id: string;
   name: string;
+  image: string | null;
   role: string;
 }
 
 export interface DmBlockedUserItem {
   id: string;
   name: string;
+  image: string | null;
   role: string;
   blockedAt: string;
 }
@@ -165,6 +169,7 @@ async function runListDmConversations(
     .select({
       id: user.id,
       name: user.name,
+      image: user.image,
       role: user.role,
       banned: user.banned,
       banExpires: user.banExpires,
@@ -264,6 +269,10 @@ async function runListDmConversations(
       counterpart: {
         id: counterpartId,
         name: cp?.name ?? "Community member",
+        image:
+          cp && !isActivelyBanned({ banned: cp.banned, banExpires: cp.banExpires })
+            ? cp.image
+            : null,
         role: cp?.role ?? "USER",
         activelyBanned: cp
           ? isActivelyBanned({ banned: cp.banned, banExpires: cp.banExpires })
@@ -375,6 +384,7 @@ async function runGetConversationThread({
         .select({
           id: user.id,
           name: user.name,
+          image: user.image,
           role: user.role,
           banned: user.banned,
           banExpires: user.banExpires,
@@ -406,6 +416,12 @@ async function runGetConversationThread({
         draftCounterpart: {
           id: cp.id,
           name: cp.name,
+          image: !isActivelyBanned({
+            banned: cp.banned,
+            banExpires: cp.banExpires,
+          })
+            ? cp.image
+            : null,
           role: cp.role,
           activelyBanned: isActivelyBanned({
             banned: cp.banned,
@@ -500,6 +516,7 @@ export async function searchDmMembers(
     .select({
       id: user.id,
       name: user.name,
+      image: user.image,
       role: user.role,
     })
     .from(user)
@@ -534,6 +551,7 @@ export async function listBlockedUsers(
     .select({
       id: user.id,
       name: user.name,
+      image: user.image,
       role: user.role,
       blockedAt: userBlocks.createdAt,
     })
@@ -545,6 +563,7 @@ export async function listBlockedUsers(
   return rows.map((row) => ({
     id: row.id,
     name: row.name,
+    image: row.image,
     role: row.role,
     blockedAt: row.blockedAt.toISOString(),
   }));

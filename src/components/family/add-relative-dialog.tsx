@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { UserAvatar } from "@/components/user-avatar";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -375,13 +376,21 @@ export function AddRelativeDialog({
                         <button
                           type="button"
                           onClick={() => setSelectedMemberId(member.id)}
-                          className={`flex min-h-11 w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-sm transition-colors ${
+                          className={`flex min-h-12 w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-sm transition-colors ${
                             selected
                               ? "border-primary bg-primary/5 font-medium"
                               : "hover:bg-muted/50"
                           }`}
                         >
-                          <span>{member.name}</span>
+                          <span className="flex min-w-0 items-center gap-2.5">
+                            <UserAvatar
+                              userId={member.id}
+                              name={member.name}
+                              image={member.image}
+                              size="sm"
+                            />
+                            <span className="truncate">{member.name}</span>
+                          </span>
                           <Badge variant="outline">{member.role}</Badge>
                         </button>
                       </li>

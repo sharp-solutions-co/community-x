@@ -32,7 +32,7 @@ export default function LoginPage({
   searchParams: Promise<{ next?: string | string[] }>;
 }) {
   return (
-    <div className="flex flex-1 items-center justify-center px-4 py-8">
+    <div className="flex flex-1 items-center justify-center bg-gradient-to-b from-secondary/40 via-background to-background px-4 py-8">
       <Suspense fallback={<Skeleton className="h-96 w-full max-w-md rounded-xl" />}>
         <LoginContent searchParamsPromise={searchParams} />
       </Suspense>

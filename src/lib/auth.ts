@@ -9,6 +9,7 @@ import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { ac, roles } from "@/lib/permissions";
 import { normalizePhoneE164 } from "@/lib/phone";
+import { isValidAvatarUrl } from "@/lib/avatar-utils";
 
 export const auth = betterAuth({
   appName: "Community X",
@@ -89,6 +90,14 @@ export const auth = betterAuth({
             throw new APIError("BAD_REQUEST", {
               message: "Phone visibility must be public or private.",
             });
+          }
+
+          if (u.image !== undefined && u.image !== null) {
+            if (typeof u.image !== "string" || !isValidAvatarUrl(u.image)) {
+              throw new APIError("BAD_REQUEST", {
+                message: "Invalid profile photo URL.",
+              });
+            }
           }
 
           return { data: nextData };

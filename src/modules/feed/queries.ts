@@ -44,6 +44,7 @@ export type FeedPostDTO = {
   author: {
     id: string;
     name: string;
+    image: string | null;
     role: string;
     phoneNumber: string | null;
     isActive: boolean;
@@ -111,6 +112,7 @@ export type CommentDTO = {
   author: {
     id: string;
     name: string;
+    image: string | null;
     role: string;
   };
 };
@@ -175,6 +177,7 @@ type RawJoinedPostRow = {
   author: {
     id: string;
     name: string;
+    image: string | null;
     role: string;
     phoneNumber: string;
     phoneVisibility: "public" | "private";
@@ -312,6 +315,13 @@ async function enrichFeedPosts(
     author: {
       id: row.author.id,
       name: row.author.name,
+      image:
+        !(
+          Boolean(row.author.banned) &&
+          (!row.author.banExpires || row.author.banExpires > now)
+        )
+          ? row.author.image
+          : null,
       role: row.author.role,
       phoneNumber: canViewPhone(
         viewerId,
@@ -405,6 +415,7 @@ export async function getFeedPage({
       author: {
         id: user.id,
         name: user.name,
+        image: user.image,
         role: user.role,
         phoneNumber: user.phoneNumber,
         phoneVisibility: user.phoneVisibility,
@@ -546,6 +557,7 @@ export async function getPostById(
       author: {
         id: user.id,
         name: user.name,
+        image: user.image,
         role: user.role,
         phoneNumber: user.phoneNumber,
         phoneVisibility: user.phoneVisibility,
@@ -684,6 +696,7 @@ export async function getPostComments({
       createdAt: comments.createdAt,
       authorId: user.id,
       authorName: user.name,
+      authorImage: user.image,
       authorRole: user.role,
     })
     .from(comments)
@@ -712,6 +725,7 @@ export async function getPostComments({
       author: {
         id: row.authorId,
         name: row.authorName,
+        image: row.authorImage,
         role: row.authorRole,
       },
     })),

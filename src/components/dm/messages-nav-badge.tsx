@@ -9,13 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-export function MessagesNavBadge({
-  userId,
-  initialCount,
-}: {
-  userId: string;
-  initialCount: number;
-}) {
+export function useUnreadDmCount(userId: string, initialCount: number): number {
   const pathname = usePathname();
   const isOnMessagesPage = pathname === "/messages";
   const queryClient = useQueryClient();
@@ -63,12 +57,29 @@ export function MessagesNavBadge({
     };
   }, [queryClient, isOnMessagesPage, userId]);
 
-  const count = query.data?.unreadCount ?? 0;
+  return query.data?.unreadCount ?? 0;
+}
+
+export function MessagesNavBadge({
+  userId,
+  initialCount,
+}: {
+  userId: string;
+  initialCount: number;
+}) {
+  const pathname = usePathname();
+  const isActive = pathname === "/messages";
+  const count = useUnreadDmCount(userId, initialCount);
 
   return (
     <Link
       href="/messages"
-      className={cn(buttonVariants({ variant: "ghost" }), "min-h-11 gap-1.5")}
+      aria-current={isActive ? "page" : undefined}
+      className={cn(
+        buttonVariants({ variant: isActive ? "secondary" : "ghost" }),
+        "min-h-10 gap-1.5 rounded-full px-3.5",
+        isActive && "font-semibold"
+      )}
     >
       <MessageCircle className="size-4" />
       <span>Messages</span>

@@ -1,12 +1,15 @@
-import { cn } from "cn";
+import { Sparkles } from "lucide-react";
 import { headers } from "next/headers";
 import Link from "next/link";
-import { MessagesNavBadge } from "@/components/dm/messages-nav-badge";
-import { SignOutButton } from "@/components/sign-out-button";
+import { MobileBottomNav } from "@/components/mobile-bottom-nav";
+import { DesktopNavLinks } from "@/components/nav-links";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { UserAvatar } from "@/components/user-avatar";
 import { auth } from "@/lib/auth";
 import { isActivelyBanned, isModeratorOrAdmin } from "@/lib/permissions";
+import { cn } from "@/lib/utils";
 import { getUnreadDmCount } from "@/modules/dm/queries";
 import { getPendingFamilyRequestCount } from "@/modules/family/queries";
 import { getModerationBadgeCounts } from "@/modules/moderation/queries";
@@ -16,15 +19,14 @@ export async function SiteHeader() {
     headers: await headers(),
   });
 
+  const isBanned = Boolean(session && isActivelyBanned(session.user));
   const canMod = Boolean(
-    session &&
-      !isActivelyBanned(session.user) &&
-      isModeratorOrAdmin(session.user.role)
+    session && !isBanned && isModeratorOrAdmin(session.user.role)
   );
 
   const [pendingFamilyCount, unreadDmCount, modCounts] = await Promise.all([
     session ? getPendingFamilyRequestCount(session.user.id) : Promise.resolve(0),
-    session && !isActivelyBanned(session.user)
+    session && !isBanned
       ? getUnreadDmCount(session.user.id).catch((err: unknown) => {
           console.error("Failed to load unread DM count:", err);
           return 0;
@@ -41,81 +43,99 @@ export async function SiteHeader() {
   const totalModCount = modCounts.pendingCount + modCounts.openReportsCount;
 
   return (
-    <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
-      <div className="mx-auto flex min-h-16 max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-2 sm:flex-nowrap sm:gap-3 sm:py-0">
-        <Link
-          href="/"
-          className="inline-flex min-h-11 items-center gap-2 text-base font-semibold tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <span>Community X</span>
-        </Link>
+    <>
+      <header className="sticky top-0 z-40 border-b bg-background/90 backdrop-blur supports-[backdrop-filter]:bg-background/75">
+        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-3 px-4 md:h-16">
+          <div className="flex items-center gap-4">
+            <Link
+              href="/"
+              className="inline-flex min-h-11 items-center gap-2.5 rounded-lg text-base font-bold tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs">
+                <Sparkles className="size-4" aria-hidden="true" />
+              </span>
+              <span>Community X</span>
+            </Link>
 
-        <nav aria-label="Account navigation" className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
-          {session ? (
-            <>
-              {!isActivelyBanned(session.user) && (
-                <MessagesNavBadge
-                  userId={session.user.id}
-                  initialCount={unreadDmCount}
-                />
-              )}
-              <Link
-                href="/family"
-                className={cn(
-                  buttonVariants({ variant: "ghost" }),
-                  "min-h-11 gap-1.5"
-                )}
-              >
-                <span>Family</span>
-                {pendingFamilyCount > 0 && (
-                  <Badge variant="default">{pendingFamilyCount}</Badge>
-                )}
-              </Link>
-              {canMod && (
-                <Link
-                  href="/moderation"
-                  className={cn(
-                    buttonVariants({ variant: "ghost" }),
-                    "min-h-11 gap-1.5"
-                  )}
-                >
-                  <span>Moderation</span>
-                  {totalModCount > 0 && (
-                    <Badge variant="destructive">{totalModCount}</Badge>
-                  )}
-                </Link>
-              )}
+            {session && (
+              <DesktopNavLinks
+                userId={session.user.id}
+                isBanned={isBanned}
+                unreadDmCount={unreadDmCount}
+                pendingFamilyCount={pendingFamilyCount}
+                canMod={canMod}
+                totalModCount={totalModCount}
+              />
+            )}
+          </div>
+
+          <nav
+            aria-label="Account navigation"
+            className="flex items-center gap-1.5 sm:gap-2"
+          >
+            <ThemeToggle variant="icon" />
+
+            {session ? (
               <Link
                 href="/account"
-                className={cn(buttonVariants({ variant: "ghost" }), "min-h-11 gap-2")}
+                className={cn(
+                  buttonVariants({ variant: "ghost" }),
+                  "min-h-11 gap-2 rounded-full pl-1.5 pr-3"
+                )}
               >
-                <span className="max-w-24 truncate sm:max-w-44">
+                <UserAvatar
+                  userId={session.user.id}
+                  name={session.user.name}
+                  image={session.user.image}
+                  size="sm"
+                />
+                <span className="max-w-28 truncate text-sm font-medium sm:max-w-40">
                   {session.user.name}
                 </span>
-                <Badge variant="secondary" className="hidden sm:inline-flex">
-                  {session.user.role ?? "USER"}
-                </Badge>
+                {session.user.role && session.user.role !== "USER" && (
+                  <Badge variant="secondary" className="hidden sm:inline-flex">
+                    {session.user.role}
+                  </Badge>
+                )}
               </Link>
-              <SignOutButton />
-            </>
-          ) : (
-            <>
-              <Link
-                href="/login"
-                className={cn(buttonVariants({ variant: "ghost" }), "min-h-11")}
-              >
-                Sign in
-              </Link>
-              <Link
-                href="/register"
-                className={cn(buttonVariants({ variant: "default" }), "min-h-11")}
-              >
-                Register
-              </Link>
-            </>
-          )}
-        </nav>
-      </div>
-    </header>
+            ) : (
+              <>
+                <Link
+                  href="/login"
+                  className={cn(
+                    buttonVariants({ variant: "ghost" }),
+                    "min-h-11 rounded-full"
+                  )}
+                >
+                  Sign in
+                </Link>
+                <Link
+                  href="/register"
+                  className={cn(
+                    buttonVariants({ variant: "default" }),
+                    "min-h-11 rounded-full"
+                  )}
+                >
+                  Register
+                </Link>
+              </>
+            )}
+          </nav>
+        </div>
+      </header>
+
+      {session && (
+        <MobileBottomNav
+          userId={session.user.id}
+          userName={session.user.name}
+          userImage={session.user.image}
+          isBanned={isBanned}
+          initialUnreadDmCount={unreadDmCount}
+          pendingFamilyCount={pendingFamilyCount}
+          canMod={canMod}
+          totalModCount={totalModCount}
+        />
+      )}
+    </>
   );
 }

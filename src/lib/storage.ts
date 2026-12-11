@@ -1,6 +1,11 @@
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 const LOCAL_UPLOAD_ROOT = path.resolve(process.cwd(), ".uploads");
@@ -157,4 +162,37 @@ export async function getMediaSignedReadUrl({
 export async function readLocalMediaObject(storageKey: string): Promise<Buffer> {
   const targetPath = resolveLocalPath(storageKey);
   return readFile(targetPath);
+}
+
+export async function deleteMediaObject(storageKey: string): Promise<void> {
+  const r2 = getR2Config();
+  if (r2) {
+    const client = createR2Client(r2);
+    await client.send(
+      new DeleteObjectCommand({
+        Bucket: r2.bucket,
+        Key: storageKey,
+      })
+    );
+    return;
+  }
+
+  if (process.env.NODE_ENV === "production") {
+    return;
+  }
+
+  const targetPath = resolveLocalPath(storageKey);
+  try {
+    await unlink(targetPath);
+  } catch (err) {
+    if (
+      err &&
+      typeof err === "object" &&
+      "code" in err &&
+      err.code === "ENOENT"
+    ) {
+      return;
+    }
+    throw err;
+  }
 }

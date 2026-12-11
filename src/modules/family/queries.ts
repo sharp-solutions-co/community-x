@@ -19,6 +19,7 @@ export type FamilyTreeNodeDTO = {
   userId: string | null;
   managedByUserId: string | null;
   displayName: string;
+  image: string | null;
   gender: "male" | "female" | "other" | "unknown";
   birthYear: number | null;
   deathYear: number | null;
@@ -73,6 +74,7 @@ export type FamilyRequestDTO = {
   fromNodeName: string;
   toNodeName: string;
   counterpartName: string;
+  counterpartImage: string | null;
   message: string | null;
   createdAt: string;
 };
@@ -80,6 +82,7 @@ export type FamilyRequestDTO = {
 export type MemberSearchResultDTO = {
   id: string;
   name: string;
+  image: string | null;
   role: string;
 };
 
@@ -242,6 +245,7 @@ export async function getFamilyTreeGraph({
         managed_by_user_id: string | null;
         display_name: string;
         user_name: string | null;
+        user_image: string | null;
         phone_number: string | null;
         phone_visibility: "public" | "private" | null;
         user_banned: boolean | null;
@@ -317,6 +321,7 @@ export async function getFamilyTreeGraph({
           fn.managed_by_user_id,
           fn.display_name,
           u.name AS user_name,
+          u.image AS user_image,
           u.phone_number,
           u.phone_visibility,
           u.banned AS user_banned,
@@ -408,6 +413,7 @@ export async function getFamilyTreeGraph({
           userId: r.user_id,
           managedByUserId: r.managed_by_user_id,
           displayName: r.user_name ?? r.display_name,
+          image: !isActivelyBanned && r.kind === "user" ? r.user_image : null,
           gender: r.gender,
           birthYear: r.birth_year,
           deathYear: r.death_year,
@@ -510,6 +516,7 @@ export async function getFamilyDirectoryPage({
         managed_by_user_id: string | null;
         display_name: string;
         user_name: string | null;
+        user_image: string | null;
         sort_name: string;
         phone_number: string | null;
         phone_visibility: "public" | "private" | null;
@@ -555,6 +562,7 @@ export async function getFamilyDirectoryPage({
             fn.managed_by_user_id,
             fn.display_name,
             u.name AS user_name,
+            u.image AS user_image,
             LOWER(COALESCE(u.name, fn.display_name)) AS sort_name,
             u.phone_number,
             u.phone_visibility,
@@ -719,6 +727,7 @@ export async function getFamilyDirectoryPage({
           userId: r.user_id,
           managedByUserId: r.managed_by_user_id,
           displayName: r.user_name ?? r.display_name,
+          image: !isActivelyBanned && r.kind === "user" ? r.user_image : null,
           gender: r.gender,
           birthYear: r.birth_year,
           deathYear: r.death_year,
@@ -796,7 +805,7 @@ export async function getFamilyRequests(userId: string): Promise<{
       .leftJoin(user, eq(familyNodes.userId, user.id))
       .where(inArray(familyNodes.id, nodeIds)),
     db
-      .select({ id: user.id, name: user.name })
+      .select({ id: user.id, name: user.name, image: user.image })
       .from(user)
       .where(inArray(user.id, userIds)),
   ]);
@@ -804,13 +813,15 @@ export async function getFamilyRequests(userId: string): Promise<{
   const nodeNameMap = new Map(
     nodeRows.map((n) => [n.id, n.userName ?? n.displayName])
   );
-  const userNameMap = new Map(userRows.map((u) => [u.id, u.name]));
+  const userMap = new Map(userRows.map((u) => [u.id, u]));
 
   const incoming: FamilyRequestDTO[] = [];
   const outgoing: FamilyRequestDTO[] = [];
 
   for (const row of rows) {
     const isIncoming = row.recipientUserId === userId;
+    const counterpartId = isIncoming ? row.requesterUserId : row.recipientUserId;
+    const counterpart = userMap.get(counterpartId);
     const dto: FamilyRequestDTO = {
       id: row.id,
       direction: isIncoming ? "incoming" : "outgoing",
@@ -819,10 +830,8 @@ export async function getFamilyRequests(userId: string): Promise<{
       toNodeId: row.toNodeId,
       fromNodeName: nodeNameMap.get(row.fromNodeId) ?? "Family member",
       toNodeName: nodeNameMap.get(row.toNodeId) ?? "Family member",
-      counterpartName:
-        userNameMap.get(
-          isIncoming ? row.requesterUserId : row.recipientUserId
-        ) ?? "Member",
+      counterpartName: counterpart?.name ?? "Member",
+      counterpartImage: counterpart?.image ?? null,
       message: row.message,
       createdAt: row.createdAt.toISOString(),
     };
@@ -951,6 +960,7 @@ export async function searchCommunityMembersForFamily(
         .select({
           id: user.id,
           name: user.name,
+          image: user.image,
           role: user.role,
         })
         .from(user)

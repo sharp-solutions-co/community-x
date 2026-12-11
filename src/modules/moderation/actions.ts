@@ -8,6 +8,8 @@ import { z } from "zod";
 import { db } from "@/db";
 import {
   comments,
+  conversationParticipants,
+  messages,
   moderationLogs,
   posts,
   reports,
@@ -176,7 +178,11 @@ export async function createReportAction(
     };
   }
 
-  if (targetType === "post" || targetType === "comment") {
+  if (
+    targetType === "post" ||
+    targetType === "comment" ||
+    targetType === "message"
+  ) {
     if (!uuidSchema.safeParse(targetId).success) {
       return { ok: false, error: "Invalid target ID." };
     }
@@ -281,6 +287,33 @@ export async function createReportAction(
         return {
           ok: false as const,
           error: "You cannot report your own comment.",
+        };
+      }
+      canonicalTargetId = target.id;
+    } else if (targetType === "message") {
+      const [target] = await tx
+        .select({
+          id: messages.id,
+          senderId: messages.senderId,
+          conversationId: messages.conversationId,
+        })
+        .from(messages)
+        .innerJoin(
+          conversationParticipants,
+          and(
+            eq(conversationParticipants.conversationId, messages.conversationId),
+            eq(conversationParticipants.userId, session.user.id)
+          )
+        )
+        .where(and(eq(messages.id, targetId), isNull(messages.deletedAt)))
+        .for("share", { of: messages })
+        .limit(1);
+
+      if (!target) return { ok: false as const, error: "Message not found." };
+      if (target.senderId === session.user.id) {
+        return {
+          ok: false as const,
+          error: "You cannot report your own message.",
         };
       }
       canonicalTargetId = target.id;

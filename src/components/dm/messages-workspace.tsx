@@ -1,0 +1,1129 @@
+"use client";
+
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  ArrowLeft,
+  Ban,
+  Check,
+  MessageSquarePlus,
+  Search,
+  Send,
+  ShieldOff,
+  X,
+} from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { toast } from "sonner";
+import { ReportDialog } from "@/components/moderation/report-dialog";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
+import {
+  blockUserAction,
+  markConversationReadAction,
+  respondDmRequestAction,
+  sendMessageAction,
+  unblockUserAction,
+} from "@/modules/dm/actions";
+import type {
+  DmBlockedUserItem,
+  DmConversationItem,
+  DmMemberSearchItem,
+  DmThreadResult,
+} from "@/modules/dm/queries";
+
+const emptySubscribe = () => () => {};
+
+function formatShortTime(iso: string, timeZone?: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    dateStyle: "short",
+    timeStyle: "short",
+    timeZone,
+  }).format(new Date(iso));
+}
+
+export function MessagesWorkspace({
+  currentUserId,
+  initialConversations,
+  initialBlockedUsers,
+  initialUnreadCount,
+  initialThread,
+  activeConversationId,
+  activeRecipientId,
+}: {
+  currentUserId: string;
+  initialConversations: DmConversationItem[];
+  initialBlockedUsers: DmBlockedUserItem[];
+  initialUnreadCount: number;
+  initialThread: DmThreadResult | null;
+  activeConversationId: string | null;
+  activeRecipientId: string | null;
+}) {
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
+  const timeZone = mounted ? undefined : "UTC";
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const [sseConnected, setSseConnected] = useState(false);
+  const [listTab, setListTab] = useState<"inbox" | "requests" | "blocked">(
+    "inbox"
+  );
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [olderMessagesByKey, setOlderMessagesByKey] = useState<
+    Record<string, DmThreadResult["messages"]>
+  >({});
+  const [olderCursorByKey, setOlderCursorByKey] = useState<
+    Record<string, string | null | undefined>
+  >({});
+  const [gapStateByKey, setGapStateByKey] = useState<
+    Record<string, { cursor: string; stopAtSeq: number } | null | undefined>
+  >({});
+  const [prevBaseByKey, setPrevBaseByKey] = useState<
+    Record<string, DmThreadResult["messages"]>
+  >({});
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [busyAction, setBusyAction] = useState(false);
+  const [newDmOpen, setNewDmOpen] = useState(false);
+  const [memberQuery, setMemberQuery] = useState("");
+  const [memberResults, setMemberResults] = useState<DmMemberSearchItem[]>([]);
+  const [searchingMembers, setSearchingMembers] = useState(false);
+  const [isPageVisible, setIsPageVisible] = useState(true);
+  const bottomRef = useRef<HTMLDivElement | null>(null);
+  const draftRevisionsRef = useRef<Record<string, number>>({});
+  const skipNextScrollRef = useRef(false);
+  const markingReadRef = useRef<string | null>(null);
+  const olderLoadGenRef = useRef(0);
+
+  const hasThreadTarget = Boolean(activeConversationId || activeRecipientId);
+  const urlDraftKey = activeConversationId
+    ? `c:${activeConversationId}`
+    : activeRecipientId
+      ? `to:${activeRecipientId}`
+      : "";
+  const [prevUrlDraftKey, setPrevUrlDraftKey] = useState(urlDraftKey);
+  if (prevUrlDraftKey !== urlDraftKey) {
+    setPrevUrlDraftKey(urlDraftKey);
+    setLoadingOlder(false);
+  }
+  const currentUrlDraftKeyRef = useRef(urlDraftKey);
+
+  useEffect(() => {
+    currentUrlDraftKeyRef.current = urlDraftKey;
+    olderLoadGenRef.current += 1;
+  }, [urlDraftKey]);
+
+  const listQuery = useQuery<{
+    conversations: DmConversationItem[];
+    blockedUsers: DmBlockedUserItem[];
+    unreadCount: number;
+  }>({
+    queryKey: ["dm", "conversations", currentUserId],
+    initialData: {
+      conversations: initialConversations,
+      blockedUsers: initialBlockedUsers,
+      unreadCount: initialUnreadCount,
+    },
+    queryFn: async () => {
+      const res = await fetch("/api/messages", { cache: "no-store" });
+      if (!res.ok) throw new Error("Failed to load conversations.");
+      return (await res.json()) as {
+        conversations: DmConversationItem[];
+        blockedUsers: DmBlockedUserItem[];
+        unreadCount: number;
+      };
+    },
+    refetchInterval: sseConnected ? 30_000 : 15_000,
+    refetchOnWindowFocus: true,
+  });
+
+  const threadQuery = useQuery<DmThreadResult | null>({
+    queryKey: [
+      "dm",
+      "thread",
+      activeConversationId,
+      activeRecipientId,
+      currentUserId,
+    ],
+    enabled: hasThreadTarget,
+    initialData: hasThreadTarget ? initialThread : undefined,
+    staleTime: 0,
+    queryFn: async () => {
+      const params = new URLSearchParams();
+      if (activeConversationId) params.set("c", activeConversationId);
+      if (activeRecipientId) params.set("to", activeRecipientId);
+      const res = await fetch(`/api/messages?${params.toString()}`, {
+        cache: "no-store",
+      });
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error("Failed to load conversation.");
+      return (await res.json()) as DmThreadResult;
+    },
+    refetchInterval: sseConnected ? 30_000 : 15_000,
+    refetchOnWindowFocus: true,
+  });
+
+  useEffect(() => {
+    const syncVisibility = () => {
+      setIsPageVisible(document.visibilityState === "visible");
+    };
+    syncVisibility();
+    document.addEventListener("visibilitychange", syncVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", syncVisibility);
+    };
+  }, []);
+
+  useEffect(() => {
+    const source = new EventSource("/api/messages/stream");
+
+    const onOpen = () => setSseConnected(true);
+    const onError = () => setSseConnected(false);
+    const onDm = () => {
+      void queryClient.invalidateQueries({ queryKey: ["dm"] });
+    };
+
+    source.addEventListener("open", onOpen);
+    source.addEventListener("error", onError);
+    source.addEventListener("dm", onDm);
+
+    return () => {
+      source.removeEventListener("open", onOpen);
+      source.removeEventListener("error", onError);
+      source.removeEventListener("dm", onDm);
+      source.close();
+    };
+  }, [queryClient]);
+
+  const thread = threadQuery.data;
+  const activeConv = thread?.conversation ?? null;
+  const counterpart =
+    activeConv?.counterpart ?? thread?.draftCounterpart ?? null;
+  const threadStateKey = activeConv?.id
+    ? `${currentUserId}:c:${activeConv.id}`
+    : urlDraftKey
+      ? `${currentUserId}:${urlDraftKey}`
+      : null;
+  const draftKey = counterpart?.id
+    ? `${currentUserId}:u:${counterpart.id}`
+    : urlDraftKey
+      ? `${currentUserId}:${urlDraftKey}`
+      : null;
+  const draftBody = draftKey ? (drafts[draftKey] ?? "") : "";
+
+  const currentBase = thread?.messages;
+  if (
+    threadStateKey &&
+    currentBase &&
+    prevBaseByKey[threadStateKey] !== currentBase
+  ) {
+    const prevBase = prevBaseByKey[threadStateKey] ?? [];
+    setPrevBaseByKey((prev) => ({ ...prev, [threadStateKey]: currentBase }));
+    if (
+      (threadStateKey in olderMessagesByKey ||
+        threadStateKey in olderCursorByKey ||
+        threadStateKey in gapStateByKey) &&
+      prevBase.length > 0 &&
+      currentBase.length > 0
+    ) {
+      const firstNewSeq = currentBase[0].seq;
+      const lastPrevSeq = prevBase[prevBase.length - 1].seq;
+      const displaced = prevBase.filter((m) => m.seq < firstNewSeq);
+      if (displaced.length > 0) {
+        setOlderMessagesByKey((prev) => {
+          const existing = prev[threadStateKey] ?? [];
+          const seen = new Set(existing.map((m) => m.id));
+          const merged = [
+            ...existing,
+            ...displaced.filter((m) => !seen.has(m.id)),
+          ].sort((a, b) => a.seq - b.seq);
+          return { ...prev, [threadStateKey]: merged };
+        });
+      }
+      if (firstNewSeq > lastPrevSeq + 1 && thread?.hasMore && thread.nextCursor) {
+        const nextGapCursor = thread.nextCursor;
+        setGapStateByKey((prev) => {
+          const existingGap = prev[threadStateKey];
+          return {
+            ...prev,
+            [threadStateKey]: {
+              cursor: nextGapCursor,
+              stopAtSeq: existingGap?.stopAtSeq ?? lastPrevSeq,
+            },
+          };
+        });
+      }
+    }
+  }
+
+  const olderMessages = threadStateKey
+    ? (olderMessagesByKey[threadStateKey] ?? [])
+    : [];
+  const mergedMessages = (() => {
+    const base = thread?.messages ?? [];
+    if (olderMessages.length === 0) return base;
+    const seen = new Set(olderMessages.map((m) => m.id));
+    return [...olderMessages, ...base.filter((m) => !seen.has(m.id))];
+  })();
+  const activeGap = threadStateKey
+    ? (gapStateByKey[threadStateKey] ?? null)
+    : null;
+  const effectiveCursor =
+    activeGap?.cursor ??
+    (threadStateKey && threadStateKey in olderCursorByKey
+      ? olderCursorByKey[threadStateKey]
+      : (thread?.nextCursor ?? null));
+
+  const listUnreadCount = listQuery.data?.unreadCount;
+  useEffect(() => {
+    if (typeof listUnreadCount === "number") {
+      queryClient.setQueryData(["dm", "unread-count", currentUserId], {
+        unreadCount: listUnreadCount,
+      });
+    }
+  }, [listUnreadCount, currentUserId, queryClient]);
+
+  const loadedIncomingCount = mergedMessages.filter(
+    (m) => m.senderId !== currentUserId
+  ).length;
+  const canAutoMarkRead =
+    !activeGap &&
+    (!effectiveCursor ||
+      (activeConv !== null && loadedIncomingCount >= activeConv.unreadCount));
+
+  useEffect(() => {
+    const lastMsg = thread?.messages.at(-1);
+    if (
+      !isPageVisible ||
+      !activeConv ||
+      activeConv.unreadCount === 0 ||
+      !lastMsg ||
+      !canAutoMarkRead
+    ) {
+      return;
+    }
+    const readKey = `${activeConv.id}:${lastMsg.id}`;
+    if (markingReadRef.current === readKey) return;
+    if (
+      activeConv.status === "accepted" ||
+      activeConv.requestedById !== currentUserId
+    ) {
+      markingReadRef.current = readKey;
+      void markConversationReadAction({
+        conversationId: activeConv.id,
+        lastReadMessageId: lastMsg.id,
+      })
+        .then((res) => {
+          if (res.ok) {
+            void queryClient.invalidateQueries({ queryKey: ["dm"] });
+          }
+        })
+        .finally(() => {
+          if (markingReadRef.current === readKey) {
+            markingReadRef.current = null;
+          }
+        });
+    }
+  }, [
+    activeConv,
+    thread?.messages,
+    currentUserId,
+    queryClient,
+    isPageVisible,
+    canAutoMarkRead,
+  ]);
+
+  const latestMessageId = mergedMessages.at(-1)?.id ?? null;
+  useEffect(() => {
+    if (skipNextScrollRef.current) {
+      skipNextScrollRef.current = false;
+      return;
+    }
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [threadStateKey, latestMessageId]);
+
+  const conversations = listQuery.data?.conversations ?? [];
+  const blockedUsers = listQuery.data?.blockedUsers ?? [];
+  const inboxConversations = conversations.filter(
+    (c) =>
+      c.status === "accepted" ||
+      (c.status === "pending" && c.requestedById === currentUserId)
+  );
+  const requestConversations = conversations.filter(
+    (c) => c.status === "pending" && c.requestedById !== currentUserId
+  );
+
+  const hasActiveThread = Boolean(
+    hasThreadTarget && (counterpart || threadQuery.isError)
+  );
+  const isIncomingPendingRequest = Boolean(
+    activeConv &&
+      activeConv.status === "pending" &&
+      activeConv.requestedById !== currentUserId
+  );
+  const isBlocked = Boolean(
+    thread?.isBlockedByViewer || thread?.isBlockingViewer
+  );
+  const isDeclinedForSender = Boolean(
+    activeConv &&
+      activeConv.status === "declined" &&
+      activeConv.requestedById === currentUserId
+  );
+
+  async function handleMemberSearch() {
+    const q = memberQuery.trim();
+    if (q.length < 2) {
+      setMemberResults([]);
+      return;
+    }
+    setSearchingMembers(true);
+    try {
+      const res = await fetch(
+        `/api/messages/members?q=${encodeURIComponent(q)}`
+      );
+      if (!res.ok) throw new Error("Search failed.");
+      const data = (await res.json()) as { members: DmMemberSearchItem[] };
+      setMemberResults(data.members);
+    } catch {
+      toast.error("Could not search community members.");
+    } finally {
+      setSearchingMembers(false);
+    }
+  }
+
+  async function handleLoadOlder() {
+    if (!activeConv || !effectiveCursor || loadingOlder || !threadStateKey)
+      return;
+    const targetKey = threadStateKey;
+    const loadGen = ++olderLoadGenRef.current;
+    const snapshotBase = thread?.messages ?? [];
+    const usedGap = activeGap;
+    const cursorToFetch = effectiveCursor;
+    setLoadingOlder(true);
+    try {
+      const params = new URLSearchParams({
+        c: activeConv.id,
+        cursor: cursorToFetch,
+      });
+      const res = await fetch(`/api/messages?${params.toString()}`, {
+        cache: "no-store",
+      });
+      if (!res.ok) throw new Error("Failed to load older messages.");
+      const data = (await res.json()) as DmThreadResult;
+      if (olderLoadGenRef.current !== loadGen) return;
+      skipNextScrollRef.current = true;
+      setOlderMessagesByKey((prev) => {
+        const existing = prev[targetKey] ?? [];
+        const mergedMap = new Map<string, DmThreadResult["messages"][number]>();
+        for (const msg of data.messages) mergedMap.set(msg.id, msg);
+        for (const msg of snapshotBase) mergedMap.set(msg.id, msg);
+        for (const msg of existing) mergedMap.set(msg.id, msg);
+        const combined = Array.from(mergedMap.values()).sort(
+          (a, b) => a.seq - b.seq
+        );
+        return { ...prev, [targetKey]: combined };
+      });
+      if (usedGap) {
+        const earliestFetchedSeq = data.messages[0]?.seq ?? null;
+        const gapClosed =
+          !data.hasMore ||
+          data.messages.length === 0 ||
+          (earliestFetchedSeq !== null &&
+            earliestFetchedSeq <= usedGap.stopAtSeq + 1);
+        if (gapClosed) {
+          setGapStateByKey((prev) => {
+            const currentGap = prev[targetKey];
+            if (
+              !currentGap ||
+              currentGap.cursor !== usedGap.cursor ||
+              currentGap.stopAtSeq !== usedGap.stopAtSeq
+            ) {
+              return prev;
+            }
+            return {
+              ...prev,
+              [targetKey]: null,
+            };
+          });
+          setOlderCursorByKey((prev) => {
+            const existingOlder = prev[targetKey];
+            if (
+              existingOlder !== undefined &&
+              existingOlder !== null &&
+              (!data.hasMore ||
+                (data.nextCursor !== null &&
+                  Number(data.nextCursor) < Number(existingOlder)))
+            ) {
+              return {
+                ...prev,
+                [targetKey]: data.hasMore ? data.nextCursor : null,
+              };
+            }
+            return prev;
+          });
+        } else if (data.nextCursor) {
+          const nextCursor = data.nextCursor;
+          setGapStateByKey((prev) => {
+            const currentGap = prev[targetKey];
+            if (
+              !currentGap ||
+              currentGap.cursor !== usedGap.cursor ||
+              currentGap.stopAtSeq !== usedGap.stopAtSeq
+            ) {
+              return prev;
+            }
+            return {
+              ...prev,
+              [targetKey]: { cursor: nextCursor, stopAtSeq: usedGap.stopAtSeq },
+            };
+          });
+        }
+      } else {
+        setOlderCursorByKey((prev) => ({
+          ...prev,
+          [targetKey]: data.hasMore ? data.nextCursor : null,
+        }));
+      }
+    } catch {
+      toast.error("Could not load older messages.");
+    } finally {
+      if (olderLoadGenRef.current === loadGen) {
+        setLoadingOlder(false);
+      }
+    }
+  }
+
+  async function handleSend(e?: React.FormEvent) {
+    if (e) e.preventDefault();
+    if (!counterpart) return;
+    const trimmed = draftBody.trim();
+    if (!trimmed || sending) return;
+
+    const targetDraftKey = draftKey;
+    const sentUrlKey = urlDraftKey;
+    const sentRevision = targetDraftKey
+      ? (draftRevisionsRef.current[targetDraftKey] ?? 0)
+      : 0;
+    setSending(true);
+    try {
+      const result = await sendMessageAction({
+        recipientId: counterpart.id,
+        body: trimmed,
+      });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      if (targetDraftKey) {
+        const currentRev = draftRevisionsRef.current[targetDraftKey] ?? 0;
+        if (currentRev === sentRevision) {
+          setDrafts((prev) => {
+            const next = { ...prev };
+            delete next[targetDraftKey];
+            return next;
+          });
+        }
+      }
+
+      await queryClient.invalidateQueries({ queryKey: ["dm"] });
+      if (currentUrlDraftKeyRef.current === sentUrlKey) {
+        if (
+          result.conversationId &&
+          result.conversationId !== activeConversationId
+        ) {
+          router.push(`/messages?c=${result.conversationId}`);
+        } else {
+          router.refresh();
+        }
+      }
+    } catch {
+      toast.error("Could not send message.");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function handleRespond(decision: "accepted" | "declined") {
+    if (!activeConv) return;
+    setBusyAction(true);
+    try {
+      const result = await respondDmRequestAction({
+        conversationId: activeConv.id,
+        decision,
+      });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success(
+        decision === "accepted"
+          ? "Message request accepted."
+          : "Message request declined."
+      );
+      await queryClient.invalidateQueries({ queryKey: ["dm"] });
+      router.refresh();
+    } catch {
+      toast.error("Could not update request.");
+    } finally {
+      setBusyAction(false);
+    }
+  }
+
+  async function handleSetUserBlocked(
+    targetUserId: string,
+    targetName: string,
+    shouldBlock: boolean
+  ) {
+    setBusyAction(true);
+    try {
+      const result = shouldBlock
+        ? await blockUserAction({ targetUserId })
+        : await unblockUserAction({ targetUserId });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success(
+        shouldBlock ? `${targetName} blocked.` : `${targetName} unblocked.`
+      );
+      await queryClient.invalidateQueries({ queryKey: ["dm"] });
+      router.refresh();
+    } catch {
+      toast.error("Could not update block status.");
+    } finally {
+      setBusyAction(false);
+    }
+  }
+
+  async function handleToggleBlock() {
+    if (!counterpart) return;
+    await handleSetUserBlocked(
+      counterpart.id,
+      counterpart.name,
+      !thread?.isBlockedByViewer
+    );
+  }
+
+  return (
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-[320px_1fr]">
+      <Card
+        className={cn(
+          "flex flex-col",
+          hasActiveThread ? "hidden md:flex" : "flex"
+        )}
+      >
+        <CardHeader className="gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <CardTitle className="text-lg">
+                <h1>Messages</h1>
+              </CardTitle>
+              <CardDescription>
+                {sseConnected ? "Live connected" : "Syncing automatically"}
+              </CardDescription>
+            </div>
+
+            <Dialog open={newDmOpen} onOpenChange={setNewDmOpen}>
+              <DialogTrigger
+                render={
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="min-h-11 gap-1.5"
+                  >
+                    <MessageSquarePlus className="size-4" />
+                    <span>New</span>
+                  </Button>
+                }
+              />
+              <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
+                <DialogHeader>
+                  <DialogTitle>New Message</DialogTitle>
+                  <DialogDescription>
+                    Search for a community member to start a direct
+                    conversation.
+                  </DialogDescription>
+                </DialogHeader>
+
+                <div className="flex gap-2">
+                  <Input
+                    aria-label="Search members by name"
+                    value={memberQuery}
+                    onChange={(e) => setMemberQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        void handleMemberSearch();
+                      }
+                    }}
+                    placeholder="Type at least 2 characters..."
+                    className="min-h-11 text-base sm:text-sm"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    aria-label="Search members"
+                    disabled={searchingMembers}
+                    onClick={() => void handleMemberSearch()}
+                    className="min-h-11 min-w-11 shrink-0"
+                  >
+                    <Search className="size-4" />
+                  </Button>
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  {memberResults.map((m) => (
+                    <Button
+                      key={m.id}
+                      type="button"
+                      variant="outline"
+                      onClick={() => {
+                        setNewDmOpen(false);
+                        router.push(`/messages?to=${encodeURIComponent(m.id)}`);
+                      }}
+                      className="min-h-11 justify-between"
+                    >
+                      <span>{m.name}</span>
+                      <Badge variant="secondary">{m.role}</Badge>
+                    </Button>
+                  ))}
+                  {memberQuery.trim().length >= 2 &&
+                    !searchingMembers &&
+                    memberResults.length === 0 && (
+                      <p className="py-3 text-center text-sm text-muted-foreground">
+                        No matching members found.
+                      </p>
+                    )}
+                </div>
+              </DialogContent>
+            </Dialog>
+          </div>
+
+          <Tabs
+            value={listTab}
+            onValueChange={(v) => {
+              if (v === "inbox" || v === "requests" || v === "blocked") {
+                setListTab(v);
+              }
+            }}
+          >
+            <TabsList className="group-data-horizontal/tabs:h-auto w-full flex-wrap p-1 sm:flex-nowrap">
+              <TabsTrigger value="inbox" className="min-h-11 flex-1">
+                Inbox
+              </TabsTrigger>
+              <TabsTrigger
+                value="requests"
+                className="min-h-11 flex-1 gap-1.5"
+              >
+                <span>Requests</span>
+                {requestConversations.length > 0 && (
+                  <Badge>{requestConversations.length}</Badge>
+                )}
+              </TabsTrigger>
+              <TabsTrigger
+                value="blocked"
+                className="min-h-11 flex-1 gap-1.5"
+              >
+                <span>Blocked</span>
+                {blockedUsers.length > 0 && (
+                  <Badge variant="secondary">{blockedUsers.length}</Badge>
+                )}
+              </TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="inbox" className="mt-3 flex flex-col gap-2">
+              {inboxConversations.length === 0 ? (
+                <p className="py-6 text-center text-sm text-muted-foreground">
+                  No conversations yet. Start a new message!
+                </p>
+              ) : (
+                inboxConversations.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => router.push(`/messages?c=${c.id}`)}
+                    className={cn(
+                      "flex min-h-11 w-full flex-col gap-1 rounded-lg border p-3 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      activeConv?.id === c.id && "border-primary bg-accent/50"
+                    )}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate font-medium">
+                        {c.counterpart.name}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {c.status === "pending" && (
+                          <Badge variant="outline">Pending</Badge>
+                        )}
+                        {c.unreadCount > 0 && (
+                          <Badge variant="default">{c.unreadCount}</Badge>
+                        )}
+                      </div>
+                    </div>
+                    {c.lastMessagePreview && (
+                      <p className="truncate text-xs text-muted-foreground">
+                        {c.lastMessagePreview}
+                      </p>
+                    )}
+                  </button>
+                ))
+              )}
+            </TabsContent>
+
+            <TabsContent value="requests" className="mt-3 flex flex-col gap-2">
+              {requestConversations.length === 0 ? (
+                <p className="py-6 text-center text-sm text-muted-foreground">
+                  No pending message requests.
+                </p>
+              ) : (
+                requestConversations.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => router.push(`/messages?c=${c.id}`)}
+                    className={cn(
+                      "flex min-h-11 w-full flex-col gap-1 rounded-lg border p-3 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      activeConv?.id === c.id && "border-primary bg-accent/50"
+                    )}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate font-medium">
+                        {c.counterpart.name}
+                      </span>
+                      <Badge variant="outline">Request</Badge>
+                    </div>
+                    {c.lastMessagePreview && (
+                      <p className="truncate text-xs text-muted-foreground">
+                        {c.lastMessagePreview}
+                      </p>
+                    )}
+                  </button>
+                ))
+              )}
+            </TabsContent>
+
+            <TabsContent value="blocked" className="mt-3 flex flex-col gap-2">
+              {blockedUsers.length === 0 ? (
+                <p className="py-6 text-center text-sm text-muted-foreground">
+                  No blocked users.
+                </p>
+              ) : (
+                blockedUsers.map((b) => (
+                  <div
+                    key={b.id}
+                    className="flex min-h-11 items-center justify-between gap-2 rounded-lg border p-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium">{b.name}</p>
+                      {b.role !== "USER" && (
+                        <Badge variant="secondary" className="mt-1">
+                          {b.role}
+                        </Badge>
+                      )}
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={busyAction}
+                      onClick={() =>
+                        void handleSetUserBlocked(b.id, b.name, false)
+                      }
+                      className="min-h-11 shrink-0 gap-1.5"
+                    >
+                      <ShieldOff className="size-4" />
+                      <span>Unblock</span>
+                    </Button>
+                  </div>
+                ))
+              )}
+            </TabsContent>
+          </Tabs>
+        </CardHeader>
+      </Card>
+
+      <Card
+        className={cn(
+          "flex min-h-[65dvh] flex-col",
+          hasActiveThread ? "flex" : "hidden md:flex"
+        )}
+      >
+        {!hasActiveThread ? (
+          <CardContent className="flex flex-1 items-center justify-center py-12 text-center text-sm text-muted-foreground">
+            Select a conversation or start a new message to begin chatting.
+          </CardContent>
+        ) : threadQuery.isError && !counterpart ? (
+          <CardContent className="flex flex-1 flex-col items-center justify-center gap-3 py-12 text-center">
+            <p className="text-sm text-destructive">
+              Could not load this conversation right now.
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void threadQuery.refetch()}
+                className="min-h-11"
+              >
+                Retry
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => router.push("/messages")}
+                className="min-h-11"
+              >
+                <ArrowLeft className="size-4" />
+                Back to conversations
+              </Button>
+            </div>
+          </CardContent>
+        ) : !counterpart ? (
+          <CardContent className="flex flex-1 items-center justify-center py-12 text-center text-sm text-muted-foreground">
+            Select a conversation or start a new message to begin chatting.
+          </CardContent>
+        ) : (
+          <>
+            <CardHeader className="border-b pb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Back to conversations"
+                    onClick={() => router.push("/messages")}
+                    className="min-h-11 min-w-11 md:hidden"
+                  >
+                    <ArrowLeft className="size-4" />
+                  </Button>
+                  <div>
+                    <CardTitle className="flex items-center gap-2 text-base">
+                      <span>{counterpart.name}</span>
+                      {counterpart.role !== "USER" && (
+                        <Badge variant="outline">{counterpart.role}</Badge>
+                      )}
+                      {counterpart.activelyBanned && (
+                        <Badge variant="destructive">Suspended</Badge>
+                      )}
+                    </CardTitle>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={busyAction}
+                    onClick={() => void handleToggleBlock()}
+                    className="min-h-11 gap-1.5"
+                  >
+                    {thread?.isBlockedByViewer ? (
+                      <>
+                        <ShieldOff className="size-4" />
+                        <span>Unblock</span>
+                      </>
+                    ) : (
+                      <>
+                        <Ban className="size-4" />
+                        <span>Block</span>
+                      </>
+                    )}
+                  </Button>
+                  <ReportDialog
+                    targetType="user"
+                    targetId={counterpart.id}
+                    targetLabel="user"
+                  />
+                </div>
+              </div>
+            </CardHeader>
+
+            {isIncomingPendingRequest && (
+              <div className="flex flex-col gap-3 border-b bg-muted/40 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-sm text-foreground">
+                  {counterpart.name} wants to send you a message.
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    disabled={busyAction}
+                    onClick={() => void handleRespond("accepted")}
+                    className="min-h-11 gap-1.5"
+                  >
+                    <Check className="size-4" />
+                    Accept
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={busyAction}
+                    onClick={() => void handleRespond("declined")}
+                    className="min-h-11 gap-1.5"
+                  >
+                    <X className="size-4" />
+                    Decline
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            <CardContent className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
+              {threadQuery.isError && (
+                <div
+                  role="alert"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive"
+                >
+                  <span>Could not refresh messages.</span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void threadQuery.refetch()}
+                    className="min-h-11"
+                  >
+                    Retry
+                  </Button>
+                </div>
+              )}
+              <div className="flex flex-1 flex-col gap-3">
+                {effectiveCursor && (
+                  <div className="flex justify-center">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={loadingOlder}
+                      onClick={() => void handleLoadOlder()}
+                      className="min-h-11"
+                    >
+                      {loadingOlder ? "Loading..." : "Load older messages"}
+                    </Button>
+                  </div>
+                )}
+                {mergedMessages.length === 0 ? (
+                  <p className="my-auto text-center text-sm text-muted-foreground">
+                    No messages yet. Say hello to {counterpart.name}.
+                  </p>
+                ) : (
+                  mergedMessages.map((msg) => {
+                    const isMine = msg.senderId === currentUserId;
+                    return (
+                      <div
+                        key={msg.id}
+                        className={cn(
+                          "flex flex-col gap-1",
+                          isMine ? "items-end" : "items-start"
+                        )}
+                      >
+                        <div className="flex max-w-[85%] items-end gap-1">
+                          <div
+                            className={cn(
+                              "min-w-0 rounded-2xl px-4 py-2.5 text-sm whitespace-pre-line [overflow-wrap:anywhere]",
+                              isMine
+                                ? "bg-primary text-primary-foreground"
+                                : "bg-muted text-foreground"
+                            )}
+                          >
+                            {msg.body}
+                          </div>
+                          {!isMine && (
+                            <ReportDialog
+                              targetType="message"
+                              targetId={msg.id}
+                              iconOnly
+                            />
+                          )}
+                        </div>
+                        <span className="px-1 text-[11px] text-muted-foreground">
+                          {formatShortTime(msg.createdAt, timeZone)}
+                        </span>
+                      </div>
+                    );
+                  })
+                )}
+                <div ref={bottomRef} />
+              </div>
+
+              {isBlocked ? (
+                <div className="rounded-lg border bg-muted p-3 text-center text-sm text-muted-foreground">
+                  {thread?.isBlockedByViewer
+                    ? "You blocked this user. Unblock them to resume messaging."
+                    : "You cannot message this user right now."}
+                </div>
+              ) : counterpart.activelyBanned ? (
+                <div className="rounded-lg border bg-muted p-3 text-center text-sm text-muted-foreground">
+                  This account is currently suspended.
+                </div>
+              ) : isDeclinedForSender ? (
+                <div className="rounded-lg border bg-muted p-3 text-center text-sm text-muted-foreground">
+                  This message request was declined.
+                </div>
+              ) : (
+                <form
+                  onSubmit={handleSend}
+                  className="flex items-end gap-2 border-t pt-3"
+                >
+                  <Textarea
+                    aria-label="Message input"
+                    value={draftBody}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (draftKey) {
+                        draftRevisionsRef.current[draftKey] =
+                          (draftRevisionsRef.current[draftKey] ?? 0) + 1;
+                        setDrafts((prev) => ({ ...prev, [draftKey]: val }));
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        if (e.nativeEvent.isComposing || e.keyCode === 229) {
+                          return;
+                        }
+                        void handleSend();
+                      }
+                    }}
+                    rows={2}
+                    maxLength={4000}
+                    placeholder={`Message ${counterpart.name}...`}
+                    className="min-h-11 resize-none text-base sm:text-sm"
+                  />
+                  <Button
+                    type="submit"
+                    disabled={sending || draftBody.trim().length === 0}
+                    aria-label="Send message"
+                    className="min-h-11 min-w-11 shrink-0"
+                  >
+                    <Send className="size-4" />
+                  </Button>
+                </form>
+              )}
+            </CardContent>
+          </>
+        )}
+      </Card>
+    </div>
+  );
+}

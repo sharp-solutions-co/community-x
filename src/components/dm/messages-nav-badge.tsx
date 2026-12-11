@@ -1,0 +1,78 @@
+"use client";
+
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { MessageCircle } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+
+export function MessagesNavBadge({
+  userId,
+  initialCount,
+}: {
+  userId: string;
+  initialCount: number;
+}) {
+  const pathname = usePathname();
+  const isOnMessagesPage = pathname === "/messages";
+  const queryClient = useQueryClient();
+  const [sseConnected, setSseConnected] = useState(false);
+
+  const query = useQuery<{ unreadCount: number }>({
+    queryKey: ["dm", "unread-count", userId],
+    initialData: { unreadCount: initialCount },
+    queryFn: async () => {
+      const res = await fetch("/api/messages?unreadOnly=1", {
+        cache: "no-store",
+      });
+      if (!res.ok) throw new Error("Failed to fetch unread count.");
+      const data = (await res.json()) as { unreadCount?: number };
+      return { unreadCount: data.unreadCount ?? 0 };
+    },
+    refetchInterval: isOnMessagesPage ? false : sseConnected ? 30_000 : 20_000,
+    refetchOnWindowFocus: !isOnMessagesPage,
+  });
+
+  useEffect(() => {
+    if (isOnMessagesPage) {
+      return;
+    }
+
+    const source = new EventSource("/api/messages/stream");
+
+    const onOpen = () => setSseConnected(true);
+    const onError = () => setSseConnected(false);
+    const onDm = () => {
+      void queryClient.invalidateQueries({
+        queryKey: ["dm", "unread-count", userId],
+      });
+    };
+
+    source.addEventListener("open", onOpen);
+    source.addEventListener("error", onError);
+    source.addEventListener("dm", onDm);
+
+    return () => {
+      source.removeEventListener("open", onOpen);
+      source.removeEventListener("error", onError);
+      source.removeEventListener("dm", onDm);
+      source.close();
+    };
+  }, [queryClient, isOnMessagesPage, userId]);
+
+  const count = query.data?.unreadCount ?? 0;
+
+  return (
+    <Link
+      href="/messages"
+      className={cn(buttonVariants({ variant: "ghost" }), "min-h-11 gap-1.5")}
+    >
+      <MessageCircle className="size-4" />
+      <span>Messages</span>
+      {count > 0 && <Badge variant="default">{count}</Badge>}
+    </Link>
+  );
+}

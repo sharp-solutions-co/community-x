@@ -1,11 +1,13 @@
 import { cn } from "cn";
 import { headers } from "next/headers";
 import Link from "next/link";
+import { MessagesNavBadge } from "@/components/dm/messages-nav-badge";
 import { SignOutButton } from "@/components/sign-out-button";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { auth } from "@/lib/auth";
 import { isActivelyBanned, isModeratorOrAdmin } from "@/lib/permissions";
+import { getUnreadDmCount } from "@/modules/dm/queries";
 import { getPendingFamilyRequestCount } from "@/modules/family/queries";
 import { getModerationBadgeCounts } from "@/modules/moderation/queries";
 
@@ -20,8 +22,14 @@ export async function SiteHeader() {
       isModeratorOrAdmin(session.user.role)
   );
 
-  const [pendingFamilyCount, modCounts] = await Promise.all([
+  const [pendingFamilyCount, unreadDmCount, modCounts] = await Promise.all([
     session ? getPendingFamilyRequestCount(session.user.id) : Promise.resolve(0),
+    session && !isActivelyBanned(session.user)
+      ? getUnreadDmCount(session.user.id).catch((err: unknown) => {
+          console.error("Failed to load unread DM count:", err);
+          return 0;
+        })
+      : Promise.resolve(0),
     session && canMod
       ? getModerationBadgeCounts().catch((err: unknown) => {
           console.error("Failed to load moderation badge counts:", err);
@@ -45,6 +53,12 @@ export async function SiteHeader() {
         <nav aria-label="Account navigation" className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
           {session ? (
             <>
+              {!isActivelyBanned(session.user) && (
+                <MessagesNavBadge
+                  userId={session.user.id}
+                  initialCount={unreadDmCount}
+                />
+              )}
               <Link
                 href="/family"
                 className={cn(

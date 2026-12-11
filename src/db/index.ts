@@ -10,6 +10,7 @@ export const pool =
   new Pool({
     connectionString: process.env.DATABASE_URL,
     max: 15,
+    connectionTimeoutMillis: 10_000,
   });
 
 if (process.env.NODE_ENV !== "production") {

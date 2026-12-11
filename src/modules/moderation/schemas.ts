@@ -1,6 +1,11 @@
 import { z } from "zod";
 
-export const reportTargetTypeSchema = z.enum(["post", "comment", "user"]);
+export const reportTargetTypeSchema = z.enum([
+  "post",
+  "comment",
+  "user",
+  "message",
+]);
 
 export const reportReasonSchema = z.enum([
   "spam",

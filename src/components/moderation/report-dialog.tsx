@@ -40,7 +40,7 @@ export function ReportDialog({
   targetLabel,
   iconOnly = false,
 }: {
-  targetType: "post" | "comment" | "user";
+  targetType: "post" | "comment" | "user" | "message";
   targetId: string;
   targetLabel?: string;
   iconOnly?: boolean;

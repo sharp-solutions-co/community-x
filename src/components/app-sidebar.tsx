@@ -73,7 +73,7 @@ export function AppSidebar({ data }: { data: ShellData }) {
   return (
     <aside
       aria-label="Primary navigation"
-      className="hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:justify-between lg:gap-4 lg:border-r lg:border-border lg:py-6 lg:pr-4"
+      className="hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:justify-between lg:gap-4 lg:overflow-y-auto lg:border-r lg:border-border lg:py-6 lg:pr-4"
     >
       <div className="flex flex-col gap-5">
         <Link

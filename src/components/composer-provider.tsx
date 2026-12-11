@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useState } from "react";
+import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import { PostComposerDialog } from "@/components/feed/post-composer-dialog";
 import type { PostType } from "@/modules/feed/schemas";
 
@@ -33,9 +33,15 @@ export function ComposerProvider({ children }: { children: React.ReactNode }) {
     setOpen(true);
   }, []);
 
+  const contextValue = useMemo(() => ({ openComposer }), [openComposer]);
+  const internalValue = useMemo(
+    () => ({ open, setOpen, initialType }),
+    [open, initialType]
+  );
+
   return (
-    <ComposerContext.Provider value={{ openComposer }}>
-      <ComposerInternalContext.Provider value={{ open, setOpen, initialType }}>
+    <ComposerContext.Provider value={contextValue}>
+      <ComposerInternalContext.Provider value={internalValue}>
         {children}
       </ComposerInternalContext.Provider>
     </ComposerContext.Provider>

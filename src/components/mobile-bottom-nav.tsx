@@ -70,6 +70,7 @@ export function MobileBottomNav({ data }: { data: ShellData }) {
 
   return (
     <nav
+      data-mobile-nav
       aria-label="Mobile navigation"
       className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] lg:hidden"
     >

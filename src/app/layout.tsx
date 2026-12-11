@@ -49,7 +49,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       suppressHydrationWarning
       className={`${instrumentSans.variable} ${plusJakartaSans.variable} ${splineSansMono.variable} h-full antialiased`}
     >
-      <body className="flex min-h-full flex-col bg-background text-foreground has-[nav[aria-label='Mobile\ navigation']]:pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:has-[nav[aria-label='Mobile\ navigation']]:pb-0">
+      <body className="flex min-h-full flex-col bg-background text-foreground has-[[data-mobile-nav]]:pb-[calc(4rem+env(safe-area-inset-bottom))] lg:has-[[data-mobile-nav]]:pb-0">
         <Providers>
           <ComposerProvider>
             <a

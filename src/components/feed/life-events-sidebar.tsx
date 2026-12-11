@@ -80,7 +80,7 @@ export function LifeEventsDisclosure({
 
   return (
     <details className="group rounded-xl border border-border bg-card xl:hidden">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-4 text-sm font-semibold text-foreground">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between rounded-xl px-4 text-sm font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
         <span>Life events ({total})</span>
         <ChevronDown
           className="size-4 text-muted-foreground transition-transform group-open:rotate-180"
@@ -88,7 +88,16 @@ export function LifeEventsDisclosure({
         />
       </summary>
       <div className="flex flex-col gap-3 border-t border-border p-3">
-        <LifeEventsSidebar newborns={newborns} obituaries={obituaries} />
+        <EventCard
+          title="Newborns"
+          icon={<Baby className="size-4" aria-hidden="true" />}
+          items={newborns}
+        />
+        <EventCard
+          title="In memory"
+          icon={<HeartHandshake className="size-4" aria-hidden="true" />}
+          items={obituaries}
+        />
       </div>
     </details>
   );

@@ -38,7 +38,7 @@ async function FeedWorkspace() {
             </span>
           </header>
 
-          <div className="xl:hidden">
+          <div className="scroll-mt-20 xl:hidden">
             <FeedSearchInput id="feed-search" />
           </div>
 

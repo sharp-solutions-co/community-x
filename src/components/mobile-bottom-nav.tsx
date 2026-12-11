@@ -13,14 +13,12 @@ function NavItem({
   icon,
   label,
   badgeCount = 0,
-  badgeTone = "primary",
 }: {
   href: string;
   active: boolean;
   icon: React.ReactNode;
   label: string;
   badgeCount?: number;
-  badgeTone?: "primary" | "danger";
 }) {
   return (
     <Link
@@ -41,14 +39,7 @@ function NavItem({
       >
         {icon}
         {badgeCount > 0 && (
-          <span
-            className={cn(
-              "absolute right-1.5 top-0.5 inline-flex min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold leading-4 tabular-nums",
-              badgeTone === "danger"
-                ? "bg-red-600 text-white"
-                : "bg-primary text-primary-foreground"
-            )}
-          >
+          <span className="absolute right-1.5 top-0.5 inline-flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold leading-4 text-primary-foreground tabular-nums">
             {badgeCount > 99 ? "99+" : badgeCount}
           </span>
         )}
@@ -89,7 +80,7 @@ export function MobileBottomNav({
   return (
     <nav
       aria-label="Mobile navigation"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-border/60 bg-background/95 shadow-[0_-4px_20px_-12px_oklch(0_0_0/0.15)] backdrop-blur-xl supports-[backdrop-filter]:bg-background/85 pb-[env(safe-area-inset-bottom)] md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-border/75 bg-background pb-[env(safe-area-inset-bottom)] md:hidden"
     >
       <div className="mx-auto flex max-w-lg items-stretch justify-around px-1">
         <NavItem
@@ -124,7 +115,6 @@ export function MobileBottomNav({
             icon={<ShieldCheck className="size-5" />}
             label="Mod"
             badgeCount={totalModCount}
-            badgeTone="danger"
           />
         )}
 
@@ -140,7 +130,7 @@ export function MobileBottomNav({
               className={cn(isAccount && "ring-2 ring-primary")}
             />
           }
-          label="Account"
+          label="Profile"
         />
       </div>
     </nav>

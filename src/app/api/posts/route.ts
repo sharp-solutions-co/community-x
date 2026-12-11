@@ -10,6 +10,8 @@ export async function GET(request: Request) {
   const parsedFilter = feedFilterSchema.safeParse(rawFilter);
   const filter = parsedFilter.success ? parsedFilter.data : "all";
   const cursor = searchParams.get("cursor");
+  const rawQuery = searchParams.get("q");
+  const q = typeof rawQuery === "string" ? rawQuery.replace(/\0/g, "").trim().slice(0, 80) : "";
   const rawLimit = Number(searchParams.get("limit") ?? "15");
   const limit = Number.isFinite(rawLimit) ? rawLimit : 15;
 
@@ -19,6 +21,7 @@ export async function GET(request: Request) {
 
   const page = await getFeedPage({
     filter,
+    q,
     cursor,
     limit,
     viewerId: session?.user.id ?? null,

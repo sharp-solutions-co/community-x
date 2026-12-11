@@ -6,14 +6,6 @@ import { useActionState, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
   Field,
   FieldContent,
   FieldDescription,
@@ -42,16 +34,15 @@ export function RegisterForm({ nextPath = null }: { nextPath?: string | null }) 
   const [isPublicPhone, setIsPublicPhone] = useState(false);
 
   return (
-    <Card className="w-full max-w-md">
-      <CardHeader>
-        <CardTitle className="text-xl">Create account</CardTitle>
-        <CardDescription>
+    <div className="flex w-full flex-col gap-6">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight">Create account</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
           One phone number per account. You control whether others can see it.
-        </CardDescription>
-      </CardHeader>
+        </p>
+      </div>
 
-      <CardContent>
-        <form action={formAction} noValidate className="flex flex-col gap-5">
+      <form action={formAction} noValidate className="flex flex-col gap-5">
           {state.error && (
             <Alert variant="destructive">
               <AlertCircle />
@@ -158,7 +149,7 @@ export function RegisterForm({ nextPath = null }: { nextPath?: string | null }) 
               )}
             </Field>
 
-            <Field orientation="horizontal" className="rounded-lg border p-3.5">
+            <Field orientation="horizontal" className="pt-1">
               <FieldContent>
                 <FieldLabel htmlFor="register-phone-visibility">
                   Make phone number public
@@ -177,14 +168,13 @@ export function RegisterForm({ nextPath = null }: { nextPath?: string | null }) 
             </Field>
           </FieldGroup>
 
-          <Button type="submit" disabled={pending} className="min-h-11 w-full">
-            <UserPlus data-icon="inline-start" />
-            {pending ? "Creating account..." : "Create account"}
-          </Button>
-        </form>
-      </CardContent>
+        <Button type="submit" disabled={pending} className="min-h-11 w-full">
+          <UserPlus data-icon="inline-start" />
+          {pending ? "Creating account..." : "Create account"}
+        </Button>
+      </form>
 
-      <CardFooter className="justify-center border-t pt-4">
+      <div className="border-t pt-4 text-center">
         <p className="text-sm text-muted-foreground">
           Already have an account?{" "}
           <Link
@@ -198,7 +188,7 @@ export function RegisterForm({ nextPath = null }: { nextPath?: string | null }) 
             Sign in
           </Link>
         </p>
-      </CardFooter>
-    </Card>
+      </div>
+    </div>
   );
 }

@@ -1,4 +1,15 @@
-import { and, asc, count, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  ilike,
+  inArray,
+  isNull,
+  or,
+  sql,
+} from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import {
@@ -371,17 +382,20 @@ async function enrichFeedPosts(
 
 export async function getFeedPage({
   filter = "all",
+  q,
   cursor,
   limit = 15,
   viewerId,
 }: {
   filter?: FeedFilter;
+  q?: string | null;
   cursor?: string | null;
   limit?: number;
   viewerId?: string | null;
 }): Promise<FeedPageResult> {
   const safeLimit = Math.min(Math.max(Math.trunc(limit), 1), 30);
   const decodedCursor = decodeCursor(cursor);
+  const trimmedQ = (q ?? "").replace(/\0/g, "").trim().slice(0, 80);
 
   const conditions = [
     eq(posts.status, "published"),
@@ -393,6 +407,28 @@ export async function getFeedPage({
     conditions.push(inArray(posts.type, ["job", "event", "news", "matrimonial"]));
   } else {
     conditions.push(eq(posts.type, filter));
+  }
+
+  if (trimmedQ.length >= 2) {
+    const escaped = trimmedQ.replace(/[%_\\]/g, "\\$&");
+    const pattern = `%${escaped}%`;
+    const searchCond = or(
+      ilike(posts.title, pattern),
+      ilike(posts.body, pattern),
+      ilike(user.name, pattern),
+      ilike(jobPosts.companyOrPerson, pattern),
+      ilike(jobPosts.location, pattern),
+      ilike(eventNewsPosts.venue, pattern),
+      ilike(matrimonialPosts.city, pattern),
+      ilike(matrimonialPosts.education, pattern),
+      ilike(matrimonialPosts.occupation, pattern),
+      ilike(lifeEvents.honoreeName, pattern),
+      ilike(lifeEvents.familyName, pattern),
+      ilike(lifeEvents.location, pattern)
+    );
+    if (searchCond) {
+      conditions.push(searchCond);
+    }
   }
 
   if (decodedCursor) {

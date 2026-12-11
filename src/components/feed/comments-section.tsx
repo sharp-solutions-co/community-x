@@ -6,12 +6,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
-import { Badge } from "@/components/ui/badge";
 import { ReportDialog } from "@/components/moderation/report-dialog";
 import { UserAvatar } from "@/components/user-avatar";
 import { formatRoleLabel } from "@/lib/post-theme";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { formatUrlDisplay, isSafeHttpUrl } from "@/lib/url";
@@ -254,23 +252,22 @@ export function CommentsSection({
   const displayCount = Math.max(initialTotalCount ?? 0, comments.length);
 
   return (
-    <section id="comments" aria-labelledby="comments-heading">
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">
-            <h2 id="comments-heading" className="tabular-nums">
-              Comments ({displayCount})
-            </h2>
-          </CardTitle>
-        </CardHeader>
+    <section
+      id="comments"
+      aria-labelledby="comments-heading"
+      className="flex flex-col gap-5 border-t border-border/75 pt-6"
+    >
+      <h2 id="comments-heading" className="text-base font-semibold tabular-nums">
+        Comments · {displayCount}
+      </h2>
 
-        <CardContent className="flex flex-col gap-6">
-          {!canComment ? (
-            <p className="text-sm text-muted-foreground">
-              {disabledReason ??
-                "Comments are disabled while this post is not published."}
-            </p>
-          ) : currentUserId ? (
+      <div className="flex flex-col gap-6">
+        {!canComment ? (
+          <p className="text-sm text-muted-foreground">
+            {disabledReason ??
+              "Comments are disabled while this post is not published."}
+          </p>
+        ) : currentUserId ? (
             <form onSubmit={handleSubmit} className="flex flex-col gap-3">
               <Textarea
                 value={body}
@@ -363,16 +360,13 @@ export function CommentsSection({
               </div>
             </form>
           ) : (
-            <div className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/50 px-4 py-3">
               <p className="text-sm text-muted-foreground">
                 Sign in to leave a comment or attach an image.
               </p>
               <Link
                 href={`/login?next=${encodeURIComponent(`/posts/${postId}#comments`)}`}
-                className={buttonVariants({
-                  variant: "outline",
-                  className: "min-h-11 w-full sm:w-auto",
-                })}
+                className="text-sm font-medium text-primary hover:underline"
               >
                 Sign in
               </Link>
@@ -408,9 +402,9 @@ export function CommentsSection({
                             {comment.author.name}
                           </span>
                           {comment.author.role !== "USER" && (
-                            <Badge variant="outline" className="text-[10px]">
+                            <span className="text-xs font-medium text-primary">
                               {formatRoleLabel(comment.author.role)}
-                            </Badge>
+                            </span>
                           )}
                           <time
                             dateTime={comment.createdAt}
@@ -516,8 +510,7 @@ export function CommentsSection({
               {query.isFetchingNextPage ? "Loading..." : "Load more comments"}
             </Button>
           )}
-        </CardContent>
-      </Card>
+      </div>
     </section>
   );
 }

@@ -130,12 +130,7 @@ export default function ModerationPage({
       <Suspense
         fallback={
           <div className="flex flex-col gap-4">
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <Skeleton className="h-22 rounded-2xl" />
-              <Skeleton className="h-22 rounded-2xl" />
-              <Skeleton className="h-22 rounded-2xl" />
-              <Skeleton className="h-22 rounded-2xl" />
-            </div>
+            <Skeleton className="h-10 w-full max-w-md rounded-lg" />
             <Skeleton className="h-64 w-full rounded-2xl" />
           </div>
         }

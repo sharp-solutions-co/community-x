@@ -1,19 +1,13 @@
 "use client";
 
 import { useInfiniteQuery } from "@tanstack/react-query";
-import {
-  Briefcase,
-  Calendar,
-  Heart,
-  LayoutGrid,
-  Newspaper,
-  Sparkles,
-} from "lucide-react";
+import { Search, Sparkles, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
 import type { FeedPageResult } from "@/modules/feed/queries";
 import { PostCard } from "./post-card";
 
@@ -37,17 +31,29 @@ export function FeedList({
   viewerId?: string | null;
 }) {
   const [filter, setFilter] = useState<FeedFilter>(initialFilter);
+  const [searchInput, setSearchInput] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(searchInput.trim());
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
+
   const query = useInfiniteQuery<FeedPageResult>({
-    queryKey: ["posts", filter, viewerId ?? "anon"],
+    queryKey: ["posts", filter, debouncedQuery, viewerId ?? "anon"],
     initialPageParam: null as string | null,
     initialData:
-      filter === initialFilter
+      filter === initialFilter && debouncedQuery === ""
         ? { pages: [initialPage], pageParams: [null] }
         : undefined,
     queryFn: async ({ pageParam }) => {
       const params = new URLSearchParams({ filter });
+      if (debouncedQuery.length >= 2) {
+        params.set("q", debouncedQuery);
+      }
       if (typeof pageParam === "string" && pageParam.length > 0) {
         params.set("cursor", pageParam);
       }
@@ -100,43 +106,82 @@ export function FeedList({
   const posts = query.data?.pages.flatMap((page) => page.items) ?? [];
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="sticky top-14 z-30 -mx-4 bg-background/85 px-4 py-2 backdrop-blur-md md:top-16">
-        <Tabs
-          value={filter}
-          onValueChange={(value) => setFilter(value as FeedFilter)}
+    <div className="flex flex-col">
+      <div className="sticky top-14 z-30 -mx-4 flex flex-col gap-2 border-b border-border/75 bg-background/95 px-4 pt-2 backdrop-blur-sm md:top-16">
+        <div className="relative">
+          <Search
+            className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <Input
+            type="search"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Search posts, jobs, places, or names..."
+            aria-label="Search posts"
+            className="h-11 rounded-full border-0 bg-muted pl-10 pr-10 text-base sm:text-sm"
+          />
+          {searchInput.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchInput("");
+                setDebouncedQuery("");
+              }}
+              aria-label="Clear search"
+              className="absolute right-1 top-1/2 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
+            >
+              <X className="size-4" />
+            </button>
+          )}
+        </div>
+
+        <div
+          role="tablist"
+          aria-label="Filter posts by category"
+          className="flex items-center gap-1 overflow-x-auto"
         >
-          <TabsList className="group-data-horizontal/tabs:h-auto w-full justify-start gap-1.5 overflow-x-auto bg-transparent p-0 [mask-image:linear-gradient(to_right,black_92%,transparent)]">
-            {filterOptions.map((option) => {
-              const Icon =
-                option.value === "job"
-                  ? Briefcase
-                  : option.value === "event"
-                    ? Calendar
-                    : option.value === "news"
-                      ? Newspaper
-                      : option.value === "matrimonial"
-                        ? Heart
-                        : LayoutGrid;
-              return (
-                <TabsTrigger
-                  key={option.value}
-                  value={option.value}
-                  className="min-h-11 shrink-0 gap-1.5 rounded-full border border-border/70 bg-card px-4 text-sm shadow-2xs data-active:border-foreground data-active:bg-foreground data-active:text-background"
-                >
-                  <Icon className="size-3.5" aria-hidden="true" />
-                  {option.label}
-                </TabsTrigger>
-              );
-            })}
-          </TabsList>
-        </Tabs>
+          {filterOptions.map((option) => {
+            const active = filter === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setFilter(option.value)}
+                className={cn(
+                  "relative shrink-0 px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  active
+                    ? "font-semibold text-foreground after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-primary"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {query.isPending ? (
-        <div className="flex flex-col gap-4">
-          <Skeleton className="h-52 w-full rounded-2xl" />
-          <Skeleton className="h-52 w-full rounded-2xl" />
+        <div className="flex flex-col divide-y divide-border/70">
+          <div className="flex gap-3 py-5">
+            <Skeleton className="size-10 shrink-0 rounded-full" />
+            <div className="flex flex-1 flex-col gap-2">
+              <Skeleton className="h-4 w-48" />
+              <Skeleton className="h-5 w-3/4" />
+              <Skeleton className="h-12 w-full" />
+            </div>
+          </div>
+          <div className="flex gap-3 py-5">
+            <Skeleton className="size-10 shrink-0 rounded-full" />
+            <div className="flex flex-1 flex-col gap-2">
+              <Skeleton className="h-4 w-40" />
+              <Skeleton className="h-5 w-2/3" />
+              <Skeleton className="h-12 w-full" />
+            </div>
+          </div>
         </div>
       ) : query.isError && posts.length === 0 ? (
         <EmptyState
@@ -151,12 +196,33 @@ export function FeedList({
         />
       ) : posts.length === 0 ? (
         <EmptyState
-          icon={<Sparkles />}
-          title="No posts in this category yet"
-          description="Check back soon or share the first update with the community."
+          icon={<Search />}
+          title={
+            debouncedQuery.length >= 2
+              ? `No posts match "${debouncedQuery}"`
+              : "No posts in this category yet"
+          }
+          description={
+            debouncedQuery.length >= 2
+              ? "Try a different keyword or switch back to All."
+              : "Check back soon or share the first update with the community."
+          }
+          action={
+            debouncedQuery.length >= 2 ? (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setSearchInput("");
+                  setDebouncedQuery("");
+                }}
+              >
+                Clear search
+              </Button>
+            ) : undefined
+          }
         />
       ) : (
-        <div className="flex flex-col gap-4">
+        <div className="divide-y divide-border/70">
           {posts.map((post) => (
             <PostCard
               key={post.id}
@@ -169,7 +235,7 @@ export function FeedList({
       )}
 
       {query.isFetchNextPageError && (
-        <div className="flex flex-col items-center gap-2 rounded-2xl border bg-card p-4 text-center">
+        <div className="flex flex-col items-center gap-2 border-t py-4 text-center">
           <p className="text-sm text-destructive">
             Failed to load older posts.
           </p>
@@ -183,8 +249,12 @@ export function FeedList({
       )}
 
       {query.isFetchingNextPage && (
-        <div className="flex flex-col gap-4">
-          <Skeleton className="h-44 w-full rounded-2xl" />
+        <div className="flex gap-3 border-t py-5">
+          <Skeleton className="size-10 shrink-0 rounded-full" />
+          <div className="flex flex-1 flex-col gap-2">
+            <Skeleton className="h-4 w-44" />
+            <Skeleton className="h-5 w-2/3" />
+          </div>
         </div>
       )}
 

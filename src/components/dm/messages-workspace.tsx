@@ -25,7 +25,6 @@ import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -141,6 +140,7 @@ export function MessagesWorkspace({
   const [sending, setSending] = useState(false);
   const [busyAction, setBusyAction] = useState(false);
   const [confirmBlock, setConfirmBlock] = useState(false);
+  const [inboxSearch, setInboxSearch] = useState("");
   const [newDmOpen, setNewDmOpen] = useState(false);
   const [memberQuery, setMemberQuery] = useState("");
   const [memberResults, setMemberResults] = useState<DmMemberSearchItem[]>([]);
@@ -671,21 +671,9 @@ export function MessagesWorkspace({
       >
         <CardHeader className="gap-3 border-b border-border/60 pt-4 pb-3">
           <div className="flex items-center justify-between gap-2">
-            <div>
-              <CardTitle className="text-lg">
-                <h1>Messages</h1>
-              </CardTitle>
-              <CardDescription className="flex items-center gap-1.5">
-                <span
-                  className={cn(
-                    "inline-block size-2 rounded-full",
-                    sseConnected ? "bg-emerald-500" : "bg-amber-500"
-                  )}
-                  aria-hidden="true"
-                />
-                {sseConnected ? "Live connected" : "Syncing automatically"}
-              </CardDescription>
-            </div>
+            <CardTitle className="text-lg">
+              <h1>Messages</h1>
+            </CardTitle>
 
             <Dialog open={newDmOpen} onOpenChange={setNewDmOpen}>
               <DialogTrigger
@@ -741,7 +729,7 @@ export function MessagesWorkspace({
                     <Button
                       key={m.id}
                       type="button"
-                      variant="outline"
+                      variant="ghost"
                       onClick={() => {
                         setNewDmOpen(false);
                         router.push(`/messages?to=${encodeURIComponent(m.id)}`);
@@ -757,7 +745,11 @@ export function MessagesWorkspace({
                         />
                         <span className="truncate">{m.name}</span>
                       </span>
-                      <Badge variant="secondary">{m.role}</Badge>
+                      {m.role !== "USER" && (
+                        <span className="text-xs font-medium text-primary">
+                          {formatRoleLabel(m.role)}
+                        </span>
+                      )}
                     </Button>
                   ))}
                   {memberQuery.trim().length >= 2 &&
@@ -770,6 +762,31 @@ export function MessagesWorkspace({
                 </div>
               </DialogContent>
             </Dialog>
+          </div>
+
+          <div className="relative">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <Input
+              type="search"
+              value={inboxSearch}
+              onChange={(e) => setInboxSearch(e.target.value)}
+              placeholder="Search conversations..."
+              aria-label="Search conversations"
+              className="h-10 rounded-full border-0 bg-muted pl-9 pr-9 text-sm"
+            />
+            {inboxSearch.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setInboxSearch("")}
+                aria-label="Clear search"
+                className="absolute right-1 top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
+              >
+                <X className="size-3.5" />
+              </button>
+            )}
           </div>
 
           <Tabs
@@ -808,179 +825,179 @@ export function MessagesWorkspace({
         </CardHeader>
 
         <CardContent className="flex-1 overflow-y-auto p-2">
-          {listTab === "inbox" && (
-            <div className="flex flex-col gap-1">
-              {inboxConversations.length === 0 ? (
-                <EmptyState
-                  icon={<MessageCircle />}
-                  title="No conversations yet"
-                  description="Start a private conversation with anyone in the community."
-                  className="my-4"
-                />
-              ) : (
-                inboxConversations.map((c) => {
-                  const isSelected = activeConv?.id === c.id;
-                  const isUnread = c.unreadCount > 0;
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => router.push(`/messages?c=${c.id}`)}
-                      className={cn(
-                        "relative flex min-h-14 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                        isSelected &&
-                          "bg-accent text-accent-foreground before:absolute before:left-0 before:top-2.5 before:bottom-2.5 before:w-1 before:rounded-r-full before:bg-primary"
-                      )}
-                    >
-                      <div className="relative shrink-0">
+          {(() => {
+            const q = inboxSearch.trim().toLowerCase();
+            const matches = (name: string, preview?: string | null) =>
+              !q ||
+              name.toLowerCase().includes(q) ||
+              (preview ? preview.toLowerCase().includes(q) : false);
+            const filteredInbox = inboxConversations.filter((c) =>
+              matches(c.counterpart.name, c.lastMessagePreview)
+            );
+            const filteredRequests = requestConversations.filter((c) =>
+              matches(c.counterpart.name, c.lastMessagePreview)
+            );
+            const filteredBlocked = blockedUsers.filter((b) => matches(b.name));
+
+            if (listTab === "inbox") {
+              return (
+                <div className="flex flex-col gap-1">
+                  {filteredInbox.length === 0 ? (
+                    <EmptyState
+                      icon={<MessageCircle />}
+                      title={q ? "No matching conversations" : "No conversations yet"}
+                      description={
+                        q
+                          ? "Try a different name or clear the search."
+                          : "Start a private conversation with anyone in the community."
+                      }
+                    />
+                  ) : (
+                    filteredInbox.map((c) => {
+                      const isSelected = activeConv?.id === c.id;
+                      const isUnread = c.unreadCount > 0;
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => router.push(`/messages?c=${c.id}`)}
+                          className={cn(
+                            "flex min-h-14 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                            isSelected && "bg-accent text-accent-foreground"
+                          )}
+                        >
+                          <UserAvatar
+                            userId={c.counterpart.id}
+                            name={c.counterpart.name}
+                            image={c.counterpart.image}
+                            size="md"
+                          />
+                          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span
+                                className={cn(
+                                  "truncate text-sm",
+                                  isUnread ? "font-bold text-foreground" : "font-semibold"
+                                )}
+                              >
+                                {c.counterpart.name}
+                              </span>
+                              <div className="flex shrink-0 items-center gap-1.5">
+                                {c.lastMessageAt && (
+                                  <span className="text-[11px] text-muted-foreground">
+                                    {formatRelativeTime(c.lastMessageAt, mounted)}
+                                  </span>
+                                )}
+                                {isUnread && (
+                                  <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold leading-5 text-primary-foreground tabular-nums">
+                                    {c.unreadCount}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            {c.lastMessagePreview && (
+                              <p
+                                className={cn(
+                                  "truncate text-xs",
+                                  isUnread
+                                    ? "font-medium text-foreground/85"
+                                    : "text-muted-foreground"
+                                )}
+                              >
+                                {c.lastMessageSenderId === currentUserId ? "You: " : ""}
+                                {c.lastMessagePreview}
+                              </p>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              );
+            }
+
+            if (listTab === "requests") {
+              return (
+                <div className="flex flex-col gap-1">
+                  {filteredRequests.length === 0 ? (
+                    <p className="py-8 text-center text-sm text-muted-foreground">
+                      No pending message requests.
+                    </p>
+                  ) : (
+                    filteredRequests.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => router.push(`/messages?c=${c.id}`)}
+                        className={cn(
+                          "flex min-h-14 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          activeConv?.id === c.id && "bg-accent text-accent-foreground"
+                        )}
+                      >
                         <UserAvatar
                           userId={c.counterpart.id}
                           name={c.counterpart.name}
                           image={c.counterpart.image}
                           size="md"
                         />
-                        {isUnread && (
-                          <span
-                            className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full bg-primary ring-2 ring-card"
-                            aria-hidden="true"
-                          />
-                        )}
-                      </div>
-                      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <span
-                            className={cn(
-                              "truncate text-sm",
-                              isUnread ? "font-bold text-foreground" : "font-semibold"
-                            )}
-                          >
+                        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                          <span className="truncate text-sm font-semibold">
                             {c.counterpart.name}
                           </span>
-                          <div className="flex shrink-0 items-center gap-1.5">
-                            {c.lastMessageAt && (
-                              <span className="text-[11px] text-muted-foreground">
-                                {formatRelativeTime(c.lastMessageAt, mounted)}
-                              </span>
-                            )}
-                            {c.status === "pending" && (
-                              <Badge variant="outline">Pending</Badge>
-                            )}
-                            {isUnread && (
-                              <Badge variant="default" className="tabular-nums">
-                                {c.unreadCount}
-                              </Badge>
-                            )}
-                          </div>
+                          {c.lastMessagePreview && (
+                            <p className="truncate text-xs text-muted-foreground">
+                              {c.lastMessagePreview}
+                            </p>
+                          )}
                         </div>
-                        {c.lastMessagePreview && (
-                          <p
-                            className={cn(
-                              "truncate text-xs",
-                              isUnread
-                                ? "font-medium text-foreground/85"
-                                : "text-muted-foreground"
-                            )}
-                          >
-                            {c.lastMessageSenderId === currentUserId ? "You: " : ""}
-                            {c.lastMessagePreview}
-                          </p>
-                        )}
-                      </div>
-                    </button>
-                  );
-                })
-              )}
-            </div>
-          )}
+                      </button>
+                    ))
+                  )}
+                </div>
+              );
+            }
 
-          {listTab === "requests" && (
-            <div className="flex flex-col gap-2">
-              {requestConversations.length === 0 ? (
-                <p className="py-6 text-center text-sm text-muted-foreground">
-                  No pending message requests.
-                </p>
-              ) : (
-                requestConversations.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => router.push(`/messages?c=${c.id}`)}
-                    className={cn(
-                      "flex min-h-14 w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                      activeConv?.id === c.id && "border-primary bg-accent/50"
-                    )}
-                  >
-                    <UserAvatar
-                      userId={c.counterpart.id}
-                      name={c.counterpart.name}
-                      image={c.counterpart.image}
-                      size="md"
-                    />
-                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-sm font-semibold">
-                          {c.counterpart.name}
-                        </span>
-                        <Badge variant="outline">Request</Badge>
-                      </div>
-                      {c.lastMessagePreview && (
-                        <p className="truncate text-xs text-muted-foreground">
-                          {c.lastMessagePreview}
-                        </p>
-                      )}
-                    </div>
-                  </button>
-                ))
-              )}
-            </div>
-          )}
-
-          {listTab === "blocked" && (
-            <div className="flex flex-col gap-2">
-              {blockedUsers.length === 0 ? (
-                <p className="py-6 text-center text-sm text-muted-foreground">
-                  No blocked users.
-                </p>
-              ) : (
-                blockedUsers.map((b) => (
-                  <div
-                    key={b.id}
-                    className="flex min-h-14 items-center justify-between gap-2 rounded-xl border p-3"
-                  >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <UserAvatar
-                        userId={b.id}
-                        name={b.name}
-                        image={b.image}
-                        size="sm"
-                      />
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium">{b.name}</p>
-                        {b.role !== "USER" && (
-                          <Badge variant="secondary" className="mt-0.5">
-                            {b.role}
-                          </Badge>
-                        )}
-                      </div>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={busyAction}
-                      onClick={() =>
-                        void handleSetUserBlocked(b.id, b.name, false)
-                      }
-                      className="min-h-11 shrink-0 gap-1.5"
+            return (
+              <div className="divide-y divide-border/60">
+                {filteredBlocked.length === 0 ? (
+                  <p className="py-8 text-center text-sm text-muted-foreground">
+                    No blocked users.
+                  </p>
+                ) : (
+                  filteredBlocked.map((b) => (
+                    <div
+                      key={b.id}
+                      className="flex min-h-14 items-center justify-between gap-2 px-2 py-2.5"
                     >
-                      <ShieldOff className="size-4" />
-                      <span>Unblock</span>
-                    </Button>
-                  </div>
-                ))
-              )}
-            </div>
-          )}
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <UserAvatar
+                          userId={b.id}
+                          name={b.name}
+                          image={b.image}
+                          size="sm"
+                        />
+                        <p className="truncate text-sm font-medium">{b.name}</p>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={busyAction}
+                        onClick={() =>
+                          void handleSetUserBlocked(b.id, b.name, false)
+                        }
+                        className="min-h-11 shrink-0 gap-1.5"
+                      >
+                        <ShieldOff className="size-4" />
+                        <span>Unblock</span>
+                      </Button>
+                    </div>
+                  ))
+                )}
+              </div>
+            );
+          })()}
         </CardContent>
       </Card>
 
@@ -1130,6 +1147,7 @@ export function MessagesWorkspace({
                     targetType="user"
                     targetId={counterpart.id}
                     targetLabel="user"
+                    iconOnly
                   />
                 </div>
               </div>

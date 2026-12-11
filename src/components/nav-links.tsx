@@ -4,7 +4,6 @@ import { Home, ShieldCheck, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { MessagesNavBadge } from "@/components/dm/messages-nav-badge";
-import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -60,9 +59,9 @@ export function DesktopNavLinks({
         <Users className="size-4" />
         <span>Family</span>
         {pendingFamilyCount > 0 && (
-          <Badge variant="default" className="tabular-nums">
+          <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold leading-5 text-primary-foreground tabular-nums">
             {pendingFamilyCount}
-          </Badge>
+          </span>
         )}
       </Link>
 
@@ -75,9 +74,9 @@ export function DesktopNavLinks({
           <ShieldCheck className="size-4" />
           <span>Moderation</span>
           {totalModCount > 0 && (
-            <Badge variant="destructive" className="tabular-nums">
+            <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold leading-5 text-primary-foreground tabular-nums">
               {totalModCount}
-            </Badge>
+            </span>
           )}
         </Link>
       )}

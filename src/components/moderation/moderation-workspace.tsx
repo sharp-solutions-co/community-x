@@ -408,66 +408,6 @@ export function ModerationWorkspace({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <button
-          type="button"
-          onClick={() => navigateTab("pending")}
-          className="flex flex-col gap-1 rounded-2xl border border-border/70 bg-card p-4 text-left shadow-(--shadow-card) transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <span className="text-xs font-medium text-muted-foreground">
-            Pending Queue
-          </span>
-          <span className="font-heading text-2xl font-bold tabular-nums text-foreground">
-            {pendingTotal}
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={() => navigateTab("reports")}
-          className="flex flex-col gap-1 rounded-2xl border border-border/70 bg-card p-4 text-left shadow-(--shadow-card) transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <span className="text-xs font-medium text-muted-foreground">
-            Open Reports
-          </span>
-          <span className="font-heading text-2xl font-bold tabular-nums text-destructive">
-            {openReportsTotal}
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={() => navigateTab("pending")}
-          className="flex flex-col gap-1 rounded-2xl border border-border/70 bg-card p-4 text-left shadow-(--shadow-card) transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <span className="text-xs font-medium text-muted-foreground">
-            Hidden Items
-          </span>
-          <span className="font-heading text-2xl font-bold tabular-nums text-foreground">
-            {hiddenTotal}
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={() => navigateTab("audit")}
-          className="flex flex-col gap-1 rounded-2xl border border-border/70 bg-card p-4 text-left shadow-(--shadow-card) transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <span className="text-xs font-medium text-muted-foreground">
-            Audit Entries
-          </span>
-          <span className="font-heading text-2xl font-bold tabular-nums text-foreground">
-            {auditLogsTotal}
-          </span>
-        </button>
-      </div>
-
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs text-muted-foreground">
-          Signed in as{" "}
-          <strong className="text-foreground">
-            {formatRoleLabel(currentUserRole)}
-          </strong>
-        </span>
-      </div>
-
       <Tabs
         value={initialTab}
         onValueChange={(value) => {
@@ -517,7 +457,6 @@ export function ModerationWorkspace({
                           {post.authorName}
                         </span>
                         <Badge variant="secondary">{post.type}</Badge>
-                        <Badge variant="outline">pending</Badge>
                       </div>
                       <span className="text-xs text-muted-foreground">
                         {formatDateTime(post.createdAt, timeZone)}
@@ -583,7 +522,6 @@ export function ModerationWorkspace({
                           {comment.authorName}
                         </span>
                         <Badge variant="secondary">comment</Badge>
-                        <Badge variant="outline">pending</Badge>
                       </div>
                       <span className="text-xs text-muted-foreground">
                         {formatDateTime(comment.createdAt, timeZone)}
@@ -1127,10 +1065,9 @@ export function ModerationWorkspace({
                         <div className="flex min-w-0 flex-col gap-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-medium">{u.name}</span>
-                            <span className="font-mono text-xs text-muted-foreground">
-                              ID: {u.id}
-                            </span>
-                            <Badge variant="secondary">{u.role}</Badge>
+                            <Badge variant="secondary">
+                              {formatRoleLabel(u.role)}
+                            </Badge>
                             {u.activelyBanned ? (
                               <Badge variant="destructive">Banned</Badge>
                             ) : u.banned ? (

@@ -9,14 +9,6 @@ import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
   Field,
   FieldDescription,
   FieldError,
@@ -80,16 +72,15 @@ export function LoginForm({ nextPath = null }: { nextPath?: string | null }) {
   }
 
   return (
-    <Card className="w-full max-w-md">
-      <CardHeader>
-        <CardTitle className="text-xl">Sign in</CardTitle>
-        <CardDescription>
+    <div className="flex w-full flex-col gap-6">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight">Sign in</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
           Enter your registered phone number and password.
-        </CardDescription>
-      </CardHeader>
+        </p>
+      </div>
 
-      <CardContent>
-        <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
+      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
           {formError && (
             <Alert variant="destructive">
               <AlertCircle />
@@ -177,14 +168,13 @@ export function LoginForm({ nextPath = null }: { nextPath?: string | null }) {
             </Field>
           </FieldGroup>
 
-          <Button type="submit" disabled={pending} className="min-h-11 w-full">
-            <LogIn data-icon="inline-start" />
-            {pending ? "Signing in..." : "Sign in"}
-          </Button>
-        </form>
-      </CardContent>
+        <Button type="submit" disabled={pending} className="min-h-11 w-full">
+          <LogIn data-icon="inline-start" />
+          {pending ? "Signing in..." : "Sign in"}
+        </Button>
+      </form>
 
-      <CardFooter className="justify-center border-t pt-4">
+      <div className="border-t pt-4 text-center">
         <p className="text-sm text-muted-foreground">
           New to Community X?{" "}
           <Link
@@ -198,7 +188,7 @@ export function LoginForm({ nextPath = null }: { nextPath?: string | null }) {
             Create an account
           </Link>
         </p>
-      </CardFooter>
-    </Card>
+      </div>
+    </div>
   );
 }

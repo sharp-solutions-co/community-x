@@ -13,7 +13,6 @@ import { toast } from "sonner";
 import { SignOutButton } from "@/components/sign-out-button";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -26,7 +25,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { UserAvatar } from "@/components/user-avatar";
-import { formatRoleLabel } from "@/lib/post-theme";
 import {
   type ActionState,
   removeAvatarAction,
@@ -53,7 +51,6 @@ export function AccountSettingsForm({
   phoneNumber,
   phoneNumberVerified,
   initialPhoneVisibility,
-  role,
 }: AccountSettingsProps) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -162,99 +159,91 @@ export function AccountSettingsForm({
   }
 
   return (
-    <div className="flex w-full flex-col gap-6">
-      <Card>
-        <CardContent className="flex flex-col items-center gap-4 pt-6 text-center sm:flex-row sm:items-center sm:justify-between sm:text-left">
-          <div className="flex flex-col items-center gap-4 sm:flex-row">
-            <div className="relative">
-              <UserAvatar
-                userId={userId}
-                name={name || initialName}
-                image={avatarUrl}
-                size="xl"
-              />
-              <input
-                ref={fileInputRef}
-                type="file"
-                tabIndex={-1}
-                accept="image/jpeg,image/png,image/webp"
-                onChange={(e) => void handleAvatarFileChange(e)}
-                className="sr-only"
-                aria-label="Upload profile photo"
-              />
-              <button
-                type="button"
-                disabled={avatarBusy}
-                onClick={() => fileInputRef.current?.click()}
-                aria-label={avatarUrl ? "Change profile photo" : "Upload profile photo"}
-                className="absolute -bottom-1 -right-1 inline-flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm ring-4 ring-card transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                {avatarBusy ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : (
-                  <Camera className="size-4" />
-                )}
-              </button>
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
-                <span className="font-heading text-lg font-semibold">
-                  {name || initialName}
-                </span>
-                <Badge variant="secondary">{formatRoleLabel(role)}</Badge>
-              </div>
-              <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-muted-foreground sm:justify-start">
-                <span className="font-mono">{phoneNumber}</span>
-                <Badge variant={phoneNumberVerified ? "outline" : "secondary"}>
-                  {phoneNumberVerified ? "Verified" : "Unverified (v1)"}
-                </Badge>
-              </div>
-            </div>
+    <div className="flex w-full flex-col gap-5">
+      <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:items-center sm:justify-between sm:text-left">
+        <div className="flex flex-col items-center gap-4 sm:flex-row">
+          <div className="relative">
+            <UserAvatar
+              userId={userId}
+              name={name || initialName}
+              image={avatarUrl}
+              size="xl"
+            />
+            <input
+              ref={fileInputRef}
+              type="file"
+              tabIndex={-1}
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(e) => void handleAvatarFileChange(e)}
+              className="sr-only"
+              aria-label="Upload profile photo"
+            />
+            <button
+              type="button"
+              disabled={avatarBusy}
+              onClick={() => fileInputRef.current?.click()}
+              aria-label={avatarUrl ? "Change profile photo" : "Upload profile photo"}
+              className="absolute -bottom-1 -right-1 inline-flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground ring-4 ring-background transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {avatarBusy ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Camera className="size-4" />
+              )}
+            </button>
           </div>
 
-          {avatarUrl && (
-            <div className="flex items-center gap-2">
-              {confirmRemoveAvatar ? (
-                <>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="destructive"
-                    disabled={avatarBusy}
-                    onClick={() => void handleRemoveAvatar()}
-                  >
-                    Confirm remove
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    disabled={avatarBusy}
-                    onClick={() => setConfirmRemoveAvatar(false)}
-                  >
-                    Cancel
-                  </Button>
-                </>
-              ) : (
+          <div className="flex flex-col gap-0.5">
+            <span className="font-heading text-lg font-semibold">
+              {name || initialName}
+            </span>
+            <span className="text-sm text-muted-foreground">
+              {phoneNumber} · {phoneNumberVerified ? "Verified" : "Unverified"}
+            </span>
+          </div>
+        </div>
+
+        {avatarUrl && (
+          <div className="flex items-center gap-2">
+            {confirmRemoveAvatar ? (
+              <>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="destructive"
+                  disabled={avatarBusy}
+                  onClick={() => void handleRemoveAvatar()}
+                >
+                  Confirm remove
+                </Button>
                 <Button
                   type="button"
                   size="sm"
                   variant="ghost"
                   disabled={avatarBusy}
-                  onClick={() => setConfirmRemoveAvatar(true)}
-                  className="gap-1.5 text-destructive hover:text-destructive"
+                  onClick={() => setConfirmRemoveAvatar(false)}
                 >
-                  <Trash2 className="size-4" />
-                  <span>Remove photo</span>
+                  Cancel
                 </Button>
-              )}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+              </>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={avatarBusy}
+                onClick={() => setConfirmRemoveAvatar(true)}
+                className="gap-1.5 text-destructive hover:text-destructive"
+              >
+                <Trash2 className="size-4" />
+                <span>Remove photo</span>
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
 
-      <form action={formAction} noValidate className="flex flex-col gap-5">
+      <form action={formAction} noValidate className="flex flex-col gap-4">
         {state.error && (
           <Alert variant="destructive">
             <AlertCircle />
@@ -274,59 +263,69 @@ export function AccountSettingsForm({
           value={visibilityChanged ? "true" : "false"}
         />
 
-        <div className="flex flex-col gap-2">
-          <p className="px-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            Profile &amp; Privacy
-          </p>
-          <Card className="py-0">
-            <CardContent className="divide-y divide-border/60 px-0">
-              <div className="p-5">
-                <Field data-invalid={Boolean(state.fieldErrors?.name)}>
-                  <FieldLabel htmlFor="account-name">Display name</FieldLabel>
-                  <Input
-                    id="account-name"
-                    name="name"
-                    type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    aria-invalid={Boolean(state.fieldErrors?.name)}
-                    aria-describedby={
-                      state.fieldErrors?.name ? "account-name-error" : undefined
-                    }
-                    className="min-h-11 text-base sm:text-sm"
-                    required
-                  />
-                  {state.fieldErrors?.name && (
-                    <FieldError id="account-name-error">
-                      {state.fieldErrors.name}
-                    </FieldError>
-                  )}
-                </Field>
-              </div>
+        <Card className="py-0">
+          <CardContent className="divide-y divide-border/60 px-0">
+            <div className="p-5">
+              <Field data-invalid={Boolean(state.fieldErrors?.name)}>
+                <FieldLabel htmlFor="account-name">Display name</FieldLabel>
+                <Input
+                  id="account-name"
+                  name="name"
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  aria-invalid={Boolean(state.fieldErrors?.name)}
+                  aria-describedby={
+                    state.fieldErrors?.name ? "account-name-error" : undefined
+                  }
+                  className="min-h-11 text-base sm:text-sm"
+                  required
+                />
+                {state.fieldErrors?.name && (
+                  <FieldError id="account-name-error">
+                    {state.fieldErrors.name}
+                  </FieldError>
+                )}
+              </Field>
+            </div>
 
-              <div className="p-5">
-                <Field orientation="horizontal">
-                  <FieldContent>
-                    <FieldLabel htmlFor="account-phone-visibility">
-                      Public phone number
-                    </FieldLabel>
-                    <FieldDescription>
-                      {isPublicPhone
-                        ? "Visible to all community members."
-                        : "Private: visible only to connected family members and admins."}
-                    </FieldDescription>
-                  </FieldContent>
-                  <Switch
-                    id="account-phone-visibility"
-                    checked={isPublicPhone}
-                    disabled={pending}
-                    onCheckedChange={(checked) => setDraftPublicPhone(checked)}
-                  />
-                </Field>
+            <div className="p-5">
+              <Field orientation="horizontal">
+                <FieldContent>
+                  <FieldLabel htmlFor="account-phone-visibility">
+                    Public phone number
+                  </FieldLabel>
+                  <FieldDescription>
+                    {isPublicPhone
+                      ? "Visible to all community members."
+                      : "Visible only to connected family members and admins."}
+                  </FieldDescription>
+                </FieldContent>
+                <Switch
+                  id="account-phone-visibility"
+                  checked={isPublicPhone}
+                  disabled={pending}
+                  onCheckedChange={(checked) => setDraftPublicPhone(checked)}
+                />
+              </Field>
+            </div>
+
+            <div className="flex flex-col gap-3 p-5">
+              <span className="text-sm font-medium">Theme</span>
+              <ThemeToggle variant="segmented" />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 p-5">
+              <div className="flex flex-col gap-0.5">
+                <span className="text-sm font-medium">Sign out</span>
+                <span className="text-xs text-muted-foreground">
+                  End your session on this browser.
+                </span>
               </div>
-            </CardContent>
-          </Card>
-        </div>
+              <SignOutButton />
+            </div>
+          </CardContent>
+        </Card>
 
         {isDirty && (
           <div className="flex justify-end">
@@ -337,40 +336,6 @@ export function AccountSettingsForm({
           </div>
         )}
       </form>
-
-      <div className="flex flex-col gap-2">
-        <p className="px-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-          Appearance
-        </p>
-        <Card className="py-0">
-          <CardContent className="flex flex-col gap-3 p-5">
-            <div className="flex flex-col gap-0.5">
-              <span className="text-sm font-medium">Theme</span>
-              <p className="text-xs text-muted-foreground">
-                Choose how Community X looks on this device.
-              </p>
-            </div>
-            <ThemeToggle variant="segmented" />
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <p className="px-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-          Session
-        </p>
-        <Card className="py-0">
-          <CardContent className="flex flex-wrap items-center justify-between gap-3 p-5">
-            <div className="flex flex-col gap-0.5">
-              <span className="text-sm font-medium">Signed in on this device</span>
-              <span className="text-xs text-muted-foreground">
-                End your current session on this browser.
-              </span>
-            </div>
-            <SignOutButton />
-          </CardContent>
-        </Card>
-      </div>
     </div>
   );
 }

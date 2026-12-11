@@ -2,9 +2,7 @@ import { cn } from "@/lib/utils";
 
 export function PageHeader({
   title,
-  description,
   actions,
-  badge,
   className,
 }: {
   title: string;
@@ -16,21 +14,11 @@ export function PageHeader({
   return (
     <header
       className={cn(
-        "flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between",
+        "flex flex-wrap items-center justify-between gap-3",
         className
       )}
     >
-      <div className="flex flex-col gap-1">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <h1>{title}</h1>
-          {badge}
-        </div>
-        {description && (
-          <p className="max-w-prose text-sm text-muted-foreground sm:text-base">
-            {description}
-          </p>
-        )}
-      </div>
+      <h1>{title}</h1>
       {actions && (
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           {actions}

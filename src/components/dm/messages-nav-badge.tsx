@@ -5,7 +5,6 @@ import { MessageCircle } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -149,9 +148,9 @@ export function MessagesNavBadge({
       <MessageCircle className="size-4" />
       <span>Messages</span>
       {count > 0 && (
-        <Badge variant="default" className="tabular-nums">
+        <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold leading-5 text-primary-foreground tabular-nums">
           {count}
-        </Badge>
+        </span>
       )}
     </Link>
   );

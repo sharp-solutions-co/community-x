@@ -4,13 +4,10 @@ import Link from "next/link";
 import { DmUnreadSync } from "@/components/dm/messages-nav-badge";
 import { MobileBottomNav } from "@/components/mobile-bottom-nav";
 import { DesktopNavLinks } from "@/components/nav-links";
-import { ThemeToggle } from "@/components/theme-toggle";
-import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { UserAvatar } from "@/components/user-avatar";
 import { auth } from "@/lib/auth";
 import { isActivelyBanned, isModeratorOrAdmin } from "@/lib/permissions";
-import { formatRoleLabel } from "@/lib/post-theme";
 import { cn } from "@/lib/utils";
 import { getUnreadDmCount } from "@/modules/dm/queries";
 import { getPendingFamilyRequestCount } from "@/modules/family/queries";
@@ -52,14 +49,14 @@ export async function SiteHeader() {
           initialCount={unreadDmCount}
         />
       )}
-      <header className="sticky top-0 z-40 border-b border-border/60 bg-background/80 backdrop-blur-xl supports-[backdrop-filter]:bg-background/75">
+      <header className="sticky top-0 z-40 border-b border-border/75 bg-background">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-2 px-4 sm:px-6 md:h-16">
           <div className="flex items-center gap-5">
             <Link
               href="/"
               className="inline-flex min-h-11 items-center gap-2.5 rounded-xl font-heading text-lg font-bold tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <span className="flex size-9 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-chart-1 text-primary-foreground shadow-xs ring-1 ring-inset ring-white/20">
+              <span className="hidden size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground sm:flex">
                 <UsersRound className="size-4" aria-hidden="true" />
               </span>
               <span>Community X</span>
@@ -81,15 +78,13 @@ export async function SiteHeader() {
             aria-label="Account navigation"
             className="flex items-center gap-1.5 sm:gap-2"
           >
-            <ThemeToggle variant="icon" />
-
             {session ? (
               <Link
                 href="/account"
-                aria-label={`Account: ${session.user.name}`}
+                aria-label={`Profile: ${session.user.name}`}
                 className={cn(
                   buttonVariants({ variant: "ghost" }),
-                  "h-11 gap-2 rounded-full p-1 md:pl-1.5 md:pr-3"
+                  "hidden h-11 gap-2 rounded-full pl-1.5 pr-3 md:inline-flex"
                 )}
               >
                 <UserAvatar
@@ -98,14 +93,9 @@ export async function SiteHeader() {
                   image={!isBanned ? session.user.image : null}
                   size="sm"
                 />
-                <span className="hidden max-w-36 truncate text-sm font-medium md:inline">
+                <span className="max-w-36 truncate text-sm font-medium">
                   {session.user.name}
                 </span>
-                {session.user.role && session.user.role !== "USER" && (
-                  <Badge variant="secondary" className="hidden md:inline-flex">
-                    {formatRoleLabel(session.user.role)}
-                  </Badge>
-                )}
               </Link>
             ) : (
               <>

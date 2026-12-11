@@ -501,20 +501,23 @@ export async function blockUserAction(
       return { ok: false as const, error: "User no longer exists." };
     }
 
-    await tx
+    const inserted = await tx
       .insert(userBlocks)
       .values({
         blockerId: session.user.id,
         blockedId: targetUserId,
       })
-      .onConflictDoNothing();
+      .onConflictDoNothing()
+      .returning({ blockerId: userBlocks.blockerId });
 
-    const payload = JSON.stringify({
-      type: "block_updated",
-      recipientIds: [session.user.id, targetUserId],
-      createdAt: new Date().toISOString(),
-    });
-    await tx.execute(sql`SELECT pg_notify('dm_events', ${payload})`);
+    if (inserted.length > 0) {
+      const payload = JSON.stringify({
+        type: "block_updated",
+        recipientIds: [session.user.id, targetUserId],
+        createdAt: new Date().toISOString(),
+      });
+      await tx.execute(sql`SELECT pg_notify('dm_events', ${payload})`);
+    }
     return { ok: true as const };
   });
 
@@ -543,21 +546,24 @@ export async function unblockUserAction(
 
   await db.transaction(async (tx) => {
     await acquirePairLock(tx, session.user.id, targetUserId);
-    await tx
+    const deleted = await tx
       .delete(userBlocks)
       .where(
         and(
           eq(userBlocks.blockerId, session.user.id),
           eq(userBlocks.blockedId, targetUserId)
         )
-      );
+      )
+      .returning({ blockerId: userBlocks.blockerId });
 
-    const payload = JSON.stringify({
-      type: "block_updated",
-      recipientIds: [session.user.id, targetUserId],
-      createdAt: new Date().toISOString(),
-    });
-    await tx.execute(sql`SELECT pg_notify('dm_events', ${payload})`);
+    if (deleted.length > 0) {
+      const payload = JSON.stringify({
+        type: "block_updated",
+        recipientIds: [session.user.id, targetUserId],
+        createdAt: new Date().toISOString(),
+      });
+      await tx.execute(sql`SELECT pg_notify('dm_events', ${payload})`);
+    }
   });
 
   revalidatePath("/messages");

@@ -220,10 +220,16 @@ export function MessagesWorkspace({
   const activeConv = thread?.conversation ?? null;
   const counterpart =
     activeConv?.counterpart ?? thread?.draftCounterpart ?? null;
-  const threadStateKey = activeConv?.id ? `c:${activeConv.id}` : urlDraftKey;
+  const threadStateKey = activeConv?.id
+    ? `${currentUserId}:c:${activeConv.id}`
+    : urlDraftKey
+      ? `${currentUserId}:${urlDraftKey}`
+      : null;
   const draftKey = counterpart?.id
-    ? `u:${counterpart.id}`
-    : urlDraftKey;
+    ? `${currentUserId}:u:${counterpart.id}`
+    : urlDraftKey
+      ? `${currentUserId}:${urlDraftKey}`
+      : null;
   const draftBody = draftKey ? (drafts[draftKey] ?? "") : "";
 
   const currentBase = thread?.messages;

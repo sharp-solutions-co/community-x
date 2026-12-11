@@ -36,6 +36,7 @@ async function MessagesContent({
 
   return (
     <MessagesWorkspace
+      key={session.user.id}
       currentUserId={session.user.id}
       initialConversations={conversations}
       initialBlockedUsers={blockedUsers}

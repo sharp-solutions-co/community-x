@@ -183,7 +183,7 @@ export function AccountSettingsForm({
               disabled={avatarBusy}
               onClick={() => fileInputRef.current?.click()}
               aria-label={avatarUrl ? "Change profile photo" : "Upload profile photo"}
-              className="absolute -bottom-1 -right-1 inline-flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground ring-4 ring-background transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="absolute -bottom-1 -right-1 inline-flex size-11 items-center justify-center rounded-full bg-primary text-primary-foreground ring-4 ring-background transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {avatarBusy ? (
                 <Loader2 className="size-4 animate-spin" />
@@ -213,6 +213,7 @@ export function AccountSettingsForm({
                   variant="destructive"
                   disabled={avatarBusy}
                   onClick={() => void handleRemoveAvatar()}
+                  className="min-h-11"
                 >
                   Confirm remove
                 </Button>
@@ -222,6 +223,7 @@ export function AccountSettingsForm({
                   variant="ghost"
                   disabled={avatarBusy}
                   onClick={() => setConfirmRemoveAvatar(false)}
+                  className="min-h-11"
                 >
                   Cancel
                 </Button>
@@ -233,7 +235,7 @@ export function AccountSettingsForm({
                 variant="ghost"
                 disabled={avatarBusy}
                 onClick={() => setConfirmRemoveAvatar(true)}
-                className="gap-1.5 text-destructive hover:text-destructive"
+                className="min-h-11 gap-1.5 text-destructive hover:text-destructive"
               >
                 <Trash2 className="size-4" />
                 <span>Remove photo</span>

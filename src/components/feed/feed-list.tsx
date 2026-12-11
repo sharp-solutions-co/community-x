@@ -1,6 +1,6 @@
 "use client";
 
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { Search, Sparkles, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
@@ -42,17 +42,20 @@ export function FeedList({
     return () => window.clearTimeout(timer);
   }, [searchInput]);
 
+  const effectiveQuery = debouncedQuery.length >= 2 ? debouncedQuery : "";
+
   const query = useInfiniteQuery<FeedPageResult>({
-    queryKey: ["posts", filter, debouncedQuery, viewerId ?? "anon"],
+    queryKey: ["posts", filter, effectiveQuery, viewerId ?? "anon"],
     initialPageParam: null as string | null,
+    placeholderData: keepPreviousData,
     initialData:
-      filter === initialFilter && debouncedQuery === ""
+      filter === initialFilter && effectiveQuery === ""
         ? { pages: [initialPage], pageParams: [null] }
         : undefined,
     queryFn: async ({ pageParam }) => {
       const params = new URLSearchParams({ filter });
-      if (debouncedQuery.length >= 2) {
-        params.set("q", debouncedQuery);
+      if (effectiveQuery.length >= 2) {
+        params.set("q", effectiveQuery);
       }
       if (typeof pageParam === "string" && pageParam.length > 0) {
         params.set("cursor", pageParam);
@@ -129,7 +132,7 @@ export function FeedList({
                 setDebouncedQuery("");
               }}
               aria-label="Clear search"
-              className="absolute right-1 top-1/2 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
+              className="absolute right-0 top-1/2 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
             >
               <X className="size-4" />
             </button>
@@ -137,7 +140,7 @@ export function FeedList({
         </div>
 
         <div
-          role="tablist"
+          role="group"
           aria-label="Filter posts by category"
           className="flex items-center gap-1 overflow-x-auto"
         >
@@ -147,11 +150,10 @@ export function FeedList({
               <button
                 key={option.value}
                 type="button"
-                role="tab"
-                aria-selected={active}
+                aria-pressed={active}
                 onClick={() => setFilter(option.value)}
                 className={cn(
-                  "relative shrink-0 px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  "relative inline-flex min-h-11 shrink-0 items-center px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   active
                     ? "font-semibold text-foreground after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-primary"
                     : "text-muted-foreground hover:text-foreground"

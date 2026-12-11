@@ -775,16 +775,16 @@ export function MessagesWorkspace({
               onChange={(e) => setInboxSearch(e.target.value)}
               placeholder="Search conversations..."
               aria-label="Search conversations"
-              className="h-10 rounded-full border-0 bg-muted pl-9 pr-9 text-sm"
+              className="h-11 rounded-full border-0 bg-muted pl-9 pr-11 text-base sm:text-sm"
             />
             {inboxSearch.length > 0 && (
               <button
                 type="button"
                 onClick={() => setInboxSearch("")}
                 aria-label="Clear search"
-                className="absolute right-1 top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
+                className="absolute right-0 top-1/2 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
               >
-                <X className="size-3.5" />
+                <X className="size-4" />
               </button>
             )}
           </div>
@@ -883,6 +883,11 @@ export function MessagesWorkspace({
                                 {c.counterpart.name}
                               </span>
                               <div className="flex shrink-0 items-center gap-1.5">
+                                {c.status === "pending" && (
+                                  <span className="text-[11px] font-medium text-muted-foreground">
+                                    Pending
+                                  </span>
+                                )}
                                 {c.lastMessageAt && (
                                   <span className="text-[11px] text-muted-foreground">
                                     {formatRelativeTime(c.lastMessageAt, mounted)}
@@ -922,7 +927,9 @@ export function MessagesWorkspace({
                 <div className="flex flex-col gap-1">
                   {filteredRequests.length === 0 ? (
                     <p className="py-8 text-center text-sm text-muted-foreground">
-                      No pending message requests.
+                      {q
+                        ? "No matching requests."
+                        : "No pending message requests."}
                     </p>
                   ) : (
                     filteredRequests.map((c) => (
@@ -962,7 +969,9 @@ export function MessagesWorkspace({
               <div className="divide-y divide-border/60">
                 {filteredBlocked.length === 0 ? (
                   <p className="py-8 text-center text-sm text-muted-foreground">
-                    No blocked users.
+                    {q
+                      ? "No matching blocked users."
+                      : "No blocked users."}
                   </p>
                 ) : (
                   filteredBlocked.map((b) => (

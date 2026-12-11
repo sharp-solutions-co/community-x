@@ -421,10 +421,7 @@ export async function getFeedPage({
       ilike(eventNewsPosts.venue, pattern),
       ilike(matrimonialPosts.city, pattern),
       ilike(matrimonialPosts.education, pattern),
-      ilike(matrimonialPosts.occupation, pattern),
-      ilike(lifeEvents.honoreeName, pattern),
-      ilike(lifeEvents.familyName, pattern),
-      ilike(lifeEvents.location, pattern)
+      ilike(matrimonialPosts.occupation, pattern)
     );
     if (searchCond) {
       conditions.push(searchCond);

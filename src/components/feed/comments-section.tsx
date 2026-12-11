@@ -366,7 +366,7 @@ export function CommentsSection({
               </p>
               <Link
                 href={`/login?next=${encodeURIComponent(`/posts/${postId}#comments`)}`}
-                className="text-sm font-medium text-primary hover:underline"
+                className="inline-flex min-h-11 items-center px-2 text-sm font-medium text-primary hover:underline"
               >
                 Sign in
               </Link>

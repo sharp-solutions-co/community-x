@@ -18,7 +18,7 @@ function EventSection({
           <li key={item.id}>
             <Link
               href={`/posts/${item.id}`}
-              className="flex min-h-10 flex-col justify-center rounded-lg px-2 py-1.5 transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex min-h-11 flex-col justify-center rounded-lg px-2 py-1.5 transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span className="text-sm font-medium text-foreground">
                 {item.honoreeName}

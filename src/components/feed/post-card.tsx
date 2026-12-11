@@ -229,7 +229,7 @@ export function PostCard({
         {compact && post.body.length > 180 && (
           <Link
             href={`/posts/${post.id}`}
-            className="w-fit text-xs font-medium text-primary hover:underline"
+            className="inline-flex w-fit items-center text-xs font-medium text-primary hover:underline pointer-coarse:min-h-11"
           >
             See more
           </Link>
@@ -294,6 +294,7 @@ export function PostCard({
             currentUserId !== post.author.id && (
               <Link
                 href={`/messages?to=${encodeURIComponent(post.author.id)}`}
+                aria-label={`Message ${post.author.name}`}
                 className={buttonVariants({
                   variant: "ghost",
                   className:

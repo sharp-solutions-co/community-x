@@ -62,11 +62,28 @@ async function FeedWorkspace() {
             <span>Sign in to post, comment, and message.</span>
             <Link
               href="/login"
-              className="shrink-0 font-medium text-primary hover:underline"
+              className="inline-flex min-h-11 shrink-0 items-center px-2 font-medium text-primary hover:underline"
             >
               Sign in
             </Link>
           </div>
+        )}
+
+        {(sidebar.newborns.length > 0 || sidebar.obituaries.length > 0) && (
+          <details className="border-b border-border/75 py-2 lg:hidden">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-sm font-medium text-foreground">
+              <span>
+                Life events ({sidebar.newborns.length + sidebar.obituaries.length})
+              </span>
+              <span className="text-xs text-muted-foreground">View</span>
+            </summary>
+            <div className="pt-2 pb-2">
+              <LifeEventsSidebar
+                newborns={sidebar.newborns}
+                obituaries={sidebar.obituaries}
+              />
+            </div>
+          </details>
         )}
 
         <FeedList

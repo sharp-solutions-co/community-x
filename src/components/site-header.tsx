@@ -2,6 +2,7 @@ import { Sparkles } from "lucide-react";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { MobileBottomNav } from "@/components/mobile-bottom-nav";
+import { DmUnreadSync } from "@/components/dm/messages-nav-badge";
 import { DesktopNavLinks } from "@/components/nav-links";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Badge } from "@/components/ui/badge";
@@ -44,6 +45,12 @@ export async function SiteHeader() {
 
   return (
     <>
+      {session && !isBanned && (
+        <DmUnreadSync
+          userId={session.user.id}
+          initialCount={unreadDmCount}
+        />
+      )}
       <header className="sticky top-0 z-40 border-b bg-background/90 backdrop-blur supports-[backdrop-filter]:bg-background/75">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-3 px-4 md:h-16">
           <div className="flex items-center gap-4">
@@ -86,7 +93,7 @@ export async function SiteHeader() {
                 <UserAvatar
                   userId={session.user.id}
                   name={session.user.name}
-                  image={session.user.image}
+                  image={!isBanned ? session.user.image : null}
                   size="sm"
                 />
                 <span className="max-w-28 truncate text-sm font-medium sm:max-w-40">
@@ -128,7 +135,7 @@ export async function SiteHeader() {
         <MobileBottomNav
           userId={session.user.id}
           userName={session.user.name}
-          userImage={session.user.image}
+          userImage={!isBanned ? session.user.image : null}
           isBanned={isBanned}
           initialUnreadDmCount={unreadDmCount}
           pendingFamilyCount={pendingFamilyCount}

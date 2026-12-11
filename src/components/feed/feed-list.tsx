@@ -112,7 +112,7 @@ export function FeedList({
               <TabsTrigger
                 key={option.value}
                 value={option.value}
-                className="min-h-10 shrink-0 gap-1.5 rounded-lg px-3"
+                className="min-h-11 shrink-0 gap-1.5 rounded-lg px-3"
               >
                 <Icon className="size-3.5" aria-hidden="true" />
                 {option.label}

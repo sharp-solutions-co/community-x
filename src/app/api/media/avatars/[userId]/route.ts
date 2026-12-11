@@ -37,7 +37,8 @@ export async function GET(
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  if (isActivelyBanned(row)) {
+  const isBannedUser = isActivelyBanned(row);
+  if (isBannedUser) {
     const session = await auth.api.getSession({
       headers: await headers(),
     });
@@ -70,8 +71,6 @@ export async function GET(
     }
 
     const buffer = await readLocalMediaObject(storageKey);
-    const reqVersion = new URL(request.url).searchParams.get("v");
-    const isExactVersion = reqVersion === parsed.versionUuid;
 
     return new NextResponse(new Uint8Array(buffer), {
       status: 200,
@@ -79,9 +78,7 @@ export async function GET(
         "Content-Type": "image/webp",
         "Content-Disposition": "inline",
         "X-Content-Type-Options": "nosniff",
-        "Cache-Control": isExactVersion
-          ? "public, max-age=31536000, immutable"
-          : "private, max-age=300",
+        "Cache-Control": isBannedUser ? "private, no-store" : "private, max-age=300",
       },
     });
   } catch {

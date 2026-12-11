@@ -2,7 +2,11 @@
 
 import { User } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { getAvatarInitials, getAvatarToneClass } from "@/lib/avatar-utils";
+import {
+  getAvatarInitials,
+  getAvatarToneClass,
+  parseAvatarUrl,
+} from "@/lib/avatar-utils";
 import { cn } from "@/lib/utils";
 
 type UserAvatarSize = "xs" | "sm" | "md" | "lg" | "xl";
@@ -36,6 +40,7 @@ export function UserAvatar({
     ? "bg-muted text-muted-foreground"
     : getAvatarToneClass(userId || name);
   const initials = getAvatarInitials(name);
+  const safeImage = parseAvatarUrl(image) ? image : null;
 
   return (
     <Avatar
@@ -47,9 +52,9 @@ export function UserAvatar({
         className
       )}
     >
-      {image && !isPlaceholder && (
+      {safeImage && !isPlaceholder && (
         <AvatarImage
-          src={image}
+          src={safeImage}
           alt={decorative ? "" : name}
           loading="lazy"
           decoding="async"

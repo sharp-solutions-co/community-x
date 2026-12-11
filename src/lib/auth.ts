@@ -59,6 +59,12 @@ export const auth = betterAuth({
           const resolvedVisibility =
             u.phoneVisibility === "public" ? "public" : "private";
 
+          if (u.image !== undefined && u.image !== null) {
+            throw new APIError("BAD_REQUEST", {
+              message: "Invalid profile photo URL.",
+            });
+          }
+
           return {
             data: {
               ...u,
@@ -93,7 +99,11 @@ export const auth = betterAuth({
           }
 
           if (u.image !== undefined && u.image !== null) {
-            if (typeof u.image !== "string" || !isValidAvatarUrl(u.image)) {
+            const targetUserId = typeof u.id === "string" ? u.id : undefined;
+            if (
+              typeof u.image !== "string" ||
+              !isValidAvatarUrl(u.image, targetUserId)
+            ) {
               throw new APIError("BAD_REQUEST", {
                 message: "Invalid profile photo URL.",
               });

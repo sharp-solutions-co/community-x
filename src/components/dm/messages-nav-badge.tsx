@@ -9,13 +9,19 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-export function useUnreadDmCount(userId: string, initialCount: number): number {
+export function DmUnreadSync({
+  userId,
+  initialCount,
+}: {
+  userId: string;
+  initialCount: number;
+}) {
   const pathname = usePathname();
   const isOnMessagesPage = pathname === "/messages";
   const queryClient = useQueryClient();
   const [sseConnected, setSseConnected] = useState(false);
 
-  const query = useQuery<{ unreadCount: number }>({
+  useQuery<{ unreadCount: number }>({
     queryKey: ["dm", "unread-count", userId],
     initialData: { unreadCount: initialCount },
     queryFn: async () => {
@@ -57,7 +63,17 @@ export function useUnreadDmCount(userId: string, initialCount: number): number {
     };
   }, [queryClient, isOnMessagesPage, userId]);
 
-  return query.data?.unreadCount ?? 0;
+  return null;
+}
+
+export function useUnreadDmCount(userId: string, initialCount: number): number {
+  const query = useQuery<{ unreadCount: number }>({
+    queryKey: ["dm", "unread-count", userId],
+    initialData: { unreadCount: initialCount },
+    enabled: false,
+  });
+
+  return query.data?.unreadCount ?? initialCount;
 }
 
 export function MessagesNavBadge({
@@ -77,7 +93,7 @@ export function MessagesNavBadge({
       aria-current={isActive ? "page" : undefined}
       className={cn(
         buttonVariants({ variant: isActive ? "secondary" : "ghost" }),
-        "min-h-10 gap-1.5 rounded-full px-3.5",
+        "min-h-11 gap-1.5 rounded-full px-3.5",
         isActive && "font-semibold"
       )}
     >

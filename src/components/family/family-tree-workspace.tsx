@@ -806,6 +806,7 @@ export function FamilyTreeWorkspace({
                       >
                         <div className="flex items-start gap-3">
                           <UserAvatar
+                            userId={req.counterpartUserId}
                             name={req.counterpartName}
                             image={req.counterpartImage}
                             size="md"
@@ -876,6 +877,7 @@ export function FamilyTreeWorkspace({
                       >
                         <div className="flex items-center gap-3">
                           <UserAvatar
+                            userId={req.counterpartUserId}
                             name={req.counterpartName}
                             image={req.counterpartImage}
                             size="md"

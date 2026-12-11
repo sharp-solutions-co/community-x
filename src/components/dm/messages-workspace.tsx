@@ -747,12 +747,12 @@ export function MessagesWorkspace({
             className="flex min-h-0 flex-1 flex-col"
           >
             <TabsList className="group-data-horizontal/tabs:h-auto w-full flex-wrap p-1 sm:flex-nowrap">
-              <TabsTrigger value="inbox" className="min-h-10 flex-1">
+              <TabsTrigger value="inbox" className="min-h-11 flex-1">
                 Inbox
               </TabsTrigger>
               <TabsTrigger
                 value="requests"
-                className="min-h-10 flex-1 gap-1.5"
+                className="min-h-11 flex-1 gap-1.5"
               >
                 <span>Requests</span>
                 {requestConversations.length > 0 && (
@@ -761,7 +761,7 @@ export function MessagesWorkspace({
               </TabsTrigger>
               <TabsTrigger
                 value="blocked"
-                className="min-h-10 flex-1 gap-1.5"
+                className="min-h-11 flex-1 gap-1.5"
               >
                 <span>Blocked</span>
                 {blockedUsers.length > 0 && (

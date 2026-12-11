@@ -35,7 +35,7 @@ export function DesktopNavLinks({
         aria-current={isFeed ? "page" : undefined}
         className={cn(
           buttonVariants({ variant: isFeed ? "secondary" : "ghost" }),
-          "min-h-10 gap-1.5 rounded-full px-3.5",
+          "min-h-11 gap-1.5 rounded-full px-3.5",
           isFeed && "font-semibold"
         )}
       >
@@ -52,7 +52,7 @@ export function DesktopNavLinks({
         aria-current={isFamily ? "page" : undefined}
         className={cn(
           buttonVariants({ variant: isFamily ? "secondary" : "ghost" }),
-          "min-h-10 gap-1.5 rounded-full px-3.5",
+          "min-h-11 gap-1.5 rounded-full px-3.5",
           isFamily && "font-semibold"
         )}
       >
@@ -69,7 +69,7 @@ export function DesktopNavLinks({
           aria-current={isMod ? "page" : undefined}
           className={cn(
             buttonVariants({ variant: isMod ? "secondary" : "ghost" }),
-            "min-h-10 gap-1.5 rounded-full px-3.5",
+            "min-h-11 gap-1.5 rounded-full px-3.5",
             isMod && "font-semibold"
           )}
         >

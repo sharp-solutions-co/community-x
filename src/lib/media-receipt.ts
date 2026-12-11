@@ -44,6 +44,7 @@ export function verifyMediaReceipt(
   token: string,
   expected: { uploaderId: string; scope: "post" | "comment" | "avatar" }
 ): MediaUploadReceiptPayload | null {
+  if (typeof token !== "string") return null;
   const parts = token.split(".");
   if (parts.length !== 2) return null;
   const [encoded, providedSig] = parts;

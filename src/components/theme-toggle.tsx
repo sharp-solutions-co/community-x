@@ -40,7 +40,7 @@ export function ThemeToggle({ variant = "icon" }: { variant?: "icon" | "segmente
               onClick={() => setTheme(opt.value)}
               aria-pressed={isActive}
               className={cn(
-                "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 isActive
                   ? "bg-card text-foreground shadow-xs"
                   : "text-muted-foreground hover:text-foreground"

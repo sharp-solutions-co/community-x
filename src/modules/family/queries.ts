@@ -73,6 +73,7 @@ export type FamilyRequestDTO = {
   toNodeId: string;
   fromNodeName: string;
   toNodeName: string;
+  counterpartUserId: string;
   counterpartName: string;
   counterpartImage: string | null;
   message: string | null;
@@ -805,7 +806,13 @@ export async function getFamilyRequests(userId: string): Promise<{
       .leftJoin(user, eq(familyNodes.userId, user.id))
       .where(inArray(familyNodes.id, nodeIds)),
     db
-      .select({ id: user.id, name: user.name, image: user.image })
+      .select({
+        id: user.id,
+        name: user.name,
+        image: user.image,
+        banned: user.banned,
+        banExpires: user.banExpires,
+      })
       .from(user)
       .where(inArray(user.id, userIds)),
   ]);
@@ -814,6 +821,7 @@ export async function getFamilyRequests(userId: string): Promise<{
     nodeRows.map((n) => [n.id, n.userName ?? n.displayName])
   );
   const userMap = new Map(userRows.map((u) => [u.id, u]));
+  const now = new Date();
 
   const incoming: FamilyRequestDTO[] = [];
   const outgoing: FamilyRequestDTO[] = [];
@@ -822,6 +830,11 @@ export async function getFamilyRequests(userId: string): Promise<{
     const isIncoming = row.recipientUserId === userId;
     const counterpartId = isIncoming ? row.requesterUserId : row.recipientUserId;
     const counterpart = userMap.get(counterpartId);
+    const counterpartBanned = Boolean(
+      counterpart &&
+        counterpart.banned &&
+        (!counterpart.banExpires || counterpart.banExpires > now)
+    );
     const dto: FamilyRequestDTO = {
       id: row.id,
       direction: isIncoming ? "incoming" : "outgoing",
@@ -830,8 +843,10 @@ export async function getFamilyRequests(userId: string): Promise<{
       toNodeId: row.toNodeId,
       fromNodeName: nodeNameMap.get(row.fromNodeId) ?? "Family member",
       toNodeName: nodeNameMap.get(row.toNodeId) ?? "Family member",
+      counterpartUserId: counterpartId,
       counterpartName: counterpart?.name ?? "Member",
-      counterpartImage: counterpart?.image ?? null,
+      counterpartImage:
+        counterpart && !counterpartBanned ? counterpart.image : null,
       message: row.message,
       createdAt: row.createdAt.toISOString(),
     };

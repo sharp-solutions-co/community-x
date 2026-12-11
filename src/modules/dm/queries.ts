@@ -553,6 +553,8 @@ export async function listBlockedUsers(
       name: user.name,
       image: user.image,
       role: user.role,
+      banned: user.banned,
+      banExpires: user.banExpires,
       blockedAt: userBlocks.createdAt,
     })
     .from(userBlocks)
@@ -563,7 +565,9 @@ export async function listBlockedUsers(
   return rows.map((row) => ({
     id: row.id,
     name: row.name,
-    image: row.image,
+    image: !isActivelyBanned({ banned: row.banned, banExpires: row.banExpires })
+      ? row.image
+      : null,
     role: row.role,
     blockedAt: row.blockedAt.toISOString(),
   }));

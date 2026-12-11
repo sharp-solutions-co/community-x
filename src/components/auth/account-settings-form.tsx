@@ -196,6 +196,7 @@ export function AccountSettingsForm({
               <input
                 ref={fileInputRef}
                 type="file"
+                tabIndex={-1}
                 accept="image/jpeg,image/png,image/webp"
                 onChange={(e) => void handleAvatarFileChange(e)}
                 className="sr-only"
@@ -305,6 +306,7 @@ export function AccountSettingsForm({
                 <Switch
                   id="account-phone-visibility"
                   checked={isPublicPhone}
+                  disabled={pending}
                   onCheckedChange={(checked) => setDraftPublicPhone(checked)}
                 />
               </Field>

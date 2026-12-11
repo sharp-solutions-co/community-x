@@ -82,10 +82,22 @@ test("buildSeedDataset satisfies all schema check constraints and feature covera
       p.status === "published" &&
       ["job", "event", "news", "matrimonial"].includes(p.type)
   );
-  assert.ok(publishedMain.length >= 17);
+  assert.ok(publishedMain.length >= 32);
   assert.ok(dataset.posts.some((p) => p.status === "pending"));
   assert.ok(dataset.posts.some((p) => p.status === "hidden"));
-  assert.ok(dataset.lifeEvents.length >= 8);
+  assert.ok(dataset.lifeEvents.length >= 10);
+  assert.ok(dataset.comments.length >= 45);
+  assert.ok(dataset.postLikes.length >= 65);
+  assert.ok(dataset.conversations.length >= 8);
+
+  for (const persona of personas.filter((p) => !p.banned)) {
+    const uid = userIdByKey.get(persona.key);
+    const authoredCount = dataset.posts.filter((p) => p.authorId === uid).length;
+    assert.ok(
+      authoredCount >= 2,
+      `Expected ${persona.key} to have >= 2 posts, got ${authoredCount}`
+    );
+  }
 
   for (const ev of dataset.eventNewsPosts) {
     if (ev.startsAt && ev.endsAt) {

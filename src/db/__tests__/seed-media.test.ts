@@ -10,7 +10,7 @@ import {
 
 test("renderSeedImage produces valid WebP, PNG, and JPEG buffers with exact metadata", async () => {
   const catalog = getSeedAssetCatalog();
-  assert.ok(catalog.images.length >= 10);
+  assert.ok(catalog.images.length >= 22);
 
   const formats = new Set(catalog.images.map((item) => item.format));
   assert.ok(formats.has("webp"));

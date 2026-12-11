@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import sharp from "sharp";
 import { auth } from "@/lib/auth";
 import { getMediaSigningSecret, signMediaReceipt } from "@/lib/media-receipt";
+import { isActivelyBanned } from "@/lib/permissions";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { putMediaObject, sanitizeFilename } from "@/lib/storage";
 
@@ -27,7 +28,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  if (session.user.banned) {
+  if (isActivelyBanned(session.user)) {
     return NextResponse.json({ error: "Account suspended" }, { status: 403 });
   }
 

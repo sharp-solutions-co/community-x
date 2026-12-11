@@ -5,7 +5,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { comments, posts, user } from "@/db/schema";
 import { auth } from "@/lib/auth";
-import { canPublishOfficialPost } from "@/lib/permissions";
+import { canPublishOfficialPost, isActivelyBanned } from "@/lib/permissions";
 import { getMediaSignedReadUrl, readLocalMediaObject } from "@/lib/storage";
 
 export async function GET(
@@ -33,6 +33,7 @@ export async function GET(
         imageMimeType: comments.imageMimeType,
       },
       post: {
+        authorId: posts.authorId,
         status: posts.status,
         deletedAt: posts.deletedAt,
       },
@@ -67,13 +68,8 @@ export async function GET(
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  const now = new Date();
-  const isBanned =
-    row.author.banned &&
-    (!row.author.banExpires || row.author.banExpires > now);
-  const isPostAuthorBanned =
-    row.postAuthor.banned &&
-    (!row.postAuthor.banExpires || row.postAuthor.banExpires > now);
+  const isBanned = isActivelyBanned(row.author);
+  const isPostAuthorBanned = isActivelyBanned(row.postAuthor);
   const isVisible =
     row.post.status === "published" &&
     row.post.deletedAt === null &&
@@ -84,13 +80,19 @@ export async function GET(
 
   if (!isVisible) {
     const session = await auth.api.getSession({ headers: await headers() });
-    const isSessionBanned =
-      Boolean(session?.user.banned) &&
-      (!session?.user.banExpires || new Date(session.user.banExpires) > now);
+    const isSessionBanned = session ? isActivelyBanned(session.user) : false;
+    const isOwnerPreview =
+      Boolean(session) &&
+      session?.user.id === row.post.authorId &&
+      row.post.deletedAt === null &&
+      row.comment.status === "published" &&
+      row.comment.deletedAt === null &&
+      !isBanned &&
+      !isPostAuthorBanned;
     const canBypass =
       Boolean(session) &&
       !isSessionBanned &&
-      canPublishOfficialPost(session?.user.role);
+      (canPublishOfficialPost(session?.user.role) || isOwnerPreview);
     if (!canBypass) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }

@@ -5,16 +5,32 @@ import { SignOutButton } from "@/components/sign-out-button";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { auth } from "@/lib/auth";
+import { isActivelyBanned, isModeratorOrAdmin } from "@/lib/permissions";
 import { getPendingFamilyRequestCount } from "@/modules/family/queries";
+import { getModerationBadgeCounts } from "@/modules/moderation/queries";
 
 export async function SiteHeader() {
   const session = await auth.api.getSession({
     headers: await headers(),
   });
 
-  const pendingFamilyCount = session
-    ? await getPendingFamilyRequestCount(session.user.id)
-    : 0;
+  const canMod = Boolean(
+    session &&
+      !isActivelyBanned(session.user) &&
+      isModeratorOrAdmin(session.user.role)
+  );
+
+  const [pendingFamilyCount, modCounts] = await Promise.all([
+    session ? getPendingFamilyRequestCount(session.user.id) : Promise.resolve(0),
+    session && canMod
+      ? getModerationBadgeCounts().catch((err: unknown) => {
+          console.error("Failed to load moderation badge counts:", err);
+          return { pendingCount: 0, openReportsCount: 0 };
+        })
+      : Promise.resolve({ pendingCount: 0, openReportsCount: 0 }),
+  ]);
+
+  const totalModCount = modCounts.pendingCount + modCounts.openReportsCount;
 
   return (
     <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
@@ -41,6 +57,20 @@ export async function SiteHeader() {
                   <Badge variant="default">{pendingFamilyCount}</Badge>
                 )}
               </Link>
+              {canMod && (
+                <Link
+                  href="/moderation"
+                  className={cn(
+                    buttonVariants({ variant: "ghost" }),
+                    "min-h-11 gap-1.5"
+                  )}
+                >
+                  <span>Moderation</span>
+                  {totalModCount > 0 && (
+                    <Badge variant="destructive">{totalModCount}</Badge>
+                  )}
+                </Link>
+              )}
               <Link
                 href="/account"
                 className={cn(buttonVariants({ variant: "ghost" }), "min-h-11 gap-2")}

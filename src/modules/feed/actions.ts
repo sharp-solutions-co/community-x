@@ -17,7 +17,11 @@ import {
 } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { verifyMediaReceipt, type MediaUploadReceiptPayload } from "@/lib/media-receipt";
-import { canPublishOfficialPost } from "@/lib/permissions";
+import {
+  canPublishOfficialPost,
+  isActivelyBanned,
+  isModeratorOrAdmin,
+} from "@/lib/permissions";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import {
   type CreateCommentInput,
@@ -27,7 +31,7 @@ import {
 } from "./schemas";
 
 export type CreatePostResult =
-  | { ok: true; postId: string }
+  | { ok: true; postId: string; status: "published" | "pending" }
   | { ok: false; error: string; fieldErrors?: Record<string, string> };
 
 export type ToggleLikeResult =
@@ -55,7 +59,7 @@ export async function createPostAction(
     return { ok: false, error: "You must be signed in to publish a post." };
   }
 
-  if (session.user.banned) {
+  if (isActivelyBanned(session.user)) {
     return { ok: false, error: "Your account is currently suspended." };
   }
 
@@ -106,13 +110,47 @@ export async function createPostAction(
   }
 
   try {
-    const postId = await db.transaction(async (tx) => {
+    const outcome = await db.transaction(async (tx) => {
+      const [actor] = await tx
+        .select({
+          role: user.role,
+          banned: user.banned,
+          banExpires: user.banExpires,
+        })
+        .from(user)
+        .where(eq(user.id, session.user.id))
+        .for("share")
+        .limit(1);
+
+      if (!actor || isActivelyBanned(actor)) {
+        return {
+          ok: false as const,
+          error: "Your account is currently suspended.",
+        };
+      }
+
+      if (
+        officialOnlyTypes.has(data.type) &&
+        !canPublishOfficialPost(actor.role)
+      ) {
+        return {
+          ok: false as const,
+          error:
+            "Only admins and moderators can publish events, news, or life event announcements.",
+        };
+      }
+
+      const resolvedStatus: "published" | "pending" =
+        data.type === "matrimonial" && !isModeratorOrAdmin(actor.role)
+          ? "pending"
+          : "published";
+
       const [inserted] = await tx
         .insert(posts)
         .values({
           authorId: session.user.id,
           type: data.type,
-          status: "published",
+          status: resolvedStatus,
           title: data.title,
           body: data.body,
           externalUrl: data.externalUrl,
@@ -187,11 +225,21 @@ export async function createPostAction(
         });
       }
 
-      return inserted.id;
+      return {
+        ok: true as const,
+        postId: inserted.id,
+        status: resolvedStatus,
+      };
     });
 
+    if (!outcome.ok) {
+      return outcome;
+    }
+
     revalidatePath("/");
-    return { ok: true, postId };
+    revalidatePath("/moderation");
+    revalidatePath("/", "layout");
+    return { ok: true, postId: outcome.postId, status: outcome.status };
   } catch {
     return {
       ok: false,
@@ -211,7 +259,7 @@ export async function togglePostLikeAction(
     return { ok: false, error: "Sign in to like posts." };
   }
 
-  if (session.user.banned) {
+  if (isActivelyBanned(session.user)) {
     return { ok: false, error: "Your account is currently suspended." };
   }
 
@@ -306,7 +354,7 @@ export async function createCommentAction(
     return { ok: false, error: "You must be signed in to comment." };
   }
 
-  if (session.user.banned) {
+  if (isActivelyBanned(session.user)) {
     return { ok: false, error: "Your account is currently suspended." };
   }
 
@@ -415,7 +463,7 @@ export async function deleteCommentAction(
     return { ok: false, error: "Unauthorized" };
   }
 
-  if (session.user.banned) {
+  if (isActivelyBanned(session.user)) {
     return { ok: false, error: "Your account is currently suspended." };
   }
 

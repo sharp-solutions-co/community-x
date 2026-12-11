@@ -12,6 +12,7 @@ import {
   posts,
   user,
 } from "@/db/schema";
+import { isModeratorOrAdmin } from "@/lib/permissions";
 import { canViewPhone } from "@/modules/auth/privacy";
 import { getConnectedFamilyUserIds } from "@/modules/family/queries";
 import type { FeedFilter, PostType } from "./schemas";
@@ -35,6 +36,7 @@ export type PostAttachmentDTO = {
 export type FeedPostDTO = {
   id: string;
   type: PostType;
+  status: "published" | "pending" | "hidden";
   title: string;
   body: string;
   externalUrl: string | null;
@@ -44,6 +46,7 @@ export type FeedPostDTO = {
     name: string;
     role: string;
     phoneNumber: string | null;
+    isActive: boolean;
   };
   attachments: PostAttachmentDTO[];
   likeCount: number;
@@ -163,6 +166,7 @@ type RawJoinedPostRow = {
   post: {
     id: string;
     type: PostType;
+    status: "published" | "pending" | "hidden";
     title: string;
     body: string;
     externalUrl: string | null;
@@ -174,6 +178,8 @@ type RawJoinedPostRow = {
     role: string;
     phoneNumber: string;
     phoneVisibility: "public" | "private";
+    banned?: boolean;
+    banExpires?: Date | null;
   };
   job: FeedPostDTO["job"];
   eventNews: {
@@ -293,10 +299,12 @@ async function enrichFeedPosts(
   }
 
   const viewerLikedSet = new Set(viewerLikeRows.map((r) => r.postId));
+  const now = new Date();
 
   return rows.map((row) => ({
     id: row.post.id,
     type: row.post.type,
+    status: row.post.status,
     title: row.post.title,
     body: row.post.body,
     externalUrl: row.post.externalUrl ?? row.eventNews?.externalUrl ?? null,
@@ -315,6 +323,10 @@ async function enrichFeedPosts(
       )
         ? row.author.phoneNumber
         : null,
+      isActive: !(
+        Boolean(row.author.banned) &&
+        (!row.author.banExpires || row.author.banExpires > now)
+      ),
     },
     attachments: attachmentsByPost.get(row.post.id) ?? [],
     likeCount: likesByPost.get(row.post.id) ?? 0,
@@ -384,6 +396,7 @@ export async function getFeedPage({
       post: {
         id: posts.id,
         type: posts.type,
+        status: posts.status,
         title: posts.title,
         body: posts.body,
         externalUrl: posts.externalUrl,
@@ -395,6 +408,8 @@ export async function getFeedPage({
         role: user.role,
         phoneNumber: user.phoneNumber,
         phoneVisibility: user.phoneVisibility,
+        banned: user.banned,
+        banExpires: user.banExpires,
       },
       job: {
         intent: jobPosts.intent,
@@ -501,7 +516,8 @@ export async function getLifeEventsSidebar(): Promise<{
 
 export async function getPostById(
   id: string,
-  viewerId?: string | null
+  viewerId?: string | null,
+  options?: { viewerRole?: string | null }
 ): Promise<FeedPostDTO | null> {
   const isUuid =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
@@ -509,11 +525,19 @@ export async function getPostById(
     );
   if (!isUuid) return null;
 
+  const isMod = isModeratorOrAdmin(options?.viewerRole);
+  const statusCondition = isMod
+    ? sql`true`
+    : viewerId
+      ? or(eq(posts.status, "published"), eq(posts.authorId, viewerId))
+      : eq(posts.status, "published");
+
   const rows = await db
     .select({
       post: {
         id: posts.id,
         type: posts.type,
+        status: posts.status,
         title: posts.title,
         body: posts.body,
         externalUrl: posts.externalUrl,
@@ -525,6 +549,8 @@ export async function getPostById(
         role: user.role,
         phoneNumber: user.phoneNumber,
         phoneVisibility: user.phoneVisibility,
+        banned: user.banned,
+        banExpires: user.banExpires,
       },
       job: {
         intent: jobPosts.intent,
@@ -572,9 +598,9 @@ export async function getPostById(
     .where(
       and(
         eq(posts.id, id),
-        eq(posts.status, "published"),
+        statusCondition,
         isNull(posts.deletedAt),
-        activeAuthorCondition
+        isMod ? sql`true` : activeAuthorCondition
       )
     )
     .limit(1);
@@ -588,10 +614,14 @@ export async function getPostComments({
   postId,
   cursor,
   limit = 20,
+  viewerId,
+  viewerRole,
 }: {
   postId: string;
   cursor?: string | null;
   limit?: number;
+  viewerId?: string | null;
+  viewerRole?: string | null;
 }): Promise<CommentsPageResult | null> {
   const isUuid =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
@@ -599,21 +629,32 @@ export async function getPostComments({
     );
   if (!isUuid) return null;
 
-  const parent = await db
-    .select({ id: posts.id })
+  const isMod = isModeratorOrAdmin(viewerRole);
+  const statusCondition = isMod
+    ? sql`true`
+    : viewerId
+      ? or(eq(posts.status, "published"), eq(posts.authorId, viewerId))
+      : eq(posts.status, "published");
+
+  const [parent] = await db
+    .select({ id: posts.id, status: posts.status, authorId: posts.authorId })
     .from(posts)
     .innerJoin(user, eq(posts.authorId, user.id))
     .where(
       and(
         eq(posts.id, postId),
-        eq(posts.status, "published"),
+        statusCondition,
         isNull(posts.deletedAt),
-        activeAuthorCondition
+        isMod ? sql`true` : activeAuthorCondition
       )
     )
     .limit(1);
 
-  if (parent.length === 0) return null;
+  if (!parent) return null;
+
+  const isPostOwner = Boolean(viewerId && parent.authorId === viewerId);
+  const canReadCommentMedia =
+    isMod || parent.status === "published" || isPostOwner;
 
   const safeLimit = Math.min(Math.max(Math.trunc(limit), 1), 50);
   const decodedCursor = decodeCursor(cursor);
@@ -661,7 +702,10 @@ export async function getPostComments({
       postId: row.postId,
       body: row.body,
       externalUrl: row.externalUrl,
-      imageUrl: row.imageStorageKey ? `/api/media/comments/${row.id}` : null,
+      imageUrl:
+        canReadCommentMedia && row.imageStorageKey
+          ? `/api/media/comments/${row.id}`
+          : null,
       imageWidth: row.imageWidth,
       imageHeight: row.imageHeight,
       createdAt: row.createdAt.toISOString(),

@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
+import { ReportDialog } from "@/components/moderation/report-dialog";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import {
@@ -65,10 +66,12 @@ const typeMeta: Record<
 export function PostCard({
   post,
   compact = false,
+  currentUserId,
   footerSlot,
 }: {
   post: FeedPostDTO;
   compact?: boolean;
+  currentUserId?: string | null;
   footerSlot?: React.ReactNode;
 }) {
   const mounted = useSyncExternalStore(
@@ -79,6 +82,8 @@ export function PostCard({
   const timeZone = mounted ? undefined : "UTC";
   const meta = typeMeta[post.type];
   const Icon = meta.icon;
+
+  const canInteract = post.status === "published" && post.author.isActive;
 
   return (
     <article aria-labelledby={`post-title-${post.id}`}>
@@ -271,6 +276,7 @@ export function PostCard({
               postId={post.id}
               initialLiked={post.likedByMe}
               initialCount={post.likeCount}
+              disabled={!canInteract}
             />
             <Link
               href={`/posts/${post.id}#comments`}
@@ -297,6 +303,24 @@ export function PostCard({
               <span className="text-xs text-muted-foreground">
                 Posted {formatDateTime(post.createdAt, timeZone)}
               </span>
+            )}
+            {canInteract &&
+              currentUserId &&
+              currentUserId !== post.author.id && (
+              <>
+                <ReportDialog
+                  targetType="post"
+                  targetId={post.id}
+                  iconOnly
+                />
+                {!compact && (
+                  <ReportDialog
+                    targetType="user"
+                    targetId={post.author.id}
+                    targetLabel="user"
+                  />
+                )}
+              </>
             )}
             {footerSlot}
           </div>

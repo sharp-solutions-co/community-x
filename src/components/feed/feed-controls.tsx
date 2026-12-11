@@ -90,7 +90,7 @@ export function FeedSearchInput({ id = "feed-search" }: { id?: string }) {
         value={searchInput}
         onChange={(e) => setSearchInput(e.target.value)}
         placeholder="Search people, jobs, news..."
-        className="h-11 rounded-full border-border bg-card pl-9 pr-11 text-base sm:text-sm"
+        className="h-11 scroll-mt-20 rounded-full border-border bg-card pl-9 pr-11 text-base sm:text-sm"
       />
       {searchInput.length > 0 && (
         <button

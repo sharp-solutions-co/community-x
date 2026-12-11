@@ -52,6 +52,15 @@ function getPdfSupportSnapshot() {
   );
 }
 
+function withInlineDisposition(url: string): string {
+  if (!url.startsWith("/")) {
+    return url;
+  }
+  const parsed = new URL(url, "http://localhost");
+  parsed.searchParams.set("disposition", "inline");
+  return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+}
+
 function PdfFrame({ item }: { item: MediaPreviewItem }) {
   const canEmbed = useSyncExternalStore(
     subscribePdfSupport,
@@ -62,7 +71,7 @@ function PdfFrame({ item }: { item: MediaPreviewItem }) {
   if (canEmbed) {
     return (
       <iframe
-        src={`${item.url}#view=FitH&navpanes=0`}
+        src={`${withInlineDisposition(item.url)}#view=FitH&navpanes=0`}
         title={`PDF preview: ${item.name}`}
         className="size-full border-0 bg-white"
       />
@@ -84,7 +93,7 @@ function PdfFrame({ item }: { item: MediaPreviewItem }) {
         </p>
       </div>
       <a
-        href={item.url}
+        href={item.downloadUrl ?? item.url}
         target="_blank"
         rel="noopener noreferrer"
         className={cn(

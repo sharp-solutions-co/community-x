@@ -283,6 +283,7 @@ export async function updateAvatarAction(receiptToken: string): Promise<{
 
     return { image: nextImage };
   } catch {
+    await deleteMediaObject(verified.key).catch(() => undefined);
     return { error: "Could not save your profile photo. Please try again." };
   }
 }

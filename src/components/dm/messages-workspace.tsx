@@ -162,6 +162,7 @@ export function MessagesWorkspace({
   if (prevUrlDraftKey !== urlDraftKey) {
     setPrevUrlDraftKey(urlDraftKey);
     setLoadingOlder(false);
+    setConfirmBlock(false);
   }
   const currentUrlDraftKeyRef = useRef(urlDraftKey);
 

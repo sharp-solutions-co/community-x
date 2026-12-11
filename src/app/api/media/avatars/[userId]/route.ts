@@ -78,7 +78,7 @@ export async function GET(
         "Content-Type": "image/webp",
         "Content-Disposition": "inline",
         "X-Content-Type-Options": "nosniff",
-        "Cache-Control": isBannedUser ? "private, no-store" : "private, max-age=300",
+        "Cache-Control": "private, no-store",
       },
     });
   } catch {

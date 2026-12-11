@@ -30,7 +30,7 @@ async function FeedWorkspace() {
       <LeftProfileRail data={shell} />
 
       <div className="flex min-w-0 flex-col gap-2.5 sm:gap-3">
-        <div className="scroll-mt-20 px-4 sm:px-0 lg:hidden">
+        <div className="px-4 sm:px-0 lg:hidden">
           <FeedSearchInput id="feed-search" />
         </div>
 

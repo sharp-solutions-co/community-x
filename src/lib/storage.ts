@@ -8,9 +8,15 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-const LOCAL_UPLOAD_ROOT = path.resolve(
-  process.env.LOCAL_UPLOAD_DIR?.trim() || path.join(process.cwd(), ".uploads")
-);
+export function getLocalUploadRoot(): string {
+  return path.resolve(
+    process.env.LOCAL_UPLOAD_DIR?.trim() || path.join(process.cwd(), ".uploads")
+  );
+}
+
+function hasLocalUploadConfigured(): boolean {
+  return Boolean(process.env.LOCAL_UPLOAD_DIR?.trim());
+}
 
 function isLoopbackHost(hostname: string): boolean {
   return (
@@ -68,9 +74,10 @@ function createR2Client(config: NonNullable<ReturnType<typeof getR2Config>>) {
 }
 
 function resolveLocalPath(storageKey: string): string {
+  const root = getLocalUploadRoot();
   const normalized = storageKey.replace(/^\/+/, "");
-  const resolved = path.resolve(LOCAL_UPLOAD_ROOT, normalized);
-  if (!resolved.startsWith(`${LOCAL_UPLOAD_ROOT}${path.sep}`)) {
+  const resolved = path.resolve(root, normalized);
+  if (!resolved.startsWith(`${root}${path.sep}`)) {
     throw new Error("Invalid storage key.");
   }
   return resolved;
@@ -119,7 +126,7 @@ export async function putMediaObject({
     return;
   }
 
-  if (process.env.NODE_ENV === "production") {
+  if (process.env.NODE_ENV === "production" && !hasLocalUploadConfigured()) {
     throw new Error("Media storage is not configured.");
   }
 
@@ -128,9 +135,14 @@ export async function putMediaObject({
   await writeFile(targetPath, body);
 }
 
-export function parseMediaDisposition(requestUrl: string): "inline" | "attachment" {
+export function parseMediaDisposition(
+  requestUrl: string,
+  defaultDisposition: "inline" | "attachment" = "inline"
+): "inline" | "attachment" {
   const param = new URL(requestUrl).searchParams.get("disposition");
-  return param === "attachment" ? "attachment" : "inline";
+  if (param === "attachment") return "attachment";
+  if (param === "inline") return "inline";
+  return defaultDisposition;
 }
 
 export function buildContentDisposition(
@@ -191,7 +203,7 @@ export async function deleteMediaObject(storageKey: string): Promise<void> {
     return;
   }
 
-  if (process.env.NODE_ENV === "production") {
+  if (process.env.NODE_ENV === "production" && !hasLocalUploadConfigured()) {
     return;
   }
 

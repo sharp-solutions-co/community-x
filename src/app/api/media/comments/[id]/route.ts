@@ -138,7 +138,7 @@ export async function GET(
         "X-Frame-Options": "SAMEORIGIN",
         "Content-Security-Policy": "frame-ancestors 'self'",
         "Cross-Origin-Resource-Policy": "same-origin",
-        "Cache-Control": "private, max-age=300",
+        "Cache-Control": "private, no-store",
       },
     });
   } catch {

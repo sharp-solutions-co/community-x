@@ -30,6 +30,7 @@ import {
 import { auth } from "@/lib/auth";
 import { buildAvatarUrl } from "@/lib/avatar-utils";
 import { normalizePhoneE164, phoneToPlaceholderEmail } from "@/lib/phone";
+import { getLocalUploadRoot } from "@/lib/storage";
 import { buildSeedDataset, getSeedPersonas, seedUuid, type SeedPersona } from "./seed-data";
 import { generateAndStoreSeedMedia, renderAndStoreSeedAvatar } from "./seed-media";
 import { resolveSeedOptions } from "./seed-options";
@@ -61,11 +62,12 @@ async function resetSeedDatabase() {
     await tx.delete(user);
   });
 
-  await rm(path.resolve(process.cwd(), ".uploads", "media", "seed"), {
+  const uploadRoot = getLocalUploadRoot();
+  await rm(path.join(uploadRoot, "media", "seed"), {
     recursive: true,
     force: true,
   });
-  await rm(path.resolve(process.cwd(), ".uploads", "media", "avatars"), {
+  await rm(path.join(uploadRoot, "media", "avatars"), {
     recursive: true,
     force: true,
   });

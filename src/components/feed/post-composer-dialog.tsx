@@ -156,6 +156,7 @@ export function PostComposerDialog({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const uploadingRef = useRef(false);
   const mountedRef = useRef(true);
+  const sessionGenRef = useRef(0);
   const previewUrlsRef = useRef<Set<string>>(new Set());
   const [internalOpen, setInternalOpen] = useState(false);
   const isControlled = controlledOpen !== undefined;
@@ -237,6 +238,7 @@ export function PostComposerDialog({
   }
 
   function resetForm() {
+    sessionGenRef.current += 1;
     setTitle("");
     setBody("");
     setCompanyOrPerson("");
@@ -261,6 +263,7 @@ export function PostComposerDialog({
       revokePreviewUrl(item.previewUrl);
     }
     setAttachments([]);
+    setPreviewIndex(null);
     setError(null);
     setFieldErrors({});
   }
@@ -283,10 +286,14 @@ export function PostComposerDialog({
       toast.info(`Only ${remaining} more attachment(s) can be added.`);
     }
 
+    const uploadGen = sessionGenRef.current;
     uploadingRef.current = true;
     setUploadingFiles(true);
     try {
       for (const file of toUpload) {
+        if (!mountedRef.current || uploadGen !== sessionGenRef.current) {
+          return;
+        }
         const formData = new FormData();
         formData.set("file", file);
         formData.set("scope", "post");
@@ -302,12 +309,14 @@ export function PostComposerDialog({
           byteSize?: number;
         };
 
+        if (!mountedRef.current || uploadGen !== sessionGenRef.current) {
+          return;
+        }
+
         if (!res.ok || !data.receipt || !data.kind) {
           toast.error(data.error ?? `Failed to upload ${file.name}.`);
           continue;
         }
-
-        if (!mountedRef.current) return;
 
         const previewUrl = URL.createObjectURL(file);
         previewUrlsRef.current.add(previewUrl);
@@ -324,7 +333,7 @@ export function PostComposerDialog({
         ]);
       }
     } catch {
-      if (mountedRef.current) {
+      if (mountedRef.current && uploadGen === sessionGenRef.current) {
         toast.error("Could not upload one or more files.");
       }
     } finally {
@@ -525,7 +534,11 @@ export function PostComposerDialog({
         type="file"
         multiple
         disabled={uploadingFiles || pending || attachments.length >= 4}
-        accept="image/jpeg,image/png,image/webp,application/pdf"
+        accept={
+          type === "matrimonial"
+            ? "image/jpeg,image/png,image/webp"
+            : "image/jpeg,image/png,image/webp,application/pdf"
+        }
         onChange={handleFilePick}
         className="sr-only"
       />
@@ -539,10 +552,14 @@ export function PostComposerDialog({
         <Paperclip data-icon="inline-start" aria-hidden="true" />
         {uploadingFiles
           ? "Uploading..."
-          : `Add photos or PDFs${attachments.length > 0 ? ` (${attachments.length}/4)` : ""}`}
+          : type === "matrimonial"
+            ? `Add photos${attachments.length > 0 ? ` (${attachments.length}/4)` : ""}`
+            : `Add photos or PDFs${attachments.length > 0 ? ` (${attachments.length}/4)` : ""}`}
       </Button>
       <FieldDescription>
-        Up to 4 files · JPEG, PNG or WebP up to 5 MB · PDF up to 10 MB
+        {type === "matrimonial"
+          ? "Up to 4 photos · JPEG, PNG or WebP up to 5 MB"
+          : "Up to 4 files · JPEG, PNG or WebP up to 5 MB · PDF up to 10 MB"}
       </FieldDescription>
 
       {attachments.length > 0 && (
@@ -617,8 +634,7 @@ export function PostComposerDialog({
         if (!pending) {
           setOpen(next);
           if (!next) {
-            setError(null);
-            setFieldErrors({});
+            resetForm();
           }
         }
       }}
@@ -660,7 +676,25 @@ export function PostComposerDialog({
                   items={postTypeItems}
                   onValueChange={(value) => {
                     if (value) {
-                      setType(value as PostType);
+                      const nextType = value as PostType;
+                      if (nextType === "matrimonial") {
+                        const pdfs = attachments.filter(
+                          (att) => att.kind === "pdf"
+                        );
+                        if (pdfs.length > 0) {
+                          for (const pdf of pdfs) {
+                            revokePreviewUrl(pdf.previewUrl);
+                          }
+                          setAttachments((prev) =>
+                            prev.filter((att) => att.kind !== "pdf")
+                          );
+                          setPreviewIndex(null);
+                          toast.info(
+                            "Removed PDF attachments; matrimonial posts accept photos only."
+                          );
+                        }
+                      }
+                      setType(nextType);
                       setError(null);
                       setFieldErrors({});
                     }

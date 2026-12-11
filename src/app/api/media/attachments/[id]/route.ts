@@ -73,7 +73,10 @@ export async function GET(
     }
   }
 
-  const disposition = parseMediaDisposition(request.url);
+  const disposition = parseMediaDisposition(
+    request.url,
+    row.attachment.kind === "pdf" ? "attachment" : "inline"
+  );
 
   const signedUrl = await getMediaSignedReadUrl({
     storageKey: row.attachment.storageKey,
@@ -103,12 +106,12 @@ export async function GET(
         ),
         "X-Content-Type-Options": "nosniff",
         "X-Frame-Options": "SAMEORIGIN",
-        "Content-Security-Policy": "frame-ancestors 'self'",
+        "Content-Security-Policy":
+          row.attachment.kind === "pdf"
+            ? "default-src 'none'; script-src 'none'; frame-ancestors 'self'"
+            : "frame-ancestors 'self'",
         "Cross-Origin-Resource-Policy": "same-origin",
-        "Cache-Control":
-          row.attachment.kind === "image"
-            ? "private, max-age=300"
-            : "private, no-store",
+        "Cache-Control": "private, no-store",
       },
     });
   } catch {

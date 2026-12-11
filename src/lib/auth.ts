@@ -9,7 +9,6 @@ import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { ac, roles } from "@/lib/permissions";
 import { normalizePhoneE164 } from "@/lib/phone";
-import { isValidAvatarUrl } from "@/lib/avatar-utils";
 
 export const auth = betterAuth({
   appName: "Community X",
@@ -99,15 +98,9 @@ export const auth = betterAuth({
           }
 
           if (u.image !== undefined && u.image !== null) {
-            const targetUserId = typeof u.id === "string" ? u.id : undefined;
-            if (
-              typeof u.image !== "string" ||
-              !isValidAvatarUrl(u.image, targetUserId)
-            ) {
-              throw new APIError("BAD_REQUEST", {
-                message: "Invalid profile photo URL.",
-              });
-            }
+            throw new APIError("BAD_REQUEST", {
+              message: "Profile photos must be updated through account settings.",
+            });
           }
 
           return { data: nextData };

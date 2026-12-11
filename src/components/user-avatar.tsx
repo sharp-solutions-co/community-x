@@ -40,7 +40,9 @@ export function UserAvatar({
     ? "bg-muted text-muted-foreground"
     : getAvatarToneClass(userId || name);
   const initials = getAvatarInitials(name);
-  const safeImage = parseAvatarUrl(image) ? image : null;
+  const parsedImage = parseAvatarUrl(image);
+  const safeImage =
+    parsedImage && (!userId || parsedImage.userId === userId) ? image : null;
 
   return (
     <Avatar

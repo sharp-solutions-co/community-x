@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { db } from "@/db";
 import { user } from "@/db/schema";
 import { auth } from "@/lib/auth";
+import { isActivelyBanned } from "@/lib/permissions";
 
 async function AccountContent() {
   const session = await auth.api.getSession({
@@ -36,12 +37,13 @@ async function AccountContent() {
   }
 
   const profile = rows[0];
+  const initialImage = !isActivelyBanned(session.user) ? profile.image : null;
 
   return (
     <AccountSettingsForm
       userId={profile.id}
       initialName={profile.name}
-      initialImage={profile.image}
+      initialImage={initialImage}
       phoneNumber={profile.phoneNumber}
       phoneNumberVerified={profile.phoneNumberVerified}
       initialPhoneVisibility={profile.phoneVisibility}

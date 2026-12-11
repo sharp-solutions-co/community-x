@@ -62,9 +62,9 @@ export default function MessagesPage({
     <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-2 py-2 sm:px-6 sm:py-6">
       <Suspense
         fallback={
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-[340px_1fr]">
-            <Skeleton className="h-[calc(100dvh-9rem)] w-full rounded-2xl" />
-            <Skeleton className="hidden h-[calc(100dvh-9rem)] w-full rounded-2xl md:block" />
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-[320px_1fr]">
+            <Skeleton className="h-[calc(100dvh-9rem)] w-full rounded-xl lg:h-[calc(100dvh-3rem)]" />
+            <Skeleton className="hidden h-[calc(100dvh-9rem)] w-full rounded-xl md:block lg:h-[calc(100dvh-3rem)]" />
           </div>
         }
       >

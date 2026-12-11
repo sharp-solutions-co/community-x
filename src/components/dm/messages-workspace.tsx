@@ -662,7 +662,7 @@ export function MessagesWorkspace({
   }
 
   return (
-    <div className="grid h-[calc(100dvh-3.5rem-4.5rem-env(safe-area-inset-bottom))] grid-cols-1 gap-4 md:h-[calc(100dvh-7.5rem)] md:grid-cols-[340px_1fr]">
+    <div className="grid h-[calc(100dvh-3.5rem-4.5rem-env(safe-area-inset-bottom))] grid-cols-1 gap-4 md:grid-cols-[320px_1fr] lg:h-[calc(100dvh-3rem)]">
       <Card
         className={cn(
           "flex min-h-0 flex-col py-0",

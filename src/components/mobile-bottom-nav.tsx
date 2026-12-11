@@ -1,10 +1,17 @@
 "use client";
 
-import { Home, MessageCircle, ShieldCheck, Users } from "lucide-react";
+import {
+  Home,
+  MessageCircle,
+  PlusSquare,
+  User,
+  Users,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useComposer } from "@/components/composer-provider";
 import { useUnreadDmCount } from "@/components/dm/messages-nav-badge";
-import { UserAvatar } from "@/components/user-avatar";
+import type { ShellData } from "@/lib/shell-data";
 import { cn } from "@/lib/utils";
 
 function NavItem({
@@ -25,21 +32,16 @@ function NavItem({
       href={href}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "relative flex h-16 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "relative flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-md px-1 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         active
-          ? "font-semibold text-foreground"
+          ? "font-semibold text-primary"
           : "text-muted-foreground hover:text-foreground"
       )}
     >
-      <span
-        className={cn(
-          "relative flex h-8 w-14 items-center justify-center rounded-full transition-colors",
-          active && "bg-accent text-accent-foreground"
-        )}
-      >
+      <span className="relative flex items-center justify-center">
         {icon}
         {badgeCount > 0 && (
-          <span className="absolute right-1.5 top-0.5 inline-flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold leading-4 text-primary-foreground tabular-nums">
+          <span className="absolute -right-2 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold leading-4 text-primary-foreground tabular-nums">
             {badgeCount > 99 ? "99+" : badgeCount}
           </span>
         )}
@@ -49,87 +51,75 @@ function NavItem({
   );
 }
 
-export function MobileBottomNav({
-  userId,
-  userName,
-  userImage,
-  isBanned,
-  initialUnreadDmCount,
-  pendingFamilyCount,
-  canMod,
-  totalModCount,
-}: {
-  userId: string;
-  userName: string;
-  userImage?: string | null;
-  isBanned: boolean;
-  initialUnreadDmCount: number;
-  pendingFamilyCount: number;
-  canMod: boolean;
-  totalModCount: number;
-}) {
+export function MobileBottomNav({ data }: { data: ShellData }) {
   const pathname = usePathname();
-  const unreadDmCount = useUnreadDmCount(userId, initialUnreadDmCount);
+  const { openComposer } = useComposer();
+  const unreadDmCount = useUnreadDmCount(
+    data.user?.id ?? "anon",
+    data.unreadDmCount
+  );
+
+  if (!data.user) {
+    return null;
+  }
 
   const isFeed = pathname === "/" || pathname.startsWith("/posts");
-  const isMessages = pathname.startsWith("/messages");
   const isFamily = pathname.startsWith("/family");
-  const isMod = pathname.startsWith("/moderation");
+  const isMessages = pathname.startsWith("/messages");
   const isAccount = pathname.startsWith("/account");
 
   return (
     <nav
       aria-label="Mobile navigation"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-border/75 bg-background pb-[env(safe-area-inset-bottom)] md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
-      <div className="mx-auto flex max-w-lg items-stretch justify-around px-1">
+      <div
+        className={cn(
+          "mx-auto grid max-w-lg items-center px-2",
+          data.isBanned ? "grid-cols-3" : "grid-cols-5"
+        )}
+      >
         <NavItem
           href="/"
           active={isFeed}
-          icon={<Home className="size-5" />}
-          label="Feed"
+          icon={<Home className="size-5" aria-hidden="true" />}
+          label="Home"
         />
 
-        {!isBanned && (
+        <NavItem
+          href={data.pendingFamilyCount > 0 ? "/family?tab=requests" : "/family"}
+          active={isFamily}
+          icon={<Users className="size-5" aria-hidden="true" />}
+          label="Family"
+          badgeCount={data.pendingFamilyCount}
+        />
+
+        {!data.isBanned && (
+          <button
+            type="button"
+            onClick={() => openComposer("job")}
+            aria-label="Create post"
+            className="flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-md px-1 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <PlusSquare className="size-6" aria-hidden="true" />
+            <span>Create</span>
+          </button>
+        )}
+
+        {!data.isBanned && (
           <NavItem
             href="/messages"
             active={isMessages}
-            icon={<MessageCircle className="size-5" />}
+            icon={<MessageCircle className="size-5" aria-hidden="true" />}
             label="Messages"
             badgeCount={unreadDmCount}
           />
         )}
 
         <NavItem
-          href={pendingFamilyCount > 0 ? "/family?tab=requests" : "/family"}
-          active={isFamily}
-          icon={<Users className="size-5" />}
-          label="Family"
-          badgeCount={pendingFamilyCount}
-        />
-
-        {canMod && (
-          <NavItem
-            href="/moderation"
-            active={isMod}
-            icon={<ShieldCheck className="size-5" />}
-            label="Mod"
-            badgeCount={totalModCount}
-          />
-        )}
-
-        <NavItem
           href="/account"
           active={isAccount}
-          icon={
-            <UserAvatar
-              userId={userId}
-              name={userName}
-              image={userImage}
-              size="xs"
-              className={cn(isAccount && "ring-2 ring-primary")}
-            />
-          }
+          icon={<User className="size-5" aria-hidden="true" />}
           label="Profile"
         />
       </div>

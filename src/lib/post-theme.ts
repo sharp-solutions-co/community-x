@@ -9,6 +9,15 @@ export const POST_TYPE_LABELS: Record<FeedPostDTO["type"], string> = {
   obituary: "In memory",
 };
 
+export const POST_TYPE_BADGE_CLASSES: Record<FeedPostDTO["type"], string> = {
+  job: "bg-surface-container text-muted-foreground border border-border",
+  news: "bg-surface-container text-muted-foreground border border-border",
+  event: "bg-secondary text-secondary-foreground",
+  matrimonial: "bg-tertiary-container text-on-tertiary-container",
+  newborn: "bg-success-container text-on-success-container",
+  obituary: "bg-surface-container text-muted-foreground border border-border",
+};
+
 export function formatRelativeTime(iso: string, mounted: boolean): string {
   const date = new Date(iso);
   if (!mounted) {

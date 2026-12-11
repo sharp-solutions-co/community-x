@@ -95,9 +95,15 @@ type UploadedAttachment = {
 export function PostComposerDialog({
   canPublishOfficial,
   trigger,
+  open: controlledOpen,
+  onOpenChange: controlledOnOpenChange,
+  initialType,
 }: {
   canPublishOfficial: boolean;
   trigger?: React.ReactElement;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  initialType?: PostType;
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -105,8 +111,23 @@ export function PostComposerDialog({
   const uploadingRef = useRef(false);
   const mountedRef = useRef(true);
   const previewUrlsRef = useRef<Set<string>>(new Set());
-  const [open, setOpen] = useState(false);
-  const [type, setType] = useState<PostType>("job");
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isControlled = controlledOpen !== undefined;
+  const open = isControlled ? controlledOpen : internalOpen;
+  const setOpen = (next: boolean) => {
+    if (!isControlled) {
+      setInternalOpen(next);
+    }
+    controlledOnOpenChange?.(next);
+  };
+  const [type, setType] = useState<PostType>(initialType ?? "job");
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open && initialType) {
+      setType(initialType);
+    }
+  }
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [attachments, setAttachments] = useState<UploadedAttachment[]>([]);
@@ -409,16 +430,18 @@ export function PostComposerDialog({
         }
       }}
     >
-      <DialogTrigger
-        render={
-          trigger ?? (
-            <Button className="min-h-11 w-full sm:w-auto">
-              <Plus data-icon="inline-start" />
-              Create post
-            </Button>
-          )
-        }
-      />
+      {!isControlled && (
+        <DialogTrigger
+          render={
+            trigger ?? (
+              <Button className="min-h-11 w-full sm:w-auto">
+                <Plus data-icon="inline-start" />
+                Create post
+              </Button>
+            )
+          }
+        />
+      )}
 
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>

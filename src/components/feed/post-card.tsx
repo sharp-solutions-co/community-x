@@ -2,6 +2,7 @@
 
 import {
   ExternalLink,
+  Lock,
   MessageCircle,
   MessageSquare,
   Phone,
@@ -11,12 +12,12 @@ import Link from "next/link";
 import { useSyncExternalStore } from "react";
 import { ReportDialog } from "@/components/moderation/report-dialog";
 import { buttonVariants } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { UserAvatar } from "@/components/user-avatar";
 import {
   formatRelativeTime,
   formatRoleLabel,
   humanizeEnum,
+  POST_TYPE_BADGE_CLASSES,
   POST_TYPE_LABELS,
 } from "@/lib/post-theme";
 import { formatUrlDisplay, isSafeHttpUrl } from "@/lib/url";
@@ -47,36 +48,11 @@ function formatDateTime(iso: string, timeZone?: string) {
   }).format(new Date(iso));
 }
 
-function getCategoryText(post: FeedPostDTO): string {
-  const base = POST_TYPE_LABELS[post.type];
-  if (post.job) {
-    return `${base} · ${post.job.intent === "hiring" ? "Hiring" : "Seeking work"}`;
-  }
-  if (post.matrimonial) {
-    return `${base} · ${post.matrimonial.lookingFor === "bride" ? "Seeking bride" : "Seeking groom"}`;
-  }
-  return base;
-}
-
-function getMetaFacts(
+function getEventLifeFacts(
   post: FeedPostDTO,
   compact: boolean,
   timeZone?: string
 ): string[] {
-  if (post.job) {
-    const facts = [
-      post.job.companyOrPerson,
-      post.job.location,
-      post.job.compensation,
-    ];
-    if (!compact) {
-      facts.push(
-        `${humanizeEnum(post.job.workMode)} · ${humanizeEnum(post.job.employmentType)}`
-      );
-    }
-    return facts.filter((v): v is string => Boolean(v)).slice(0, compact ? 3 : 4);
-  }
-
   if (post.eventNews) {
     const facts: string[] = [];
     if (post.eventNews.startsAt) {
@@ -89,20 +65,6 @@ function getMetaFacts(
     }
     if (post.eventNews.venue) facts.push(post.eventNews.venue);
     return facts;
-  }
-
-  if (post.matrimonial) {
-    const facts = [
-      `Age ${post.matrimonial.age}`,
-      humanizeEnum(post.matrimonial.maritalStatus),
-      post.matrimonial.city,
-    ];
-    if (!compact) {
-      if (post.matrimonial.education) facts.push(post.matrimonial.education);
-      if (post.matrimonial.occupation) facts.push(post.matrimonial.occupation);
-      facts.push(`Posted for ${humanizeEnum(post.matrimonial.postedFor)}`);
-    }
-    return facts.filter((v): v is string => Boolean(v));
   }
 
   if (post.lifeEvent) {
@@ -136,141 +98,249 @@ export function PostCard({
   const timeZone = mounted ? undefined : "UTC";
   const isPinned = Boolean(post.eventNews?.isPinned);
   const canInteract = post.status === "published" && post.author.isActive;
-  const metaFacts = getMetaFacts(post, compact, timeZone);
-  const categoryText = getCategoryText(post);
+  const eventLifeFacts = getEventLifeFacts(post, compact, timeZone);
 
-  const innerContent = (
-    <div className="flex gap-3">
-      <UserAvatar
-        userId={post.author.id}
-        name={post.author.name}
-        image={post.author.image}
-        size="md"
-        className="mt-0.5"
-      />
+  const titleNode = compact ? (
+    <h2
+      id={`post-title-${post.id}`}
+      className="font-heading text-[17px] leading-snug font-semibold text-balance text-foreground"
+    >
+      <Link
+        href={`/posts/${post.id}`}
+        className="rounded-sm transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {post.title}
+      </Link>
+    </h2>
+  ) : (
+    <h1
+      id={`post-title-${post.id}`}
+      className="font-heading text-xl leading-snug font-bold text-balance text-foreground sm:text-2xl"
+    >
+      {post.title}
+    </h1>
+  );
 
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm">
-            <span className="truncate font-semibold text-foreground">
-              {post.author.name}
-            </span>
-            {post.author.role !== "USER" && (
-              <span className="text-xs font-medium text-primary">
-                {formatRoleLabel(post.author.role)}
+  return (
+    <article
+      aria-labelledby={`post-title-${post.id}`}
+      className="flex flex-col gap-3.5 rounded-xl border border-border bg-card p-4 sm:p-5"
+    >
+      <header className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <UserAvatar
+            userId={post.author.id}
+            name={post.author.name}
+            image={post.author.image}
+            size="md"
+          />
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+              <span className="truncate text-[15px] font-semibold text-foreground">
+                {post.author.name}
               </span>
-            )}
-            <span className="text-muted-foreground" aria-hidden="true">
-              ·
-            </span>
-            <time
-              dateTime={post.createdAt}
-              title={formatShortDate(post.createdAt, timeZone)}
-              className="text-xs text-muted-foreground"
-            >
-              {formatRelativeTime(post.createdAt, mounted)}
-            </time>
-            <span className="text-muted-foreground" aria-hidden="true">
-              ·
-            </span>
-            <span className="text-xs font-medium text-muted-foreground">
-              {categoryText}
-            </span>
-            {isPinned && (
-              <span className="inline-flex items-center gap-1 text-xs font-medium text-primary">
-                <Pin className="size-3" aria-hidden="true" />
-                Pinned
-              </span>
-            )}
+              {post.author.role !== "USER" && (
+                <span className="text-xs font-medium text-primary">
+                  · {formatRoleLabel(post.author.role)}
+                </span>
+              )}
+              {isPinned && (
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-primary">
+                  <Pin className="size-3" aria-hidden="true" />
+                  Pinned
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-muted-foreground tabular-nums">
+              <time
+                dateTime={post.createdAt}
+                title={formatShortDate(post.createdAt, timeZone)}
+              >
+                {formatRelativeTime(post.createdAt, mounted)}
+              </time>
+              {post.job?.location ? ` · ${post.job.location}` : ""}
+              {post.matrimonial?.city ? ` · ${post.matrimonial.city}` : ""}
+            </p>
           </div>
+        </div>
 
+        <div className="flex shrink-0 items-center gap-1">
+          <span
+            className={cn(
+              "inline-flex items-center rounded-sm px-2 py-0.5 text-xs font-medium",
+              POST_TYPE_BADGE_CLASSES[post.type]
+            )}
+          >
+            {POST_TYPE_LABELS[post.type]}
+          </span>
           {canInteract &&
             currentUserId &&
             currentUserId !== post.author.id && (
-              <div className="-mr-2 -mt-1 flex shrink-0 items-center">
-                <ReportDialog
-                  targetType="post"
-                  targetId={post.id}
-                  iconOnly
-                />
-              </div>
+              <ReportDialog
+                targetType="post"
+                targetId={post.id}
+                iconOnly
+              />
             )}
         </div>
+      </header>
 
-        {compact ? (
-          <h2 id={`post-title-${post.id}`} className="text-base leading-snug font-semibold text-balance sm:text-lg">
+      {post.job ? (
+        <div className="flex flex-col gap-2 rounded-lg border border-border bg-muted p-3.5">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0">
+              {titleNode}
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {[
+                  post.job.companyOrPerson,
+                  post.job.intent === "hiring" ? "Hiring" : "Seeking work",
+                  humanizeEnum(post.job.employmentType),
+                  humanizeEnum(post.job.workMode),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            </div>
+            {post.job.compensation && (
+              <span className="font-mono text-xs font-medium text-primary tabular-nums">
+                {post.job.compensation}
+              </span>
+            )}
+          </div>
+
+          <LinkifiedText
+            text={post.body}
+            className={cn(
+              "whitespace-pre-line text-[15px] leading-relaxed text-foreground",
+              compact && "line-clamp-3"
+            )}
+          />
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <span className="text-xs text-muted-foreground">
+              {post.job.isClosed ? "Position closed" : post.job.location ?? "Community listing"}
+            </span>
+            {compact && (
+              <Link
+                href={`/posts/${post.id}`}
+                className={cn(
+                  buttonVariants({ variant: post.job.isClosed ? "outline" : "default" }),
+                  "min-h-11 rounded-md px-3.5 text-xs font-semibold"
+                )}
+              >
+                {post.job.isClosed ? "View details" : "View & apply"}
+              </Link>
+            )}
+          </div>
+        </div>
+      ) : post.matrimonial ? (
+        <div className="flex flex-col gap-2 rounded-lg border border-border bg-muted p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {titleNode}
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
+              <Lock className="size-3.5" aria-hidden="true" />
+              Posted for {humanizeEnum(post.matrimonial.postedFor)}
+            </span>
+          </div>
+          <p className="text-xs font-medium text-muted-foreground">
+            {[
+              `Age ${post.matrimonial.age}`,
+              `Seeking ${post.matrimonial.lookingFor}`,
+              humanizeEnum(post.matrimonial.maritalStatus),
+              post.matrimonial.city,
+              post.matrimonial.education,
+              post.matrimonial.occupation,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+          <LinkifiedText
+            text={post.body}
+            className={cn(
+              "whitespace-pre-line text-[15px] leading-relaxed text-foreground",
+              compact && "line-clamp-3"
+            )}
+          />
+          {compact && (
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <span className="text-xs text-muted-foreground">
+                Contact via community messaging
+              </span>
+              <Link
+                href={`/posts/${post.id}`}
+                className={cn(
+                  buttonVariants({ variant: "default" }),
+                  "min-h-11 rounded-md px-3.5 text-xs font-semibold"
+                )}
+              >
+                View profile
+              </Link>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2">
+          {titleNode}
+          {eventLifeFacts.length > 0 && (
+            <p className="text-xs font-medium text-muted-foreground">
+              {eventLifeFacts.join(" · ")}
+            </p>
+          )}
+          <LinkifiedText
+            text={post.body}
+            className={cn(
+              "whitespace-pre-line text-[15px] leading-relaxed text-foreground",
+              compact && "line-clamp-3"
+            )}
+          />
+          {compact && post.body.length > 180 && (
             <Link
               href={`/posts/${post.id}`}
-              className="rounded-sm transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex w-fit items-center text-xs font-semibold text-primary hover:underline pointer-coarse:min-h-11"
             >
-              {post.title}
+              See more
             </Link>
-          </h2>
-        ) : (
-          <h1 id={`post-title-${post.id}`} className="text-xl leading-snug font-semibold text-balance sm:text-2xl">
-            {post.title}
-          </h1>
-        )}
-
-        {metaFacts.length > 0 && (
-          <p className="text-xs font-medium text-muted-foreground">
-            {metaFacts.join(" · ")}
-          </p>
-        )}
-
-        <LinkifiedText
-          text={post.body}
-          className={cn(
-            "whitespace-pre-line text-[15px] leading-relaxed text-foreground",
-            compact && "line-clamp-3"
           )}
-        />
+        </div>
+      )}
 
-        {compact && post.body.length > 180 && (
-          <Link
-            href={`/posts/${post.id}`}
-            className="inline-flex w-fit items-center text-xs font-medium text-primary hover:underline pointer-coarse:min-h-11"
-          >
-            See more
-          </Link>
-        )}
+      <AttachmentGallery attachments={post.attachments} compact={compact} />
 
-        <AttachmentGallery attachments={post.attachments} compact={compact} />
+      {!compact && post.job?.contactNote && (
+        <div className="border-t border-border pt-3 text-sm">
+          <h3 className="font-semibold text-foreground">Contact &amp; application</h3>
+          <p className="mt-1 text-muted-foreground">{post.job.contactNote}</p>
+        </div>
+      )}
 
-        {!compact && post.job?.contactNote && (
-          <div className="border-t border-border/60 pt-3 text-sm">
-            <h3 className="font-semibold text-foreground">Contact &amp; application</h3>
-            <p className="mt-1 text-muted-foreground">{post.job.contactNote}</p>
-          </div>
-        )}
+      {!compact && post.matrimonial?.preferences && (
+        <div className="border-t border-border pt-3 text-sm">
+          <h3 className="font-semibold text-foreground">Partner preferences</h3>
+          <p className="mt-1 text-muted-foreground">{post.matrimonial.preferences}</p>
+        </div>
+      )}
 
-        {!compact && post.matrimonial?.preferences && (
-          <div className="border-t border-border/60 pt-3 text-sm">
-            <h3 className="font-semibold text-foreground">Partner preferences</h3>
-            <p className="mt-1 text-muted-foreground">{post.matrimonial.preferences}</p>
-          </div>
-        )}
+      {!compact && post.lifeEvent?.memorialDetails && (
+        <div className="border-t border-border pt-3 text-sm">
+          <h3 className="font-semibold text-foreground">Service details</h3>
+          <p className="mt-1 text-muted-foreground">{post.lifeEvent.memorialDetails}</p>
+        </div>
+      )}
 
-        {!compact && post.lifeEvent?.memorialDetails && (
-          <div className="border-t border-border/60 pt-3 text-sm">
-            <h3 className="font-semibold text-foreground">Service details</h3>
-            <p className="mt-1 text-muted-foreground">{post.lifeEvent.memorialDetails}</p>
-          </div>
-        )}
+      {!compact && post.externalUrl && isSafeHttpUrl(post.externalUrl) && (
+        <a
+          href={post.externalUrl}
+          target="_blank"
+          rel="noopener noreferrer nofollow ugc"
+          className="inline-flex min-h-11 w-fit items-center gap-1.5 break-all text-sm font-medium text-primary underline underline-offset-4"
+        >
+          <ExternalLink className="size-4 shrink-0" />
+          {formatUrlDisplay(post.externalUrl)}
+        </a>
+      )}
 
-        {!compact && post.externalUrl && isSafeHttpUrl(post.externalUrl) && (
-          <a
-            href={post.externalUrl}
-            target="_blank"
-            rel="noopener noreferrer nofollow ugc"
-            className="inline-flex min-h-11 w-fit items-center gap-1.5 break-all text-sm font-medium text-primary underline underline-offset-4"
-          >
-            <ExternalLink className="size-4 shrink-0" />
-            {formatUrlDisplay(post.externalUrl)}
-          </a>
-        )}
-
-        <div className="-ml-2 flex flex-wrap items-center gap-1 pt-1">
+      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5">
+        <div className="-ml-2 flex flex-wrap items-center gap-1">
           <LikeButton
             postId={post.id}
             initialLiked={post.likedByMe}
@@ -328,25 +398,9 @@ export function PostCard({
                 targetLabel="user"
               />
             )}
-          {footerSlot}
         </div>
-      </div>
-    </div>
-  );
-
-  if (compact) {
-    return (
-      <article aria-labelledby={`post-title-${post.id}`} className="py-5">
-        {innerContent}
-      </article>
-    );
-  }
-
-  return (
-    <article aria-labelledby={`post-title-${post.id}`}>
-      <Card>
-        <CardContent className="pt-1">{innerContent}</CardContent>
-      </Card>
+        {footerSlot}
+      </footer>
     </article>
   );
 }

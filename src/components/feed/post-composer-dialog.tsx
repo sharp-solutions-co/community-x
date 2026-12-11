@@ -43,7 +43,7 @@ import {
   type MediaPreviewItem,
 } from "@/components/media/media-preview-dialog";
 import { createPostAction } from "@/modules/feed/actions";
-import type { CreatePostInput, PostType } from "@/modules/feed/schemas";
+import type { CreatePostFormInput, PostType } from "@/modules/feed/schemas";
 
 const postTypeItems: Record<string, string> = {
   general: "Post (Text / Image)",
@@ -352,7 +352,7 @@ export function PostComposerDialog({
 
     const attachmentReceipts = attachments.map((att) => att.receipt);
 
-    let payload: CreatePostInput;
+    let payload: CreatePostFormInput;
     if (type === "general") {
       payload = {
         type: "general",

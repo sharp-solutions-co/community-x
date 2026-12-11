@@ -23,8 +23,8 @@ export const feedFilterSchema = z.enum([
 ]);
 
 const optionalUrlSchema = z
-  .string()
-  .trim()
+  .union([z.string(), z.null(), z.undefined()])
+  .transform((val) => (val ?? "").trim())
   .refine(
     (val) => val === "" || (isSafeHttpUrl(val) && /^https?:\/\//i.test(val)),
     "Enter a valid http:// or https:// URL."
@@ -235,4 +235,6 @@ export const createCommentSchema = z
 export type PostType = z.infer<typeof postTypeSchema>;
 export type FeedFilter = z.infer<typeof feedFilterSchema>;
 export type CreatePostInput = z.infer<typeof createPostSchema>;
+export type CreatePostFormInput = z.input<typeof createPostSchema>;
 export type CreateCommentInput = z.infer<typeof createCommentSchema>;
+export type CreateCommentFormInput = z.input<typeof createCommentSchema>;

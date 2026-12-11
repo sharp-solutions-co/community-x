@@ -8,7 +8,9 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-const LOCAL_UPLOAD_ROOT = path.resolve(process.cwd(), ".uploads");
+const LOCAL_UPLOAD_ROOT = path.resolve(
+  process.env.LOCAL_UPLOAD_DIR?.trim() || path.join(process.cwd(), ".uploads")
+);
 
 function isLoopbackHost(hostname: string): boolean {
   return (

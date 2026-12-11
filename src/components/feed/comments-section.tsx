@@ -79,6 +79,7 @@ export function CommentsSection({
   );
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [bodyError, setBodyError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [previewItem, setPreviewItem] = useState<MediaPreviewItem | null>(null);
@@ -190,17 +191,23 @@ export function CommentsSection({
     const submittedBody = body;
     const submittedReceipt = uploadedImage?.receipt ?? null;
 
+    setBodyError(null);
     setSubmitting(true);
     try {
       const result = await createCommentAction({
         postId,
         body: submittedBody,
-        externalUrl: null,
         imageReceipt: submittedReceipt,
       });
 
       if (!result.ok) {
-        toast.error(result.error);
+        const fieldMessage =
+          result.fieldErrors?.body ??
+          Object.values(result.fieldErrors ?? {})[0];
+        if (result.fieldErrors?.body) {
+          setBodyError(result.fieldErrors.body);
+        }
+        toast.error(fieldMessage ?? result.error);
         return;
       }
 
@@ -270,13 +277,23 @@ export function CommentsSection({
             <form onSubmit={handleSubmit} className="flex flex-col gap-3">
               <Textarea
                 value={body}
-                onChange={(e) => setBody(e.target.value)}
+                onChange={(e) => {
+                  setBody(e.target.value);
+                  if (bodyError) setBodyError(null);
+                }}
                 disabled={submitting}
                 rows={3}
                 placeholder="Write a comment..."
                 aria-label="Comment text"
+                aria-invalid={Boolean(bodyError)}
+                aria-describedby={bodyError ? "comment-body-error" : undefined}
                 className="text-base sm:text-sm"
               />
+              {bodyError && (
+                <p id="comment-body-error" className="text-xs text-destructive">
+                  {bodyError}
+                </p>
+              )}
 
               {uploadedImage && (
                 <div className="relative w-fit rounded-lg border p-2">

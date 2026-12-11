@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, Eye, FileText } from "lucide-react";
+import { FileText } from "lucide-react";
 import { useState } from "react";
 import {
   formatMediaBytes,
@@ -102,44 +102,26 @@ export function AttachmentGallery({
           {pdfs.map((pdf, idx) => {
             const previewItemIndex = images.length + idx;
             return (
-              <div
+              <button
                 key={pdf.id}
-                className="flex min-h-14 items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 pl-3 pr-1.5 py-1.5"
+                type="button"
+                onClick={() => setPreviewIndex(previewItemIndex)}
+                aria-haspopup="dialog"
+                aria-label={`Open ${pdf.originalName}`}
+                className="flex min-h-14 w-full items-center gap-3 rounded-lg border border-border bg-muted/40 px-3 py-2 text-left transition-colors hover:bg-muted active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <button
-                  type="button"
-                  onClick={() => setPreviewIndex(previewItemIndex)}
-                  aria-label={`Preview ${pdf.originalName}`}
-                  className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-md px-1 text-left transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <FileText
-                    className="size-5 shrink-0 text-primary"
-                    aria-hidden="true"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-foreground">
-                      {pdf.originalName}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      PDF · {formatMediaBytes(pdf.byteSize)}
-                    </p>
-                  </div>
-                  <span className="hidden items-center gap-1 text-xs font-medium text-primary sm:inline-flex">
-                    <Eye className="size-3.5" aria-hidden="true" />
-                    <span>Preview</span>
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+                  <FileText className="size-5" aria-hidden="true" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium text-foreground">
+                    {pdf.originalName}
                   </span>
-                </button>
-
-                <a
-                  href={withDispositionAttachment(pdf.url)}
-                  download={pdf.originalName}
-                  rel="noopener noreferrer"
-                  aria-label={`Download ${pdf.originalName}`}
-                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <Download className="size-4" aria-hidden="true" />
-                </a>
-              </div>
+                  <span className="block text-xs text-muted-foreground">
+                    PDF · {formatMediaBytes(pdf.byteSize)}
+                  </span>
+                </span>
+              </button>
             );
           })}
         </div>

@@ -287,7 +287,6 @@ export function CommentsSection({
                         id: uploadedImage.receipt,
                         kind: "image",
                         url: uploadedImage.previewUrl,
-                        downloadUrl: uploadedImage.previewUrl,
                         name: uploadedImage.originalName,
                         width: uploadedImage.width,
                         height: uploadedImage.height,

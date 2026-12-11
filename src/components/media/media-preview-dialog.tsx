@@ -4,11 +4,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
-  ExternalLink,
   FileText,
   X,
-  ZoomIn,
-  ZoomOut,
 } from "lucide-react";
 import { useRef, useState, useSyncExternalStore } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -26,7 +23,7 @@ export type MediaPreviewItem = {
   id: string;
   kind: "image" | "pdf";
   url: string;
-  downloadUrl: string;
+  downloadUrl?: string;
   name: string;
   width?: number | null;
   height?: number | null;
@@ -64,63 +61,39 @@ function PdfFrame({ item }: { item: MediaPreviewItem }) {
 
   if (canEmbed) {
     return (
-      <div className="h-full w-full p-2 sm:p-4">
-        <iframe
-          src={item.url}
-          title={`PDF preview: ${item.name}`}
-          className="size-full rounded-md bg-white"
-        />
-      </div>
+      <iframe
+        src={`${item.url}#view=FitH&navpanes=0`}
+        title={`PDF preview: ${item.name}`}
+        className="size-full border-0 bg-white"
+      />
     );
   }
 
   return (
-    <div className="flex h-full w-full items-center justify-center p-6">
-      <div className="flex w-full max-w-sm flex-col items-center gap-4 rounded-lg border border-white/15 bg-white/5 p-6 text-center">
-        <div className="flex size-12 items-center justify-center rounded-md bg-white/10 text-white">
-          <FileText className="size-6" aria-hidden="true" />
-        </div>
-        <div className="min-w-0 max-w-full">
-          <p className="truncate text-sm font-semibold text-white">
-            {item.name}
-          </p>
-          <p className="mt-1 text-xs text-white/70">
-            PDF
-            {typeof item.byteSize === "number"
-              ? ` · ${formatMediaBytes(item.byteSize)}`
-              : ""}
-          </p>
-        </div>
-        <p className="text-xs text-white/75">
-          Inline PDF preview isn&apos;t available in this browser.
-        </p>
-        <div className="flex w-full flex-col gap-2">
-          <a
-            href={item.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={cn(
-              buttonVariants({ variant: "default" }),
-              "min-h-11 w-full gap-2"
-            )}
-          >
-            <ExternalLink className="size-4" aria-hidden="true" />
-            <span>Open PDF</span>
-          </a>
-          <a
-            href={item.downloadUrl}
-            download={item.name}
-            rel="noopener noreferrer"
-            className={cn(
-              buttonVariants({ variant: "outline" }),
-              "min-h-11 w-full gap-2 border-white/25 bg-transparent text-white hover:bg-white/10 hover:text-white"
-            )}
-          >
-            <Download className="size-4" aria-hidden="true" />
-            <span>Download</span>
-          </a>
-        </div>
+    <div className="flex h-full w-full flex-col items-center justify-center gap-4 p-6 text-center">
+      <div className="flex size-12 items-center justify-center rounded-xl bg-white/10 text-white">
+        <FileText className="size-6" aria-hidden="true" />
       </div>
+      <div className="min-w-0 max-w-xs">
+        <p className="truncate text-sm font-medium text-white">{item.name}</p>
+        <p className="mt-1 text-xs text-white/60">
+          PDF
+          {typeof item.byteSize === "number"
+            ? ` · ${formatMediaBytes(item.byteSize)}`
+            : ""}
+        </p>
+      </div>
+      <a
+        href={item.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={cn(
+          buttonVariants({ variant: "default" }),
+          "min-h-11 w-full max-w-xs"
+        )}
+      >
+        Open PDF
+      </a>
     </div>
   );
 }
@@ -145,7 +118,7 @@ function ImageStage({
   return (
     <div
       className={cn(
-        "relative flex h-full w-full items-center justify-center overflow-auto touch-pan-x touch-pan-y p-3 sm:p-6",
+        "relative flex h-full w-full items-center justify-center overflow-auto touch-pan-x touch-pan-y p-0 sm:p-4",
         zoomed ? "items-start justify-start" : ""
       )}
       onPointerDown={(e) => {
@@ -165,24 +138,29 @@ function ImageStage({
         pointerStartX.current = null;
       }}
     >
-      <img
-        src={item.url}
-        alt={item.name}
-        width={item.width ?? 1200}
-        height={item.height ?? 900}
+      <button
+        type="button"
         onClick={onToggleZoom}
-        className={cn(
-          "select-none transition-transform duration-150 motion-reduce:transition-none",
-          zoomed
-            ? "max-w-none cursor-zoom-out"
-            : "max-h-full max-w-full cursor-zoom-in object-contain"
-        )}
-        style={
-          zoomed && item.width && item.width < 600
-            ? { width: `${item.width * 2}px` }
-            : undefined
-        }
-      />
+        aria-pressed={zoomed}
+        aria-label={zoomed ? "Zoom out" : "Zoom in"}
+        className="flex max-h-full max-w-full cursor-zoom-in items-center justify-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 aria-pressed:max-h-none aria-pressed:max-w-none aria-pressed:cursor-zoom-out"
+      >
+        <img
+          src={item.url}
+          alt={item.name}
+          width={item.width ?? 1200}
+          height={item.height ?? 900}
+          className={cn(
+            "select-none transition-transform duration-150 motion-reduce:transition-none",
+            zoomed ? "max-w-none" : "max-h-full max-w-full object-contain"
+          )}
+          style={
+            zoomed && item.width && item.width < 600
+              ? { width: `${item.width * 2}px` }
+              : undefined
+          }
+        />
+      </button>
     </div>
   );
 }
@@ -218,6 +196,9 @@ export function MediaPreviewDialog({
     onIndexChange((index + 1) % items.length);
   };
 
+  const barButtonClass =
+    "size-11 rounded-full text-white/75 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70";
+
   return (
     <Dialog
       open={currentItem !== null}
@@ -230,6 +211,7 @@ export function MediaPreviewDialog({
     >
       <DialogContent
         showCloseButton={false}
+        overlayClassName="bg-black/80"
         onKeyDown={(e) => {
           if (!hasMultiple) return;
           if (e.key === "ArrowLeft") {
@@ -240,65 +222,65 @@ export function MediaPreviewDialog({
             goNext();
           }
         }}
-        className="grid h-dvh max-w-full grid-rows-[auto_1fr] gap-0 overflow-hidden rounded-none border-white/15 bg-black/95 p-0 pb-[env(safe-area-inset-bottom)] text-white sm:h-[92dvh] sm:max-w-5xl sm:rounded-xl"
+        className="grid h-dvh w-full max-w-none grid-rows-[auto_1fr] gap-0 overflow-hidden rounded-none border-0 bg-black p-0 text-white ring-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:h-[90dvh] sm:max-w-5xl sm:rounded-2xl"
       >
-        <DialogHeader className="flex flex-row items-center justify-between gap-2 border-b border-white/10 px-3 py-2 sm:px-4">
-          <div className="min-w-0 flex-1">
-            <DialogTitle className="truncate text-sm font-medium text-white/95">
+        <DialogHeader className="flex h-14 flex-row items-center gap-1 px-2 sm:px-3">
+          <div className="min-w-0 flex-1 pl-1">
+            <DialogTitle className="truncate text-sm font-medium text-white/90">
               {currentItem?.name ?? "Media preview"}
             </DialogTitle>
             <DialogDescription className="sr-only">
               Use left and right arrow keys to switch files.
             </DialogDescription>
-            {hasMultiple && index !== null && (
-              <p
-                aria-live="polite"
-                className="text-xs text-white/70 tabular-nums"
-              >
-                {index + 1} of {items.length}
-              </p>
-            )}
           </div>
 
+          {hasMultiple && index !== null && (
+            <div className="flex shrink-0 items-center">
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                aria-label="Previous file"
+                onClick={goPrev}
+                className={barButtonClass}
+              >
+                <ChevronLeft className="size-5" aria-hidden="true" />
+              </Button>
+              <span
+                aria-live="polite"
+                className="px-1 text-xs tabular-nums text-white/60"
+              >
+                {index + 1} / {items.length}
+              </span>
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                aria-label="Next file"
+                onClick={goNext}
+                className={barButtonClass}
+              >
+                <ChevronRight className="size-5" aria-hidden="true" />
+              </Button>
+            </div>
+          )}
+
           {currentItem && (
-            <div className="flex shrink-0 items-center gap-1">
-              {currentItem.kind === "image" && (
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="ghost"
-                  aria-pressed={zoomed}
-                  aria-label={zoomed ? "Zoom out" : "Zoom in"}
-                  onClick={() => setZoomed((prev) => !prev)}
-                  className="size-11 rounded-md text-white hover:bg-white/10 hover:text-white focus-visible:ring-white/60"
-                >
-                  {zoomed ? (
-                    <ZoomOut className="size-5" aria-hidden="true" />
-                  ) : (
-                    <ZoomIn className="size-5" aria-hidden="true" />
+            <div className="flex shrink-0 items-center">
+              {currentItem.downloadUrl && (
+                <a
+                  href={currentItem.downloadUrl}
+                  download={currentItem.name}
+                  rel="noopener noreferrer"
+                  aria-label={`Download ${currentItem.name}`}
+                  className={cn(
+                    "inline-flex items-center justify-center transition-colors",
+                    barButtonClass
                   )}
-                </Button>
+                >
+                  <Download className="size-5" aria-hidden="true" />
+                </a>
               )}
-
-              <a
-                href={currentItem.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Open in new tab"
-                className="inline-flex size-11 items-center justify-center rounded-md text-white transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
-              >
-                <ExternalLink className="size-5" aria-hidden="true" />
-              </a>
-
-              <a
-                href={currentItem.downloadUrl}
-                download={currentItem.name}
-                rel="noopener noreferrer"
-                aria-label={`Download ${currentItem.name}`}
-                className="inline-flex size-11 items-center justify-center rounded-md text-white transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
-              >
-                <Download className="size-5" aria-hidden="true" />
-              </a>
 
               <DialogClose
                 render={
@@ -307,7 +289,7 @@ export function MediaPreviewDialog({
                     size="icon"
                     variant="ghost"
                     aria-label="Close preview"
-                    className="size-11 rounded-md text-white hover:bg-white/10 hover:text-white focus-visible:ring-white/60"
+                    className={barButtonClass}
                   >
                     <X className="size-5" aria-hidden="true" />
                   </Button>
@@ -330,31 +312,6 @@ export function MediaPreviewDialog({
                 onNext={goNext}
                 hasMultiple={hasMultiple}
               />
-            )}
-
-            {hasMultiple && currentItem.kind === "image" && (
-              <>
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="secondary"
-                  aria-label="Previous file"
-                  onClick={goPrev}
-                  className="absolute left-3 top-1/2 size-11 -translate-y-1/2 rounded-full bg-black/65 text-white hover:bg-black/85 focus-visible:ring-white/60"
-                >
-                  <ChevronLeft className="size-5" aria-hidden="true" />
-                </Button>
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="secondary"
-                  aria-label="Next file"
-                  onClick={goNext}
-                  className="absolute right-3 top-1/2 size-11 -translate-y-1/2 rounded-full bg-black/65 text-white hover:bg-black/85 focus-visible:ring-white/60"
-                >
-                  <ChevronRight className="size-5" aria-hidden="true" />
-                </Button>
-              </>
             )}
           </div>
         )}

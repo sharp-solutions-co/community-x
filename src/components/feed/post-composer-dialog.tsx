@@ -38,6 +38,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  formatMediaBytes,
   MediaPreviewDialog,
   type MediaPreviewItem,
 } from "@/components/media/media-preview-dialog";
@@ -553,9 +554,18 @@ export function PostComposerDialog({
             >
               <button
                 type="button"
-                onClick={() => setPreviewIndex(idx)}
+                disabled={!item.previewUrl}
+                onClick={() => {
+                  const previewable = attachments.filter((att) =>
+                    Boolean(att.previewUrl)
+                  );
+                  const targetIdx = previewable.findIndex(
+                    (att) => att.receipt === item.receipt
+                  );
+                  if (targetIdx >= 0) setPreviewIndex(targetIdx);
+                }}
                 aria-label={`Preview ${item.originalName}`}
-                className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-md px-1 text-left transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-md px-1 text-left transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
               >
                 {item.kind === "image" && item.previewUrl ? (
                   <img
@@ -569,7 +579,16 @@ export function PostComposerDialog({
                     aria-hidden="true"
                   />
                 )}
-                <span className="truncate text-sm">{item.originalName}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm">
+                    {item.originalName}
+                  </span>
+                  {item.kind === "pdf" && (
+                    <span className="block text-xs text-muted-foreground">
+                      PDF · {formatMediaBytes(item.byteSize)}
+                    </span>
+                  )}
+                </span>
               </button>
               <Button
                 type="button"
@@ -1327,7 +1346,6 @@ export function PostComposerDialog({
                 id: att.receipt,
                 kind: att.kind,
                 url: att.previewUrl!,
-                downloadUrl: att.previewUrl!,
                 name: att.originalName,
                 byteSize: att.byteSize,
               })

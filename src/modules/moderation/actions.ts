@@ -1,6 +1,6 @@
 "use server";
 
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
@@ -356,7 +356,7 @@ export async function moderatePostAction(
     return { ok: false, error: "Invalid moderation request." };
   }
 
-  const { id, decision, note } = parsed.data;
+  const { id, decision, expectedStatus, note } = parsed.data;
   const nextStatus = decision === "hide" ? "hidden" : "published";
   const auditAction =
     decision === "approve"
@@ -374,6 +374,8 @@ export async function moderatePostAction(
       postConditions.push(eq(posts.status, "pending"));
     } else if (decision === "restore") {
       postConditions.push(eq(posts.status, "hidden"));
+    } else if (decision === "hide" && expectedStatus) {
+      postConditions.push(eq(posts.status, expectedStatus));
     }
 
     const [updated] = await tx
@@ -390,7 +392,9 @@ export async function moderatePostAction(
             ? "Post is no longer pending approval."
             : decision === "restore"
               ? "Post is no longer hidden."
-              : "Post not found.",
+              : expectedStatus
+                ? "Post status changed; please reload and try again."
+                : "Post not found.",
       };
     }
 
@@ -447,7 +451,7 @@ export async function moderateCommentAction(
     return { ok: false, error: "Invalid moderation request." };
   }
 
-  const { id, decision, note } = parsed.data;
+  const { id, decision, expectedStatus, note } = parsed.data;
   const nextStatus = decision === "hide" ? "hidden" : "published";
   const auditAction =
     decision === "approve"
@@ -465,6 +469,8 @@ export async function moderateCommentAction(
       commentConditions.push(eq(comments.status, "pending"));
     } else if (decision === "restore") {
       commentConditions.push(eq(comments.status, "hidden"));
+    } else if (decision === "hide" && expectedStatus) {
+      commentConditions.push(eq(comments.status, expectedStatus));
     }
 
     const [updated] = await tx
@@ -481,7 +487,9 @@ export async function moderateCommentAction(
             ? "Comment is no longer pending approval."
             : decision === "restore"
               ? "Comment is no longer hidden."
-              : "Comment not found.",
+              : expectedStatus
+                ? "Comment status changed; please reload and try again."
+                : "Comment not found.",
       };
     }
 
@@ -729,7 +737,13 @@ export async function unbanUserAction(
     return { ok: false, error: "Invalid unban request." };
   }
 
-  const { userId, note, expectedBanReason, expectedBanExpires } = parsed.data;
+  const {
+    userId,
+    note,
+    expectedBanReason,
+    expectedBanExpires,
+    expectedSuspensionId,
+  } = parsed.data;
 
   const result = await db.transaction(async (tx) => {
     const locked = await lockActorAndTargetUsersInTx(tx, {
@@ -773,6 +787,29 @@ export async function unbanUserAction(
         error:
           "Suspension details changed; please reload before unbanning.",
       };
+    }
+
+    if (expectedSuspensionId !== undefined) {
+      const [latestBanLog] = await tx
+        .select({ id: moderationLogs.id })
+        .from(moderationLogs)
+        .where(
+          and(
+            eq(moderationLogs.targetType, "user"),
+            eq(moderationLogs.targetId, targetUser.id),
+            eq(moderationLogs.action, "user_banned")
+          )
+        )
+        .orderBy(desc(moderationLogs.createdAt), desc(moderationLogs.id))
+        .limit(1);
+
+      if ((latestBanLog?.id ?? null) !== expectedSuspensionId) {
+        return {
+          ok: false as const,
+          error:
+            "Suspension details changed; please reload before unbanning.",
+        };
+      }
     }
 
     const [updatedUser] = await tx

@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { postAttachments, posts, user } from "@/db/schema";
 import { auth } from "@/lib/auth";
-import { canPublishOfficialPost } from "@/lib/permissions";
+import { canPublishOfficialPost, isActivelyBanned } from "@/lib/permissions";
 import { getMediaSignedReadUrl, readLocalMediaObject } from "@/lib/storage";
 
 export async function GET(
@@ -49,18 +49,13 @@ export async function GET(
   }
 
   const row = rows[0];
-  const now = new Date();
-  const isBanned =
-    row.author.banned &&
-    (!row.author.banExpires || row.author.banExpires > now);
+  const isBanned = isActivelyBanned(row.author);
   const isPubliclyVisible =
     row.post.status === "published" && row.post.deletedAt === null && !isBanned;
 
   if (!isPubliclyVisible) {
     const session = await auth.api.getSession({ headers: await headers() });
-    const isSessionBanned =
-      Boolean(session?.user.banned) &&
-      (!session?.user.banExpires || new Date(session.user.banExpires) > now);
+    const isSessionBanned = session ? isActivelyBanned(session.user) : false;
     const canBypass =
       Boolean(session) &&
       !isSessionBanned &&

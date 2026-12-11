@@ -373,7 +373,15 @@ export function PostComposerDialog({
       toast.success(
         result.status === "pending"
           ? "Submitted for moderator approval."
-          : "Post published."
+          : "Post published.",
+        result.status === "pending"
+          ? {
+              action: {
+                label: "View pending post",
+                onClick: () => router.push(`/posts/${result.postId}`),
+              },
+            }
+          : undefined
       );
       resetForm();
       setOpen(false);

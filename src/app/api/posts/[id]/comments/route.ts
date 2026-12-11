@@ -17,9 +17,16 @@ export async function GET(
   const rawLimit = Number(searchParams.get("limit") ?? "20");
   const limit = Number.isFinite(rawLimit) ? rawLimit : 20;
 
-  const viewerId = session?.user.id ?? null;
-  const viewerRole =
-    session && !isActivelyBanned(session.user) ? session.user.role : null;
+  const isViewerActive = Boolean(session && !isActivelyBanned(session.user));
+  const viewerId = isViewerActive && session ? session.user.id : null;
+  const viewerRole = isViewerActive && session ? session.user.role : null;
+
+  const cacheHeaders = {
+    "Cache-Control": session
+      ? "private, no-store"
+      : "public, max-age=0, must-revalidate",
+    Vary: "Cookie",
+  };
 
   const page = await getPostComments({
     postId: id,
@@ -29,8 +36,11 @@ export async function GET(
     viewerRole,
   });
   if (!page) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
+    return NextResponse.json(
+      { error: "Not found" },
+      { status: 404, headers: cacheHeaders }
+    );
   }
 
-  return NextResponse.json(page);
+  return NextResponse.json(page, { headers: cacheHeaders });
 }

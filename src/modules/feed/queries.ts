@@ -637,7 +637,7 @@ export async function getPostComments({
       : eq(posts.status, "published");
 
   const [parent] = await db
-    .select({ id: posts.id, status: posts.status })
+    .select({ id: posts.id, status: posts.status, authorId: posts.authorId })
     .from(posts)
     .innerJoin(user, eq(posts.authorId, user.id))
     .where(
@@ -652,7 +652,9 @@ export async function getPostComments({
 
   if (!parent) return null;
 
-  const canReadCommentMedia = isMod || parent.status === "published";
+  const isPostOwner = Boolean(viewerId && parent.authorId === viewerId);
+  const canReadCommentMedia =
+    isMod || parent.status === "published" || isPostOwner;
 
   const safeLimit = Math.min(Math.max(Math.trunc(limit), 1), 50);
   const decodedCursor = decodeCursor(cursor);

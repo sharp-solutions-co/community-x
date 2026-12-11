@@ -12,6 +12,7 @@ import {
   user,
 } from "@/db/schema";
 import { auth } from "@/lib/auth";
+import { isActivelyBanned } from "@/lib/permissions";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { ensureUserFamilyNode, TREE_MAX_DEPTH } from "./queries";
 import {
@@ -120,7 +121,7 @@ export async function addPlaceholderRelativeAction(
 ): Promise<FamilyActionResult> {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return { ok: false, error: "You must be signed in." };
-  if (session.user.banned) {
+  if (isActivelyBanned(session.user)) {
     return { ok: false, error: "Your account is currently suspended." };
   }
 
@@ -229,7 +230,7 @@ export async function updatePlaceholderAction(
 ): Promise<FamilyActionResult> {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return { ok: false, error: "You must be signed in." };
-  if (session.user.banned) {
+  if (isActivelyBanned(session.user)) {
     return { ok: false, error: "Your account is currently suspended." };
   }
 
@@ -281,7 +282,7 @@ export async function requestMemberConnectionAction(
 ): Promise<FamilyActionResult> {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return { ok: false, error: "You must be signed in." };
-  if (session.user.banned) {
+  if (isActivelyBanned(session.user)) {
     return { ok: false, error: "Your account is currently suspended." };
   }
 
@@ -327,11 +328,7 @@ export async function requestMemberConnectionAction(
     .where(eq(user.id, data.targetUserId))
     .limit(1);
 
-  if (
-    !targetUser ||
-    (targetUser.banned &&
-      (!targetUser.banExpires || targetUser.banExpires > new Date()))
-  ) {
+  if (!targetUser || isActivelyBanned(targetUser)) {
     return { ok: false, error: "Member not found." };
   }
 
@@ -474,7 +471,7 @@ export async function respondToFamilyRequestAction(input: {
 }): Promise<FamilyActionResult> {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return { ok: false, error: "You must be signed in." };
-  if (session.user.banned) {
+  if (isActivelyBanned(session.user)) {
     return { ok: false, error: "Your account is currently suspended." };
   }
 
@@ -628,7 +625,7 @@ export async function removeFamilyEdgeAction(
 ): Promise<FamilyActionResult> {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return { ok: false, error: "You must be signed in." };
-  if (session.user.banned) {
+  if (isActivelyBanned(session.user)) {
     return { ok: false, error: "Your account is currently suspended." };
   }
 
@@ -746,7 +743,7 @@ export async function deletePlaceholderAction(
 ): Promise<FamilyActionResult> {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return { ok: false, error: "You must be signed in." };
-  if (session.user.banned) {
+  if (isActivelyBanned(session.user)) {
     return { ok: false, error: "Your account is currently suspended." };
   }
 

@@ -150,6 +150,7 @@ export function ModerationWorkspace({
   const reportsMaxPage = Math.max(1, Math.ceil(openReportsTotal / 20));
   const auditMaxPage = Math.max(1, Math.ceil(auditLogsTotal / 30));
   const actorIsAdmin = isAdmin(currentUserRole);
+  const banSubmitting = Boolean(banTarget && busyIds.has(banTarget.id));
 
   function setItemBusy(id: string, busy: boolean) {
     if (busy) {
@@ -210,12 +211,13 @@ export function ModerationWorkspace({
 
   async function handleModeratePost(
     id: string,
-    decision: "approve" | "hide" | "restore"
+    decision: "approve" | "hide" | "restore",
+    expectedStatus?: "pending" | "published" | "hidden"
   ) {
     if (busySetRef.current.has(id)) return;
     setItemBusy(id, true);
     try {
-      const result = await moderatePostAction({ id, decision });
+      const result = await moderatePostAction({ id, decision, expectedStatus });
       if (!result.ok) {
         toast.error(result.error);
         router.refresh();
@@ -239,12 +241,17 @@ export function ModerationWorkspace({
 
   async function handleModerateComment(
     id: string,
-    decision: "approve" | "hide" | "restore"
+    decision: "approve" | "hide" | "restore",
+    expectedStatus?: "pending" | "published" | "hidden"
   ) {
     if (busySetRef.current.has(id)) return;
     setItemBusy(id, true);
     try {
-      const result = await moderateCommentAction({ id, decision });
+      const result = await moderateCommentAction({
+        id,
+        decision,
+        expectedStatus,
+      });
       if (!result.ok) {
         toast.error(result.error);
         router.refresh();
@@ -343,6 +350,7 @@ export function ModerationWorkspace({
         userId: u.id,
         expectedBanReason: u.banReason,
         expectedBanExpires: u.banExpires,
+        expectedSuspensionId: u.suspensionId,
       });
       if (!result.ok) {
         toast.error(result.error);
@@ -475,7 +483,9 @@ export function ModerationWorkspace({
                         type="button"
                         variant="destructive"
                         disabled={busyIds.has(post.id)}
-                        onClick={() => void handleModeratePost(post.id, "hide")}
+                        onClick={() =>
+                          void handleModeratePost(post.id, "hide", "pending")
+                        }
                         className="min-h-11 gap-1.5"
                       >
                         <EyeOff className="size-4" />
@@ -533,7 +543,11 @@ export function ModerationWorkspace({
                         variant="destructive"
                         disabled={busyIds.has(comment.id)}
                         onClick={() =>
-                          void handleModerateComment(comment.id, "hide")
+                          void handleModerateComment(
+                            comment.id,
+                            "hide",
+                            "pending"
+                          )
                         }
                         className="min-h-11 gap-1.5"
                       >
@@ -818,7 +832,14 @@ export function ModerationWorkspace({
                               variant="destructive"
                               disabled={busyIds.has(report.targetId)}
                               onClick={() =>
-                                void handleModeratePost(report.targetId, "hide")
+                                void handleModeratePost(
+                                  report.targetId,
+                                  "hide",
+                                  report.targetSummary.status === "pending" ||
+                                    report.targetSummary.status === "published"
+                                    ? report.targetSummary.status
+                                    : undefined
+                                )
                               }
                               className="min-h-11 gap-1.5"
                             >
@@ -837,7 +858,11 @@ export function ModerationWorkspace({
                               onClick={() =>
                                 void handleModerateComment(
                                   report.targetId,
-                                  "hide"
+                                  "hide",
+                                  report.targetSummary.status === "pending" ||
+                                    report.targetSummary.status === "published"
+                                    ? report.targetSummary.status
+                                    : undefined
                                 )
                               }
                               className="min-h-11 gap-1.5"
@@ -998,6 +1023,9 @@ export function ModerationWorkspace({
                       <div className="flex min-w-0 flex-col gap-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-medium">{u.name}</span>
+                          <span className="font-mono text-xs text-muted-foreground">
+                            ID: {u.id}
+                          </span>
                           <Badge variant="secondary">{u.role}</Badge>
                           {u.activelyBanned ? (
                             <Badge variant="destructive">Banned</Badge>
@@ -1203,15 +1231,19 @@ export function ModerationWorkspace({
       <Dialog
         open={Boolean(banTarget)}
         onOpenChange={(open) => {
-          if (!open) {
+          if (!open && !banSubmitting) {
             closeBanDialog();
           }
         }}
       >
-        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
+        <DialogContent
+          showCloseButton={!banSubmitting}
+          className="max-h-[90dvh] overflow-y-auto sm:max-w-md"
+        >
           <DialogHeader>
             <DialogTitle>Suspend {banTarget?.name}</DialogTitle>
             <DialogDescription>
+              {banTarget ? `Account ID: ${banTarget.id}. ` : ""}
               This revokes active sessions and prevents posting, commenting, and
               moderation actions until the suspension expires or is lifted.
             </DialogDescription>
@@ -1223,6 +1255,7 @@ export function ModerationWorkspace({
               <Select
                 value={banDuration}
                 items={banDurationItems}
+                disabled={banSubmitting}
                 onValueChange={(value) => {
                   if (value) {
                     setBanDuration(value as "1" | "7" | "30" | "permanent");
@@ -1253,6 +1286,7 @@ export function ModerationWorkspace({
                 id="ban-reason"
                 value={banReason}
                 onChange={(e) => setBanReason(e.target.value)}
+                disabled={banSubmitting}
                 required
                 minLength={3}
                 maxLength={500}
@@ -1268,6 +1302,7 @@ export function ModerationWorkspace({
               <Button
                 type="button"
                 variant="outline"
+                disabled={banSubmitting}
                 onClick={closeBanDialog}
                 className="min-h-11"
               >
@@ -1276,12 +1311,10 @@ export function ModerationWorkspace({
               <Button
                 type="submit"
                 variant="destructive"
-                disabled={busyIds.has(banTarget?.id ?? "")}
+                disabled={banSubmitting}
                 className="min-h-11"
               >
-                {busyIds.has(banTarget?.id ?? "")
-                  ? "Suspending..."
-                  : "Confirm ban"}
+                {banSubmitting ? "Suspending..." : "Confirm ban"}
               </Button>
             </DialogFooter>
           </form>

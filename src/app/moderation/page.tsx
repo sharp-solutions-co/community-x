@@ -41,8 +41,10 @@ async function ModerationContent({
   }
 
   const initialTab = sp.tab && validTabs.has(sp.tab) ? sp.tab : "pending";
-  const initialSearch = typeof sp.q === "string" ? sp.q.trim() : "";
-  const initialHiddenQuery = typeof sp.hq === "string" ? sp.hq.trim() : "";
+  const initialSearch =
+    typeof sp.q === "string" ? sp.q.replace(/\0/g, "").trim() : "";
+  const initialHiddenQuery =
+    typeof sp.hq === "string" ? sp.hq.replace(/\0/g, "").trim() : "";
   const parsedHp = Number(sp.hp ?? "1");
   const initialHiddenPage =
     Number.isFinite(parsedHp) && parsedHp >= 1

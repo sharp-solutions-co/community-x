@@ -26,6 +26,7 @@ export const createReportSchema = z.object({
 export const moderateContentSchema = z.object({
   id: z.string().uuid("Invalid target ID."),
   decision: z.enum(["approve", "hide", "restore"]),
+  expectedStatus: z.enum(["pending", "published", "hidden"]).optional(),
   note: z
     .string()
     .trim()
@@ -67,6 +68,7 @@ export const unbanUserSchema = z.object({
     .transform((v) => (v && v.length > 0 ? v : null)),
   expectedBanReason: z.string().nullable().optional(),
   expectedBanExpires: z.string().nullable().optional(),
+  expectedSuspensionId: z.string().nullable().optional(),
 });
 
 export const changeUserRoleSchema = z.object({

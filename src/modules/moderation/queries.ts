@@ -8,6 +8,7 @@ import {
   user,
 } from "@/db/schema";
 import { isActivelyBanned } from "@/lib/permissions";
+import { normalizePhoneE164 } from "@/lib/phone";
 import { FAMILY_PHONE_DEPTH } from "@/modules/family/queries";
 
 export interface PendingPostItem {
@@ -66,6 +67,7 @@ export interface ModerationUserItem {
   activelyBanned: boolean;
   banReason: string | null;
   banExpires: string | null;
+  suspensionId: string | null;
   createdAt: string;
 }
 
@@ -505,9 +507,32 @@ export async function getModerationUsers(
 ): Promise<ModerationUserItem[]> {
   const trimmed = search?.trim() ?? "";
   const escaped = trimmed.replace(/[%_\\]/g, "\\$&");
+  const normalizedPhone = trimmed ? normalizePhoneE164(trimmed) : null;
 
   if (trimmed.length > 0 && viewer?.role !== "ADMIN") {
     const viewerId = viewer?.id ?? "";
+    const phoneMatchClause = normalizedPhone
+      ? sql`OR (
+          u.phone_number = ${normalizedPhone}
+          AND (
+            u.phone_visibility = 'public'
+            OR u.id = ${viewerId}
+            OR (
+              NOT (
+                u.banned = true
+                AND (
+                  u.ban_expires IS NULL
+                  OR (u.ban_expires AT TIME ZONE 'UTC') >= NOW()
+                )
+              )
+              AND EXISTS (
+                SELECT 1 FROM connected_users cu WHERE cu.user_id = u.id
+              )
+            )
+          )
+        )`
+      : sql``;
+
     const result = await db.execute<{
       id: string;
       name: string;
@@ -515,6 +540,7 @@ export async function getModerationUsers(
       banned: boolean | null;
       ban_reason: string | null;
       ban_expires: Date | string | null;
+      suspension_id: string | null;
       created_at: Date | string;
     }>(sql`
       WITH RECURSIVE
@@ -546,20 +572,23 @@ export async function getModerationUsers(
         u.banned,
         u.ban_reason,
         u.ban_expires AT TIME ZONE 'UTC' AS ban_expires,
+        CASE
+          WHEN u.banned THEN (
+            SELECT ml.id::text
+            FROM moderation_logs ml
+            WHERE ml.target_type = 'user'
+              AND ml.target_id = u.id
+              AND ml.action = 'user_banned'
+            ORDER BY ml.created_at DESC, ml.id DESC
+            LIMIT 1
+          )
+          ELSE NULL
+        END AS suspension_id,
         u.created_at AT TIME ZONE 'UTC' AS created_at
       FROM "user" u
       WHERE (
         u.name ILIKE ${`%${escaped}%`} ESCAPE '\\'
-        OR (
-          u.phone_number ILIKE ${`%${escaped}%`} ESCAPE '\\'
-          AND (
-            u.phone_visibility = 'public'
-            OR u.id = ${viewerId}
-            OR EXISTS (
-              SELECT 1 FROM connected_users cu WHERE cu.user_id = u.id
-            )
-          )
-        )
+        ${phoneMatchClause}
       )
       ORDER BY u.banned DESC, u.created_at DESC
       LIMIT 50
@@ -581,6 +610,7 @@ export async function getModerationUsers(
             : new Date(u.ban_expires)
           ).toISOString()
         : null,
+      suspensionId: u.suspension_id,
       createdAt: (u.created_at instanceof Date
         ? u.created_at
         : new Date(u.created_at)
@@ -590,10 +620,12 @@ export async function getModerationUsers(
 
   const whereClause =
     trimmed.length > 0
-      ? or(
-          ilike(user.name, `%${escaped}%`),
-          ilike(user.phoneNumber, `%${escaped}%`)
-        )
+      ? normalizedPhone
+        ? or(
+            ilike(user.name, `%${escaped}%`),
+            eq(user.phoneNumber, normalizedPhone)
+          )
+        : ilike(user.name, `%${escaped}%`)
       : undefined;
 
   const rows = await db
@@ -604,6 +636,18 @@ export async function getModerationUsers(
       banned: user.banned,
       banReason: user.banReason,
       banExpires: user.banExpires,
+      suspensionId: sql<string | null>`CASE
+        WHEN ${user.banned} THEN (
+          SELECT ml.id::text
+          FROM moderation_logs ml
+          WHERE ml.target_type = 'user'
+            AND ml.target_id = "user".id
+            AND ml.action = 'user_banned'
+          ORDER BY ml.created_at DESC, ml.id DESC
+          LIMIT 1
+        )
+        ELSE NULL
+      END`,
       createdAt: user.createdAt,
     })
     .from(user)
@@ -622,6 +666,7 @@ export async function getModerationUsers(
     }),
     banReason: u.banReason,
     banExpires: u.banExpires ? u.banExpires.toISOString() : null,
+    suspensionId: u.suspensionId,
     createdAt: u.createdAt.toISOString(),
   }));
 }

@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
+import { isActivelyBanned } from "@/lib/permissions";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { searchCommunityMembersForFamily } from "@/modules/family/queries";
 
@@ -13,7 +14,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  if (session.user.banned) {
+  if (isActivelyBanned(session.user)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

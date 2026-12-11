@@ -72,7 +72,10 @@ export function getSeedPersonas(
   env: Record<string, string | undefined> = process.env
 ): SeedPersona[] {
   const rawAdminPhone = env.SEED_ADMIN_PHONE ?? "+14155550100";
-  const adminPhone = normalizePhoneE164(rawAdminPhone) ?? "+14155550100";
+  const adminPhone = normalizePhoneE164(rawAdminPhone);
+  if (!adminPhone) {
+    throw new Error(`Invalid SEED_ADMIN_PHONE: ${rawAdminPhone}`);
+  }
   const adminName = env.SEED_ADMIN_NAME ?? "Community Admin";
   const now = Date.now();
   const expiredBanAt = new Date(now - 14 * 24 * 60 * 60 * 1000);

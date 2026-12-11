@@ -55,6 +55,17 @@ test("personas cover all required roles, ban states, and valid E.164 phones", ()
   assert.equal(phones.size, personas.length);
 });
 
+test("getSeedPersonas throws when SEED_ADMIN_PHONE is invalid instead of falling back", () => {
+  assert.throws(
+    () => getSeedPersonas({ SEED_ADMIN_PHONE: "not-a-phone" }),
+    /Invalid SEED_ADMIN_PHONE/
+  );
+  assert.throws(
+    () => getSeedPersonas({ SEED_ADMIN_PHONE: "" }),
+    /Invalid SEED_ADMIN_PHONE/
+  );
+});
+
 test("buildSeedDataset satisfies all schema check constraints and feature coverage", async () => {
   const personas = getSeedPersonas({});
   const userIdByKey = new Map<string, string>();

@@ -1,8 +1,9 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, Eye, EyeOff, UserPlus } from "lucide-react";
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,6 +24,7 @@ import {
 const initialState: ActionState = {};
 
 export function RegisterForm({ nextPath = null }: { nextPath?: string | null }) {
+  const queryClient = useQueryClient();
   const [state, formAction, pending] = useActionState(
     registerWithPhoneAction,
     initialState
@@ -32,6 +34,13 @@ export function RegisterForm({ nextPath = null }: { nextPath?: string | null }) 
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isPublicPhone, setIsPublicPhone] = useState(false);
+
+  useEffect(() => {
+    if (state.redirectTo) {
+      queryClient.clear();
+      window.location.replace(state.redirectTo);
+    }
+  }, [state.redirectTo, queryClient]);
 
   return (
     <div className="flex w-full flex-col gap-6">

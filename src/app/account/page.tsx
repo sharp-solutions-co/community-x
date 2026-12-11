@@ -47,6 +47,7 @@ async function AccountContent() {
 
   return (
     <AccountSettingsForm
+      key={profile.id}
       userId={profile.id}
       initialName={profile.name}
       initialImage={initialImage}

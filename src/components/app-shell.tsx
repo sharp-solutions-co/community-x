@@ -25,7 +25,10 @@ export async function AppShellMobileBottom() {
             userId={data.user.id}
             initialCount={data.unreadDmCount}
           />
-          <ComposerDialogHost canPublishOfficial={data.canPublishOfficial} />
+          <ComposerDialogHost
+            key={data.user.id}
+            canPublishOfficial={data.canPublishOfficial}
+          />
         </>
       )}
       <MobileBottomNav data={data} />

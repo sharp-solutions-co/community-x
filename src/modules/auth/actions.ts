@@ -3,7 +3,6 @@
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
 import { db } from "@/db";
 import { user } from "@/db/schema";
 import { auth } from "@/lib/auth";
@@ -22,6 +21,7 @@ export type ActionState = {
   success?: string;
   savedAt?: number;
   savedPhoneVisibility?: "public" | "private";
+  redirectTo?: string;
 };
 
 export async function registerWithPhoneAction(
@@ -133,7 +133,7 @@ export async function registerWithPhoneAction(
       ? (formData.get("next") as string)
       : null
   );
-  redirect(nextPath ?? "/account");
+  return { redirectTo: nextPath ?? "/account" };
 }
 
 export async function updateAccountAction(

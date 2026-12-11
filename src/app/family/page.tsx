@@ -59,6 +59,7 @@ async function FamilyContent({
 
   return (
     <FamilyTreeWorkspace
+      key={session.user.id}
       graph={graph}
       initialDirectory={directory}
       requests={requests}

@@ -3,7 +3,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, Eye, EyeOff, LogIn } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -21,7 +20,6 @@ import { getSafeReturnPath } from "@/lib/url";
 import { loginSchema } from "@/modules/auth/schemas";
 
 export function LoginForm({ nextPath = null }: { nextPath?: string | null }) {
-  const router = useRouter();
   const queryClient = useQueryClient();
   const [phoneNumber, setPhoneNumber] = useState("");
   const [password, setPassword] = useState("");
@@ -61,10 +59,11 @@ export function LoginForm({ nextPath = null }: { nextPath?: string | null }) {
         return;
       }
 
+      setPassword("");
+      setPending(false);
       queryClient.clear();
       toast.success("Welcome back.");
-      router.push(getSafeReturnPath(nextPath) ?? "/");
-      router.refresh();
+      window.location.replace(getSafeReturnPath(nextPath) ?? "/");
     } catch {
       setFormError("Unable to sign in right now. Please try again.");
       setPending(false);

@@ -38,6 +38,7 @@ async function FeedWorkspace() {
           user={shell.user}
           canPublishOfficial={shell.canPublishOfficial}
           isBanned={shell.isBanned}
+          className="lg:hidden"
         />
 
         <LifeEventsStrip
@@ -67,7 +68,7 @@ export default function HomePage() {
         <div className="mx-auto grid w-full max-w-[1160px] grid-cols-1 items-start gap-3 py-2 sm:gap-5 sm:px-4 sm:py-4 lg:grid-cols-[232px_minmax(0,1fr)] lg:px-5 lg:py-6 xl:grid-cols-[232px_minmax(0,1fr)_300px]">
           <Skeleton className="hidden h-64 rounded-lg lg:block" />
           <div className="flex flex-col gap-3">
-            <Skeleton className="h-28 w-full sm:rounded-lg" />
+            <Skeleton className="h-28 w-full sm:rounded-lg lg:hidden" />
             <Skeleton className="h-11 w-full sm:rounded-lg" />
             <Skeleton className="h-44 w-full sm:rounded-lg" />
             <Skeleton className="h-44 w-full sm:rounded-lg" />

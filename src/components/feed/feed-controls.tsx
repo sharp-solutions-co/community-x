@@ -110,10 +110,12 @@ export function FeedComposerCard({
   user,
   canPublishOfficial,
   isBanned,
+  className,
 }: {
   user: { id: string; name: string; image: string | null } | null;
   canPublishOfficial: boolean;
   isBanned: boolean;
+  className?: string;
 }) {
   const { openComposer } = useComposer();
 
@@ -122,7 +124,8 @@ export function FeedComposerCard({
       <div
         className={cn(
           feedSurface,
-          "flex items-center justify-between gap-3 px-4 py-3 text-sm text-muted-foreground"
+          "flex items-center justify-between gap-3 px-4 py-3 text-sm text-muted-foreground",
+          className
         )}
       >
         <span>Sign in to post, comment, and message neighbors.</span>
@@ -144,7 +147,8 @@ export function FeedComposerCard({
       <div
         className={cn(
           feedSurface,
-          "border-destructive/30 px-4 py-3 text-sm text-muted-foreground"
+          "border-destructive/30 px-4 py-3 text-sm text-muted-foreground",
+          className
         )}
       >
         Your account is currently suspended from posting or messaging.
@@ -196,7 +200,7 @@ export function FeedComposerCard({
   return (
     <section
       aria-label="Start a post"
-      className={cn(feedSurface, "flex flex-col gap-2.5 p-4")}
+      className={cn(feedSurface, "flex flex-col gap-2.5 p-4", className)}
     >
       <div className="flex items-center gap-3">
         <UserAvatar

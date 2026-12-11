@@ -283,7 +283,7 @@ export function PostComposerDialog({
       for (const file of toUpload) {
         const formData = new FormData();
         formData.set("file", file);
-        formData.set("context", "post");
+        formData.set("scope", "post");
         const res = await fetch("/api/media/upload", {
           method: "POST",
           body: formData,

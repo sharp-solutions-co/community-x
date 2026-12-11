@@ -405,7 +405,9 @@ export async function getFeedPage({
   ];
 
   if (filter === "all") {
-    conditions.push(inArray(posts.type, ["job", "event", "news", "matrimonial"]));
+    conditions.push(
+      inArray(posts.type, ["general", "job", "event", "news", "matrimonial"])
+    );
   } else {
     conditions.push(eq(posts.type, filter));
   }

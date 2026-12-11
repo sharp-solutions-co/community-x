@@ -48,12 +48,20 @@ function TopNavTab({
       <span className="relative flex items-center justify-center">
         {icon}
         {badgeCount > 0 && (
-          <span className="absolute -right-2.5 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold leading-4 text-primary-foreground tabular-nums">
+          <span
+            aria-hidden="true"
+            className="absolute -right-2.5 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold leading-4 text-primary-foreground tabular-nums"
+          >
             {badgeCount > 99 ? "99+" : badgeCount}
           </span>
         )}
       </span>
-      <span>{label}</span>
+      <span>
+        {label}
+        {badgeCount > 0 && (
+          <span className="sr-only">, {badgeCount} pending</span>
+        )}
+      </span>
     </Link>
   );
 }
@@ -118,7 +126,7 @@ export function TopNav({ data }: { data: ShellData }) {
                 type="button"
                 onClick={clearSearch}
                 aria-label="Clear search"
-                className="absolute right-1 top-1/2 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="absolute right-1 top-1/2 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:right-0 pointer-coarse:size-11"
               >
                 <X className="size-3.5" aria-hidden="true" />
               </button>
@@ -173,8 +181,8 @@ export function TopNav({ data }: { data: ShellData }) {
               {!data.isBanned && (
                 <Button
                   type="button"
-                  onClick={() => openComposer("job")}
-                  className="h-9 gap-1.5 rounded-md bg-primary px-3.5 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
+                  onClick={() => openComposer("general")}
+                  className="h-9 gap-1.5 rounded-md bg-primary px-3.5 text-sm font-medium text-primary-foreground hover:bg-primary-hover pointer-coarse:min-h-11"
                 >
                   <SquarePen className="size-4" aria-hidden="true" />
                   <span>Post</span>
@@ -183,7 +191,7 @@ export function TopNav({ data }: { data: ShellData }) {
               <Link
                 href="/account"
                 aria-label={`Profile: ${data.user.name}`}
-                className="inline-flex size-9 items-center justify-center rounded-full ring-offset-background transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex size-9 items-center justify-center rounded-full ring-offset-background transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11"
               >
                 <UserAvatar
                   userId={data.user.id}
@@ -199,7 +207,7 @@ export function TopNav({ data }: { data: ShellData }) {
                 href="/login"
                 className={cn(
                   buttonVariants({ variant: "ghost" }),
-                  "h-9 rounded-md px-3 text-sm"
+                  "h-9 rounded-md px-3 text-sm pointer-coarse:min-h-11"
                 )}
               >
                 Sign in
@@ -208,7 +216,7 @@ export function TopNav({ data }: { data: ShellData }) {
                 href="/register"
                 className={cn(
                   buttonVariants({ variant: "default" }),
-                  "h-9 rounded-md px-3.5 text-sm"
+                  "h-9 rounded-md px-3.5 text-sm pointer-coarse:min-h-11"
                 )}
               >
                 Register

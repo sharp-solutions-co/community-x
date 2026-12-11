@@ -213,7 +213,7 @@ export async function createPostAction(
           preferences: data.preferences,
           adultConsentConfirmed: data.adultConsentConfirmed,
         });
-      } else {
+      } else if (data.type === "newborn" || data.type === "obituary") {
         await tx.insert(lifeEvents).values({
           postId: inserted.id,
           honoreeName: data.honoreeName,

@@ -21,15 +21,15 @@ const ComposerContext = createContext<ComposerContextValue>({
 const ComposerInternalContext = createContext<ComposerInternalState>({
   open: false,
   setOpen: () => {},
-  initialType: "job",
+  initialType: "general",
 });
 
 export function ComposerProvider({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
-  const [initialType, setInitialType] = useState<PostType>("job");
+  const [initialType, setInitialType] = useState<PostType>("general");
 
   const openComposer = useCallback((type?: PostType) => {
-    setInitialType(type ?? "job");
+    setInitialType(type ?? "general");
     setOpen(true);
   }, []);
 

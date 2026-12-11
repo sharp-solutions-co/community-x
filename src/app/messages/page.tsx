@@ -63,8 +63,8 @@ export default function MessagesPage({
       <Suspense
         fallback={
           <div className="grid grid-cols-1 gap-4 md:grid-cols-[320px_1fr]">
-            <Skeleton className="h-[calc(100dvh-9rem)] w-full rounded-xl lg:h-[calc(100dvh-3rem)]" />
-            <Skeleton className="hidden h-[calc(100dvh-9rem)] w-full rounded-xl md:block lg:h-[calc(100dvh-3rem)]" />
+            <Skeleton className="h-[calc(100dvh-9rem)] w-full rounded-lg lg:h-[calc(100dvh-6.5rem)]" />
+            <Skeleton className="hidden h-[calc(100dvh-9rem)] w-full rounded-lg md:block lg:h-[calc(100dvh-6.5rem)]" />
           </div>
         }
       >

@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  Home,
-  MessageCircle,
-  ShieldCheck,
-  SquarePen,
-  User,
-  Users,
-} from "lucide-react";
+import { Home, ShieldCheck, SquarePen } from "lucide-react";
 import Link from "next/link";
 import { useComposer } from "@/components/composer-provider";
 import { useUnreadDmCount } from "@/components/dm/messages-nav-badge";
@@ -55,7 +48,7 @@ export function LeftProfileRail({ data }: { data: ShellData }) {
           <div className="flex flex-col gap-0.5 p-2">
             <Link
               href={data.pendingFamilyCount > 0 ? "/family?tab=requests" : "/family"}
-              className="flex min-h-10 items-center justify-between rounded-md px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              className="flex min-h-10 items-center justify-between rounded-md px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground pointer-coarse:min-h-11"
             >
               <span>Family Tree</span>
               {data.pendingFamilyCount > 0 && (
@@ -68,7 +61,7 @@ export function LeftProfileRail({ data }: { data: ShellData }) {
             {!data.isBanned && (
               <Link
                 href="/messages"
-                className="flex min-h-10 items-center justify-between rounded-md px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                className="flex min-h-10 items-center justify-between rounded-md px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground pointer-coarse:min-h-11"
               >
                 <span>Messages</span>
                 {unreadDmCount > 0 && (
@@ -81,7 +74,7 @@ export function LeftProfileRail({ data }: { data: ShellData }) {
 
             <Link
               href="/account"
-              className="flex min-h-10 items-center justify-between rounded-md px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              className="flex min-h-10 items-center justify-between rounded-md px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground pointer-coarse:min-h-11"
             >
               <span>Profile &amp; settings</span>
             </Link>
@@ -102,7 +95,7 @@ export function LeftProfileRail({ data }: { data: ShellData }) {
               href="/login"
               className={cn(
                 buttonVariants({ variant: "default" }),
-                "min-h-10 w-full rounded-md text-sm"
+                "min-h-10 w-full rounded-md text-sm pointer-coarse:min-h-11"
               )}
             >
               Sign in
@@ -111,7 +104,7 @@ export function LeftProfileRail({ data }: { data: ShellData }) {
               href="/register"
               className={cn(
                 buttonVariants({ variant: "outline" }),
-                "min-h-10 w-full rounded-md text-sm"
+                "min-h-10 w-full rounded-md text-sm pointer-coarse:min-h-11"
               )}
             >
               Create account
@@ -127,8 +120,8 @@ export function LeftProfileRail({ data }: { data: ShellData }) {
         {data.user && !data.isBanned && (
           <button
             type="button"
-            onClick={() => openComposer("job")}
-            className="flex min-h-10 items-center gap-2.5 rounded-md px-2.5 text-left text-sm font-medium text-primary transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={() => openComposer("general")}
+            className="flex min-h-10 items-center gap-2.5 rounded-md px-2.5 text-left text-sm font-medium text-primary transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11"
           >
             <SquarePen className="size-4 shrink-0" aria-hidden="true" />
             <span>Create post</span>
@@ -137,50 +130,20 @@ export function LeftProfileRail({ data }: { data: ShellData }) {
 
         <Link
           href="/"
-          className="flex min-h-10 items-center gap-2.5 rounded-md px-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          className="flex min-h-10 items-center gap-2.5 rounded-md px-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground pointer-coarse:min-h-11"
         >
           <Home className="size-4 shrink-0" aria-hidden="true" />
           <span>Feed</span>
         </Link>
 
-        {data.user && (
-          <>
-            <Link
-              href="/family"
-              className="flex min-h-10 items-center gap-2.5 rounded-md px-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            >
-              <Users className="size-4 shrink-0" aria-hidden="true" />
-              <span>Family Tree</span>
-            </Link>
-
-            {!data.isBanned && (
-              <Link
-                href="/messages"
-                className="flex min-h-10 items-center gap-2.5 rounded-md px-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-              >
-                <MessageCircle className="size-4 shrink-0" aria-hidden="true" />
-                <span>Messages</span>
-              </Link>
-            )}
-
-            {data.canMod && (
-              <Link
-                href="/moderation"
-                className="flex min-h-10 items-center gap-2.5 rounded-md px-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-              >
-                <ShieldCheck className="size-4 shrink-0" aria-hidden="true" />
-                <span>Moderation</span>
-              </Link>
-            )}
-
-            <Link
-              href="/account"
-              className="flex min-h-10 items-center gap-2.5 rounded-md px-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            >
-              <User className="size-4 shrink-0" aria-hidden="true" />
-              <span>Account</span>
-            </Link>
-          </>
+        {data.canMod && (
+          <Link
+            href="/moderation"
+            className="flex min-h-10 items-center gap-2.5 rounded-md px-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground pointer-coarse:min-h-11"
+          >
+            <ShieldCheck className="size-4 shrink-0" aria-hidden="true" />
+            <span>Moderation</span>
+          </Link>
         )}
       </nav>
     </aside>

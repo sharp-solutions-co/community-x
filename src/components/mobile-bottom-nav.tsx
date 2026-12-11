@@ -98,7 +98,7 @@ export function MobileBottomNav({ data }: { data: ShellData }) {
         {!data.isBanned && (
           <button
             type="button"
-            onClick={() => openComposer("job")}
+            onClick={() => openComposer("general")}
             aria-label="Create post"
             className="flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-md px-1 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >

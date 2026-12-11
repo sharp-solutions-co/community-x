@@ -5,6 +5,7 @@ import {
   Briefcase,
   Calendar,
   Heart,
+  ImagePlus,
   Newspaper,
   Search,
   X,
@@ -157,6 +158,11 @@ export function FeedComposerCard({
     icon: React.ReactNode;
   }> = [
     {
+      type: "general",
+      label: "Photo",
+      icon: <ImagePlus className="size-4 text-primary" aria-hidden="true" />,
+    },
+    {
       type: "job",
       label: "Job",
       icon: <Briefcase className="size-4 text-primary" aria-hidden="true" />,
@@ -201,7 +207,7 @@ export function FeedComposerCard({
         />
         <button
           type="button"
-          onClick={() => openComposer("job")}
+          onClick={() => openComposer("general")}
           className="flex min-h-11 flex-1 items-center rounded-full border border-border bg-background px-4 text-left text-sm text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           Start a post, job, or family update...

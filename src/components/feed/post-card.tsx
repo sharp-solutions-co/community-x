@@ -133,12 +133,6 @@ export function PostCard({
       : "Open to Work"
     : POST_TYPE_LABELS[post.type];
 
-  const subtitleParts = [
-    post.job?.companyOrPerson ?? null,
-    formatRelativeTime(post.createdAt, mounted),
-    post.author.role !== "USER" ? formatRoleLabel(post.author.role) : null,
-  ].filter(Boolean);
-
   return (
     <article
       aria-labelledby={`post-title-${post.id}`}
@@ -157,14 +151,16 @@ export function PostCard({
               <span className="truncate text-[15px] font-semibold text-foreground">
                 {post.author.name}
               </span>
-              <span
-                className={cn(
-                  "inline-flex items-center rounded-sm px-1.5 py-0.5 text-[11px] font-medium",
-                  POST_TYPE_BADGE_CLASSES[post.type]
-                )}
-              >
-                {badgeLabel}
-              </span>
+              {post.type !== "general" && (
+                <span
+                  className={cn(
+                    "inline-flex items-center rounded-sm px-1.5 py-0.5 text-[11px] font-medium",
+                    POST_TYPE_BADGE_CLASSES[post.type]
+                  )}
+                >
+                  {badgeLabel}
+                </span>
+              )}
               {isPinned && (
                 <span className="inline-flex items-center gap-1 text-xs font-medium text-primary">
                   <Pin className="size-3" aria-hidden="true" />
@@ -173,24 +169,34 @@ export function PostCard({
               )}
             </div>
             <p className="text-xs text-muted-foreground tabular-nums">
+              {post.job?.companyOrPerson ? `${post.job.companyOrPerson} · ` : ""}
               <time
                 dateTime={post.createdAt}
                 title={formatShortDate(post.createdAt, timeZone)}
               >
-                {subtitleParts.join(" · ")}
+                {formatRelativeTime(post.createdAt, mounted)}
               </time>
+              {post.author.role !== "USER"
+                ? ` · ${formatRoleLabel(post.author.role)}`
+                : ""}
             </p>
           </div>
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
-          {compact && post.job && !post.job.isClosed && (
-            <Link
-              href={`/posts/${post.id}`}
-              className="inline-flex min-h-9 items-center rounded-full bg-primary px-3.5 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary-hover pointer-coarse:min-h-11"
-            >
-              Apply
-            </Link>
+          {compact && post.job && (
+            post.job.isClosed ? (
+              <span className="inline-flex min-h-9 items-center rounded-full border border-border bg-muted px-3 text-xs font-medium text-muted-foreground pointer-coarse:min-h-11">
+                Closed
+              </span>
+            ) : (
+              <Link
+                href={`/posts/${post.id}`}
+                className="inline-flex min-h-9 items-center rounded-full bg-primary px-3.5 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary-hover pointer-coarse:min-h-11"
+              >
+                Apply
+              </Link>
+            )
           )}
           {compact && post.matrimonial && (
             <Link
@@ -212,51 +218,54 @@ export function PostCard({
         </div>
       </header>
 
-      <div className="flex flex-col gap-1">
-        {compact ? (
-          <h2
-            id={`post-title-${post.id}`}
-            className="font-heading text-lg leading-snug font-semibold text-balance text-foreground"
-          >
-            <Link
-              href={`/posts/${post.id}`}
-              className="rounded-sm transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {post.title}
-            </Link>
-          </h2>
-        ) : (
-          <h1
-            id={`post-title-${post.id}`}
-            className="font-heading text-xl leading-snug font-bold text-balance text-foreground sm:text-2xl"
-          >
-            {post.title}
-          </h1>
-        )}
+      {(post.title.trim().length > 0 || keyFacts || post.matrimonial) && (
+        <div className="flex flex-col gap-1">
+          {post.title.trim().length > 0 &&
+            (compact ? (
+              <h2
+                id={`post-title-${post.id}`}
+                className="font-heading text-lg leading-snug font-semibold text-balance text-foreground"
+              >
+                <Link
+                  href={`/posts/${post.id}`}
+                  className="rounded-sm transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {post.title}
+                </Link>
+              </h2>
+            ) : (
+              <h1
+                id={`post-title-${post.id}`}
+                className="font-heading text-xl leading-snug font-bold text-balance text-foreground sm:text-2xl"
+              >
+                {post.title}
+              </h1>
+            ))}
 
-        {keyFacts && (
-          <p className="text-xs font-semibold text-primary">
-            {keyFacts}
-          </p>
-        )}
+          {keyFacts && (
+            <p className="text-xs font-semibold text-primary">{keyFacts}</p>
+          )}
 
-        {post.matrimonial && (
-          <p className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-            <Lock className="size-3.5" aria-hidden="true" />
-            <span>
-              Posted for {humanizeEnum(post.matrimonial.postedFor)} · Privacy protected
-            </span>
-          </p>
-        )}
-      </div>
+          {post.matrimonial && (
+            <p className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+              <Lock className="size-3.5" aria-hidden="true" />
+              <span>
+                Posted for {humanizeEnum(post.matrimonial.postedFor)} · Privacy protected
+              </span>
+            </p>
+          )}
+        </div>
+      )}
 
-      <LinkifiedText
-        text={post.body}
-        className={cn(
-          "whitespace-pre-line text-[15px] leading-relaxed text-foreground",
-          compact && "line-clamp-3"
-        )}
-      />
+      {post.body.trim().length > 0 && (
+        <LinkifiedText
+          text={post.body}
+          className={cn(
+            "whitespace-pre-line text-[15px] leading-relaxed text-foreground",
+            compact && "line-clamp-3"
+          )}
+        />
+      )}
 
       {compact && post.body.length > 180 && (
         <Link

@@ -38,6 +38,7 @@ import { createPostAction } from "@/modules/feed/actions";
 import type { CreatePostInput, PostType } from "@/modules/feed/schemas";
 
 const postTypeItems: Record<string, string> = {
+  general: "Post (Text / Image)",
   job: "Job (Hiring / Seeking)",
   matrimonial: "Matrimonial",
   event: "Event (Official)",
@@ -120,7 +121,7 @@ export function PostComposerDialog({
     }
     controlledOnOpenChange?.(next);
   };
-  const [type, setType] = useState<PostType>(initialType ?? "job");
+  const [type, setType] = useState<PostType>(initialType ?? "general");
   const [prevOpen, setPrevOpen] = useState(open);
   if (open !== prevOpen) {
     setPrevOpen(open);
@@ -310,7 +311,15 @@ export function PostComposerDialog({
     const attachmentReceipts = attachments.map((att) => att.receipt);
 
     let payload: CreatePostInput;
-    if (type === "job") {
+    if (type === "general") {
+      payload = {
+        type: "general",
+        title,
+        body,
+        externalUrl,
+        attachmentReceipts,
+      };
+    } else if (type === "job") {
       payload = {
         type: "job",
         title,
@@ -480,6 +489,7 @@ export function PostComposerDialog({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
+                    <SelectItem value="general">Post (Text / Image)</SelectItem>
                     <SelectItem value="job">Job (Hiring / Seeking)</SelectItem>
                     <SelectItem value="matrimonial">Matrimonial</SelectItem>
                     {canPublishOfficial && (
@@ -495,19 +505,21 @@ export function PostComposerDialog({
               </Select>
             </Field>
 
-            <Field data-invalid={Boolean(fieldErrors.title)}>
-              <FieldLabel htmlFor="post-title">Title</FieldLabel>
-              <Input
-                id="post-title"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Clear headline for your post"
-                aria-invalid={Boolean(fieldErrors.title)}
-                className="min-h-11 text-base sm:text-sm"
-                required
-              />
-              {fieldErrors.title && <FieldError>{fieldErrors.title}</FieldError>}
-            </Field>
+            {type !== "general" && (
+              <Field data-invalid={Boolean(fieldErrors.title)}>
+                <FieldLabel htmlFor="post-title">Title</FieldLabel>
+                <Input
+                  id="post-title"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="Clear headline for your post"
+                  aria-invalid={Boolean(fieldErrors.title)}
+                  className="min-h-11 text-base sm:text-sm"
+                  required
+                />
+                {fieldErrors.title && <FieldError>{fieldErrors.title}</FieldError>}
+              </Field>
+            )}
 
             {type === "job" && (
               <>
@@ -979,16 +991,22 @@ export function PostComposerDialog({
             )}
 
             <Field data-invalid={Boolean(fieldErrors.body)}>
-              <FieldLabel htmlFor="post-body">Details</FieldLabel>
+              <FieldLabel htmlFor="post-body">
+                {type === "general" ? "Message" : "Details"}
+              </FieldLabel>
               <Textarea
                 id="post-body"
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
                 rows={4}
-                placeholder="Write the full announcement or description..."
+                placeholder={
+                  type === "general"
+                    ? "What's on your mind? (Optional if attaching an image)"
+                    : "Write the full announcement or description..."
+                }
                 aria-invalid={Boolean(fieldErrors.body)}
                 className="text-base sm:text-sm"
-                required
+                required={type !== "general"}
               />
               {fieldErrors.body && <FieldError>{fieldErrors.body}</FieldError>}
             </Field>

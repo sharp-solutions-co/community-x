@@ -1,7 +1,7 @@
 "use client";
 
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { ImagePlus, Link2, Send, Trash2, X } from "lucide-react";
+import { ImagePlus, Send, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -10,7 +10,6 @@ import { ReportDialog } from "@/components/moderation/report-dialog";
 import { UserAvatar } from "@/components/user-avatar";
 import { formatRoleLabel } from "@/lib/post-theme";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { formatUrlDisplay, isSafeHttpUrl } from "@/lib/url";
 import {
@@ -71,8 +70,6 @@ export function CommentsSection({
   const timeZone = mounted ? undefined : "UTC";
 
   const [body, setBody] = useState("");
-  const [externalUrl, setExternalUrl] = useState("");
-  const [showLinkInput, setShowLinkInput] = useState(false);
   const [uploadedImage, setUploadedImage] = useState<UploadedImage | null>(
     null
   );
@@ -186,7 +183,6 @@ export function CommentsSection({
     if (!canComment || submitting || uploading) return;
 
     const submittedBody = body;
-    const submittedExternalUrl = externalUrl;
     const submittedReceipt = uploadedImage?.receipt ?? null;
 
     setSubmitting(true);
@@ -194,7 +190,7 @@ export function CommentsSection({
       const result = await createCommentAction({
         postId,
         body: submittedBody,
-        externalUrl: submittedExternalUrl,
+        externalUrl: null,
         imageReceipt: submittedReceipt,
       });
 
@@ -204,8 +200,6 @@ export function CommentsSection({
       }
 
       setBody((prev) => (prev === submittedBody ? "" : prev));
-      setExternalUrl((prev) => (prev === submittedExternalUrl ? "" : prev));
-      setShowLinkInput(false);
       setUploadedImage((prev) => {
         if (prev?.receipt === submittedReceipt) {
           if (prev?.previewUrl) {
@@ -279,18 +273,6 @@ export function CommentsSection({
                 className="text-base sm:text-sm"
               />
 
-              {showLinkInput && (
-                <Input
-                  type="url"
-                  value={externalUrl}
-                  onChange={(e) => setExternalUrl(e.target.value)}
-                  disabled={submitting}
-                  placeholder="https://example.com"
-                  aria-label="Optional link URL"
-                  className="min-h-11 text-base sm:text-sm"
-                />
-              )}
-
               {uploadedImage && (
                 <div className="relative w-fit rounded-lg border p-2">
                   <img
@@ -332,16 +314,6 @@ export function CommentsSection({
                   >
                     <ImagePlus data-icon="inline-start" />
                     {uploading ? "Uploading..." : "Add image"}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={submitting}
-                    onClick={() => setShowLinkInput((prev) => !prev)}
-                    className="min-h-11"
-                  >
-                    <Link2 data-icon="inline-start" />
-                    {showLinkInput ? "Hide link" : "Add link"}
                   </Button>
                 </div>
 

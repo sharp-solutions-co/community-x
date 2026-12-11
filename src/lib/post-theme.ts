@@ -1,6 +1,7 @@
 import type { FeedPostDTO } from "@/modules/feed/queries";
 
 export const POST_TYPE_LABELS: Record<FeedPostDTO["type"], string> = {
+  general: "Post",
   job: "Job",
   event: "Event",
   news: "News",
@@ -10,6 +11,7 @@ export const POST_TYPE_LABELS: Record<FeedPostDTO["type"], string> = {
 };
 
 export const POST_TYPE_BADGE_CLASSES: Record<FeedPostDTO["type"], string> = {
+  general: "bg-surface-container text-muted-foreground border border-border",
   job: "bg-surface-container text-muted-foreground border border-border",
   news: "bg-surface-container text-muted-foreground border border-border",
   event: "bg-secondary text-secondary-foreground",

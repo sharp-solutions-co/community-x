@@ -5,10 +5,15 @@ import { db } from "@/db";
 import { postAttachments, posts, user } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { canPublishOfficialPost, isActivelyBanned } from "@/lib/permissions";
-import { getMediaSignedReadUrl, readLocalMediaObject } from "@/lib/storage";
+import {
+  buildContentDisposition,
+  getMediaSignedReadUrl,
+  parseMediaDisposition,
+  readLocalMediaObject,
+} from "@/lib/storage";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
@@ -68,11 +73,14 @@ export async function GET(
     }
   }
 
+  const disposition = parseMediaDisposition(request.url);
+
   const signedUrl = await getMediaSignedReadUrl({
     storageKey: row.attachment.storageKey,
     mimeType: row.attachment.mimeType,
     originalName: row.attachment.originalName,
     kind: row.attachment.kind,
+    disposition,
   });
 
   if (signedUrl) {
@@ -84,19 +92,23 @@ export async function GET(
 
   try {
     const bytes = await readLocalMediaObject(row.attachment.storageKey);
-    const safeName = row.attachment.originalName.replace(/"/g, "");
-    const disposition =
-      row.attachment.kind === "pdf"
-        ? `attachment; filename="${safeName}"`
-        : "inline";
 
     return new NextResponse(new Uint8Array(bytes), {
       status: 200,
       headers: {
         "Content-Type": row.attachment.mimeType,
-        "Content-Disposition": disposition,
+        "Content-Disposition": buildContentDisposition(
+          disposition,
+          row.attachment.originalName
+        ),
         "X-Content-Type-Options": "nosniff",
-        "Cache-Control": "private, no-store",
+        "X-Frame-Options": "SAMEORIGIN",
+        "Content-Security-Policy": "frame-ancestors 'self'",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "Cache-Control":
+          row.attachment.kind === "image"
+            ? "private, max-age=300"
+            : "private, no-store",
       },
     });
   } catch {

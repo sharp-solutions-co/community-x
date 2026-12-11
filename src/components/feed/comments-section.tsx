@@ -11,6 +11,10 @@ import { UserAvatar } from "@/components/user-avatar";
 import { formatRoleLabel } from "@/lib/post-theme";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  MediaPreviewDialog,
+  type MediaPreviewItem,
+} from "@/components/media/media-preview-dialog";
 import { formatUrlDisplay, isSafeHttpUrl } from "@/lib/url";
 import {
   createCommentAction,
@@ -77,6 +81,7 @@ export function CommentsSection({
   const [submitting, setSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [previewItem, setPreviewItem] = useState<MediaPreviewItem | null>(null);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -275,11 +280,28 @@ export function CommentsSection({
 
               {uploadedImage && (
                 <div className="relative w-fit rounded-lg border p-2">
-                  <img
-                    src={uploadedImage.previewUrl}
-                    alt={uploadedImage.originalName}
-                    className="max-h-40 rounded-md object-contain"
-                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPreviewItem({
+                        id: uploadedImage.receipt,
+                        kind: "image",
+                        url: uploadedImage.previewUrl,
+                        downloadUrl: uploadedImage.previewUrl,
+                        name: uploadedImage.originalName,
+                        width: uploadedImage.width,
+                        height: uploadedImage.height,
+                      })
+                    }
+                    aria-label={`Preview ${uploadedImage.originalName}`}
+                    className="block rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <img
+                      src={uploadedImage.previewUrl}
+                      alt={uploadedImage.originalName}
+                      className="max-h-40 rounded-md object-contain"
+                    />
+                  </button>
                   <Button
                     type="button"
                     variant="destructive"
@@ -454,15 +476,32 @@ export function CommentsSection({
                       )}
 
                       {comment.imageUrl && (
-                        <img
-                          src={comment.imageUrl}
-                          alt={`Attachment by ${comment.author.name}`}
-                          width={comment.imageWidth ?? 800}
-                          height={comment.imageHeight ?? 600}
-                          loading="lazy"
-                          decoding="async"
-                          className="max-h-72 w-fit rounded-xl border object-contain"
-                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPreviewItem({
+                              id: comment.id,
+                              kind: "image",
+                              url: comment.imageUrl!,
+                              downloadUrl: `${comment.imageUrl!}?disposition=attachment`,
+                              name: `Attachment by ${comment.author.name}`,
+                              width: comment.imageWidth,
+                              height: comment.imageHeight,
+                            })
+                          }
+                          aria-label={`View image from ${comment.author.name}`}
+                          className="w-fit overflow-hidden rounded-lg border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          <img
+                            src={comment.imageUrl}
+                            alt={`Attachment by ${comment.author.name}`}
+                            width={comment.imageWidth ?? 800}
+                            height={comment.imageHeight ?? 600}
+                            loading="lazy"
+                            decoding="async"
+                            className="max-h-72 w-fit object-contain"
+                          />
+                        </button>
                       )}
                     </div>
                   </li>
@@ -483,6 +522,14 @@ export function CommentsSection({
             </Button>
           )}
       </div>
+
+      <MediaPreviewDialog
+        items={previewItem ? [previewItem] : []}
+        index={previewItem ? 0 : null}
+        onIndexChange={(next) => {
+          if (next === null) setPreviewItem(null);
+        }}
+      />
     </section>
   );
 }

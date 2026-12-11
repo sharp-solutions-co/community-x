@@ -126,16 +126,31 @@ export async function putMediaObject({
   await writeFile(targetPath, body);
 }
 
+export function parseMediaDisposition(requestUrl: string): "inline" | "attachment" {
+  const param = new URL(requestUrl).searchParams.get("disposition");
+  return param === "attachment" ? "attachment" : "inline";
+}
+
+export function buildContentDisposition(
+  type: "inline" | "attachment",
+  name: string
+): string {
+  const cleaned = name.replace(/[\u0000-\u001f\u007f"\\]/g, "_").trim() || "file";
+  const asciiFallback = cleaned.replace(/[^\x20-\x7e]/g, "_");
+  return `${type}; filename="${asciiFallback}"; filename*=UTF-8''${encodeURIComponent(cleaned)}`;
+}
+
 export async function getMediaSignedReadUrl({
   storageKey,
   mimeType,
   originalName,
-  kind,
+  disposition = "inline",
 }: {
   storageKey: string;
   mimeType: string;
   originalName: string;
-  kind: "image" | "pdf";
+  kind?: "image" | "pdf";
+  disposition?: "inline" | "attachment";
 }): Promise<string | null> {
   const r2 = getR2Config();
   if (!r2) {
@@ -143,16 +158,13 @@ export async function getMediaSignedReadUrl({
   }
 
   const client = createR2Client(r2);
-  const disposition =
-    kind === "pdf"
-      ? `attachment; filename="${originalName.replace(/"/g, "")}"`
-      : "inline";
+  const contentDisposition = buildContentDisposition(disposition, originalName);
 
   const command = new GetObjectCommand({
     Bucket: r2.bucket,
     Key: storageKey,
     ResponseContentType: mimeType,
-    ResponseContentDisposition: disposition,
+    ResponseContentDisposition: contentDisposition,
     ResponseCacheControl: "private, no-store",
   });
 

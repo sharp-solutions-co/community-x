@@ -6,10 +6,15 @@ import { db } from "@/db";
 import { comments, posts, user } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { canPublishOfficialPost, isActivelyBanned } from "@/lib/permissions";
-import { getMediaSignedReadUrl, readLocalMediaObject } from "@/lib/storage";
+import {
+  buildContentDisposition,
+  getMediaSignedReadUrl,
+  parseMediaDisposition,
+  readLocalMediaObject,
+} from "@/lib/storage";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
@@ -98,11 +103,21 @@ export async function GET(
     }
   }
 
+  const disposition = parseMediaDisposition(request.url);
+  const ext =
+    mimeType === "image/png"
+      ? "png"
+      : mimeType === "image/jpeg"
+        ? "jpg"
+        : "webp";
+  const fileName = `comment-image.${ext}`;
+
   const signedUrl = await getMediaSignedReadUrl({
     storageKey,
     mimeType,
-    originalName: "comment-image",
+    originalName: fileName,
     kind: "image",
+    disposition,
   });
 
   if (signedUrl) {
@@ -118,9 +133,12 @@ export async function GET(
       status: 200,
       headers: {
         "Content-Type": mimeType,
-        "Content-Disposition": "inline",
+        "Content-Disposition": buildContentDisposition(disposition, fileName),
         "X-Content-Type-Options": "nosniff",
-        "Cache-Control": "private, no-store",
+        "X-Frame-Options": "SAMEORIGIN",
+        "Content-Security-Policy": "frame-ancestors 'self'",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "Cache-Control": "private, max-age=300",
       },
     });
   } catch {

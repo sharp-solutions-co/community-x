@@ -37,6 +37,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  MediaPreviewDialog,
+  type MediaPreviewItem,
+} from "@/components/media/media-preview-dialog";
 import { createPostAction } from "@/modules/feed/actions";
 import type { CreatePostInput, PostType } from "@/modules/feed/schemas";
 
@@ -173,6 +177,7 @@ export function PostComposerDialog({
   const [body, setBody] = useState("");
   const [attachments, setAttachments] = useState<UploadedAttachment[]>([]);
   const [uploadingFiles, setUploadingFiles] = useState(false);
+  const [previewIndex, setPreviewIndex] = useState<number | null>(null);
 
   const [jobIntent, setJobIntent] = useState<"hiring" | "seeking">("hiring");
   const [companyOrPerson, setCompanyOrPerson] = useState("");
@@ -303,11 +308,8 @@ export function PostComposerDialog({
 
         if (!mountedRef.current) return;
 
-        const previewUrl =
-          data.kind === "image" ? URL.createObjectURL(file) : null;
-        if (previewUrl) {
-          previewUrlsRef.current.add(previewUrl);
-        }
+        const previewUrl = URL.createObjectURL(file);
+        previewUrlsRef.current.add(previewUrl);
 
         setAttachments((prev) => [
           ...prev,
@@ -549,8 +551,13 @@ export function PostComposerDialog({
               key={item.receipt}
               className="flex items-center justify-between gap-2 rounded-lg border p-2"
             >
-              <div className="flex min-w-0 items-center gap-2.5">
-                {item.previewUrl ? (
+              <button
+                type="button"
+                onClick={() => setPreviewIndex(idx)}
+                aria-label={`Preview ${item.originalName}`}
+                className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-md px-1 text-left transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {item.kind === "image" && item.previewUrl ? (
                   <img
                     src={item.previewUrl}
                     alt={item.originalName}
@@ -563,7 +570,7 @@ export function PostComposerDialog({
                   />
                 )}
                 <span className="truncate text-sm">{item.originalName}</span>
-              </div>
+              </button>
               <Button
                 type="button"
                 variant="ghost"
@@ -1311,6 +1318,23 @@ export function PostComposerDialog({
             </Button>
           </div>
         </form>
+
+        <MediaPreviewDialog
+          items={attachments
+            .filter((att) => Boolean(att.previewUrl))
+            .map(
+              (att): MediaPreviewItem => ({
+                id: att.receipt,
+                kind: att.kind,
+                url: att.previewUrl!,
+                downloadUrl: att.previewUrl!,
+                name: att.originalName,
+                byteSize: att.byteSize,
+              })
+            )}
+          index={previewIndex}
+          onIndexChange={setPreviewIndex}
+        />
       </DialogContent>
     </Dialog>
   );

@@ -1,13 +1,18 @@
 "use client";
 
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import { Loader2, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { EmptyState } from "@/components/empty-state";
+import { useFeedSearch } from "@/components/feed/feed-controls";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { feedSurface } from "@/lib/surface";
+import { cn } from "@/lib/utils";
 import type { FeedPageResult } from "@/modules/feed/queries";
-import type { FeedFilter } from "@/modules/feed/schemas";
 import { PostCard } from "./post-card";
+
+export type FeedFilter = "all" | "job" | "event" | "news" | "matrimonial";
 
 const filterOptions: Array<{ value: FeedFilter; label: string }> = [
   { value: "all", label: "All" },
@@ -24,26 +29,31 @@ export function FeedList({
 }: {
   initialPage: FeedPageResult;
   initialFilter?: FeedFilter;
-  viewerId: string | null;
+  viewerId?: string | null;
 }) {
   const [filter, setFilter] = useState<FeedFilter>(initialFilter);
+  const { effectiveQuery, clearSearch } = useFeedSearch();
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
   const query = useInfiniteQuery<FeedPageResult>({
-    queryKey: ["posts", viewerId, filter],
+    queryKey: ["posts", filter, effectiveQuery, viewerId ?? "anon"],
     initialPageParam: null as string | null,
+    placeholderData: keepPreviousData,
     initialData:
-      filter === initialFilter
+      filter === initialFilter && effectiveQuery === ""
         ? { pages: [initialPage], pageParams: [null] }
         : undefined,
     queryFn: async ({ pageParam }) => {
       const params = new URLSearchParams({ filter });
+      if (effectiveQuery.length >= 2) {
+        params.set("q", effectiveQuery);
+      }
       if (typeof pageParam === "string" && pageParam.length > 0) {
         params.set("cursor", pageParam);
       }
       const res = await fetch(`/api/posts?${params.toString()}`);
       if (!res.ok) {
-        throw new Error("Failed to load posts.");
+        throw new Error("Failed to load community feed.");
       }
       return res.json() as Promise<FeedPageResult>;
     },
@@ -60,7 +70,7 @@ export function FeedList({
 
   useEffect(() => {
     const node = sentinelRef.current;
-    if (!node || !hasNextPage || isFetchNextPageError) return;
+    if (!node || !hasNextPage) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
@@ -71,7 +81,7 @@ export function FeedList({
           !isFetchingNextPage &&
           !isFetchNextPageError
         ) {
-          void fetchNextPage({ cancelRefetch: false });
+          void fetchNextPage();
         }
       },
       { rootMargin: "300px" }
@@ -90,50 +100,92 @@ export function FeedList({
   const posts = query.data?.pages.flatMap((page) => page.items) ?? [];
 
   return (
-    <div className="flex flex-col gap-4">
-      <Tabs
-        value={filter}
-        onValueChange={(value) => setFilter(value as FeedFilter)}
+    <div className="flex flex-col gap-2.5 sm:gap-3">
+      <div
+        role="group"
+        aria-label="Filter posts by category"
+        className="flex items-center gap-1.5 overflow-x-auto px-4 py-0.5 sm:px-0"
       >
-        <TabsList className="group-data-horizontal/tabs:h-auto w-full justify-start gap-1 overflow-x-auto p-1">
-          {filterOptions.map((option) => (
-            <TabsTrigger
+        {filterOptions.map((option) => {
+          const active = filter === option.value;
+          return (
+            <button
               key={option.value}
-              value={option.value}
-              className="min-h-11 shrink-0 px-3"
+              type="button"
+              aria-pressed={active}
+              onClick={() => setFilter(option.value)}
+              className={cn(
+                "inline-flex min-h-11 shrink-0 items-center rounded-full px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                active
+                  ? "bg-primary text-primary-foreground"
+                  : "border border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
+              )}
             >
               {option.label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
+            </button>
+          );
+        })}
+      </div>
 
       {query.isPending ? (
-        <div className="flex flex-col gap-4">
-          <Skeleton className="h-44 w-full rounded-xl" />
-          <Skeleton className="h-44 w-full rounded-xl" />
+        <div className="flex flex-col gap-2.5 sm:gap-3">
+          <div className={cn(feedSurface, "flex flex-col gap-3 p-4")}>
+            <Skeleton className="h-5 w-40" />
+            <Skeleton className="h-20 w-full rounded-md" />
+          </div>
+          <div className={cn(feedSurface, "flex flex-col gap-3 p-4")}>
+            <Skeleton className="h-5 w-48" />
+            <Skeleton className="h-24 w-full rounded-md" />
+          </div>
         </div>
-      ) : query.isError && posts.length === 0 ? (
-        <div className="rounded-xl border p-6 text-center">
-          <p className="text-sm text-destructive">
-            Could not load the community feed right now.
+      ) : query.isError ? (
+        <div
+          className={cn(
+            feedSurface,
+            "flex flex-col items-center gap-3 p-6 text-center"
+          )}
+        >
+          <p className="text-sm text-muted-foreground">
+            Could not load this feed right now.
           </p>
           <Button
             variant="outline"
             onClick={() => void query.refetch()}
-            className="mt-3 min-h-11"
+            className="min-h-11 rounded-md"
           >
             Try again
           </Button>
         </div>
       ) : posts.length === 0 ? (
-        <div className="rounded-xl border p-8 text-center">
-          <p className="text-sm text-muted-foreground">
-            No posts in this category yet.
-          </p>
+        <div className={cn(feedSurface, "p-6")}>
+          <EmptyState
+            icon={<Sparkles />}
+            title={
+              effectiveQuery.length >= 2
+                ? "No matching posts"
+                : "No posts here yet"
+            }
+            description={
+              effectiveQuery.length >= 2
+                ? "Try a different keyword or clear the search filter."
+                : "Posts published by community members will appear here."
+            }
+            action={
+              effectiveQuery.length >= 2 ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={clearSearch}
+                  className="min-h-11 rounded-md"
+                >
+                  Clear search
+                </Button>
+              ) : undefined
+            }
+          />
         </div>
       ) : (
-        <div className="flex flex-col gap-4" aria-live="polite">
+        <div className="flex flex-col gap-2.5 sm:gap-3">
           {posts.map((post) => (
             <PostCard
               key={post.id}
@@ -145,30 +197,38 @@ export function FeedList({
         </div>
       )}
 
-      <div
-        ref={sentinelRef}
-        className="flex flex-col items-center justify-center gap-3 pt-2"
-      >
-        {(isFetchNextPageError || (query.isError && posts.length > 0)) && (
-          <p role="alert" className="text-sm text-destructive">
-            Could not load more posts.
-          </p>
-        )}
-        {hasNextPage && (
+      <div ref={sentinelRef} className="h-2" aria-hidden="true" />
+
+      {query.isFetchingNextPage && (
+        <div
+          aria-live="polite"
+          className="flex items-center justify-center gap-2 py-4 text-sm text-muted-foreground"
+        >
+          <Loader2
+            className="size-4 animate-spin motion-reduce:animate-none"
+            aria-hidden="true"
+          />
+          <span>Loading more community updates...</span>
+        </div>
+      )}
+
+      {query.isFetchNextPageError && (
+        <div className="flex justify-center py-2">
           <Button
             variant="outline"
-            disabled={isFetching || isFetchingNextPage}
-            onClick={() => void fetchNextPage({ cancelRefetch: false })}
-            className="min-h-11 w-full sm:w-auto"
+            onClick={() => void query.fetchNextPage()}
+            className="min-h-11 rounded-md"
           >
-            {isFetchingNextPage
-              ? "Loading more..."
-              : isFetchNextPageError
-                ? "Retry loading more"
-                : "Load more posts"}
+            Retry loading more
           </Button>
-        )}
-      </div>
+        </div>
+      )}
+
+      {!query.isPending && !query.hasNextPage && posts.length > 0 && (
+        <p className="py-4 text-center text-xs text-muted-foreground">
+          You&apos;re all caught up.
+        </p>
+      )}
     </div>
   );
 }

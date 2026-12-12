@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { UserAvatar } from "@/components/user-avatar";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -61,16 +62,30 @@ export function AddRelativeDialog({
   anchorNodeName,
   triggerLabel = "Add relative",
   triggerVariant = "default",
+  controlledOpen,
+  onControlledOpenChange,
+  hideTrigger = false,
 }: {
   anchorNodeId: string;
   anchorNodeName: string;
   triggerLabel?: string;
   triggerVariant?: "default" | "outline";
+  controlledOpen?: boolean;
+  onControlledOpenChange?: (open: boolean) => void;
+  hideTrigger?: boolean;
 }) {
   const router = useRouter();
   const searchGenerationRef = useRef(0);
   const searchAbortRef = useRef<AbortController | null>(null);
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen !== undefined ? controlledOpen : internalOpen;
+  const setOpen = (next: boolean) => {
+    if (onControlledOpenChange) {
+      onControlledOpenChange(next);
+    } else {
+      setInternalOpen(next);
+    }
+  };
   const [mode, setMode] = useState<"member" | "placeholder">("member");
   const [relationship, setRelationship] = useState<RelativeRole>("parent");
 
@@ -257,14 +272,16 @@ export function AddRelativeDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger
-        render={
-          <Button variant={triggerVariant} className="min-h-11 w-full sm:w-auto">
-            <UserPlus data-icon="inline-start" />
-            {triggerLabel}
-          </Button>
-        }
-      />
+      {!hideTrigger && (
+        <DialogTrigger
+          render={
+            <Button variant={triggerVariant} className="min-h-11 w-full sm:w-auto">
+              <UserPlus data-icon="inline-start" />
+              {triggerLabel}
+            </Button>
+          }
+        />
+      )}
 
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
@@ -375,13 +392,21 @@ export function AddRelativeDialog({
                         <button
                           type="button"
                           onClick={() => setSelectedMemberId(member.id)}
-                          className={`flex min-h-11 w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-sm transition-colors ${
+                          className={`flex min-h-12 w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-sm transition-colors ${
                             selected
                               ? "border-primary bg-primary/5 font-medium"
                               : "hover:bg-muted/50"
                           }`}
                         >
-                          <span>{member.name}</span>
+                          <span className="flex min-w-0 items-center gap-2.5">
+                            <UserAvatar
+                              userId={member.id}
+                              name={member.name}
+                              image={member.image}
+                              size="sm"
+                            />
+                            <span className="truncate">{member.name}</span>
+                          </span>
                           <Badge variant="outline">{member.role}</Badge>
                         </button>
                       </li>

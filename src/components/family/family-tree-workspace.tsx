@@ -19,11 +19,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { UserAvatar } from "@/components/user-avatar";
+import { cn } from "@/lib/utils";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -35,14 +36,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   cancelFamilyRequestAction,
@@ -59,13 +52,6 @@ import type {
   FamilyTreeNodeDTO,
 } from "@/modules/family/queries";
 import { AddRelativeDialog } from "./add-relative-dialog";
-
-const depthItems: Record<string, string> = {
-  "1": "1 degree",
-  "2": "2 degrees",
-  "3": "3 degrees",
-  "4": "4 degrees",
-};
 
 function computeGenerationTiers(
   focalNodeId: string,
@@ -146,6 +132,8 @@ export function FamilyTreeWorkspace({
   initialDirectory,
   requests,
   currentUserId,
+  initialTab = "tree",
+  maxTreeDepth = 4,
 }: {
   graph: FamilyTreeGraphDTO;
   initialDirectory: FamilyDirectoryPageDTO;
@@ -154,10 +142,19 @@ export function FamilyTreeWorkspace({
     outgoing: FamilyRequestDTO[];
   };
   currentUserId: string;
+  initialTab?: "tree" | "directory" | "requests";
+  maxTreeDepth?: number;
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const [activeTab, setActiveTab] = useState<"tree" | "directory" | "requests">(
+    initialTab
+  );
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [addAnchorNode, setAddAnchorNode] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const [prevInitialDirectory, setPrevInitialDirectory] =
@@ -467,155 +464,164 @@ export function FamilyTreeWorkspace({
   const pendingTotal = requests.incoming.length;
 
   return (
-    <div className="flex flex-col gap-6">
-      <Card>
-        <CardHeader className="gap-3">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex flex-col gap-1">
-              <CardTitle className="text-xl sm:text-2xl">
-                <h1>Family Tree</h1>
-              </CardTitle>
-              <CardDescription>
-                Connected relatives up to {graph.maxDepth} degrees. Private phone
-                numbers are shared within your approved family graph.
-              </CardDescription>
-            </div>
+    <div className="flex flex-col gap-5">
+      <Tabs
+        value={activeTab}
+        onValueChange={(v) => {
+          if (v === "tree" || v === "directory" || v === "requests") {
+            setActiveTab(v);
+          }
+        }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <TabsList className="group-data-horizontal/tabs:h-auto justify-start gap-1 overflow-x-auto bg-transparent p-0">
+            <TabsTrigger
+              value="tree"
+              className="min-h-11 shrink-0 gap-1.5 rounded-full px-4 data-active:bg-accent data-active:text-accent-foreground"
+            >
+              <GitBranch className="size-4" />
+              Tree
+            </TabsTrigger>
+            <TabsTrigger
+              value="directory"
+              className="min-h-11 shrink-0 gap-1.5 rounded-full px-4 tabular-nums data-active:bg-accent data-active:text-accent-foreground"
+            >
+              <Users className="size-4" />
+              Relatives ({initialDirectory.totalCount})
+            </TabsTrigger>
+            <TabsTrigger
+              value="requests"
+              className="min-h-11 shrink-0 gap-1.5 rounded-full px-4 tabular-nums data-active:bg-accent data-active:text-accent-foreground"
+            >
+              Requests
+              {pendingTotal > 0 && (
+                <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold leading-5 text-primary-foreground">
+                  {pendingTotal}
+                </span>
+              )}
+            </TabsTrigger>
+          </TabsList>
 
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-              <Select
-                value={String(graph.maxDepth)}
-                items={depthItems}
-                onValueChange={(value) => {
-                  if (value) navigateTree(graph.focalNodeId, Number(value));
-                }}
-              >
-                <SelectTrigger
-                  aria-label="Tree depth"
-                  className="min-h-11 w-full text-base sm:w-36 sm:text-sm"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    <SelectItem value="1">1 degree</SelectItem>
-                    <SelectItem value="2">2 degrees</SelectItem>
-                    <SelectItem value="3">3 degrees</SelectItem>
-                    <SelectItem value="4">4 degrees</SelectItem>
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-
-              {focalNode &&
-                (focalNode.userId === currentUserId ||
-                  focalNode.managedByUserId === currentUserId) && (
-                  <AddRelativeDialog
-                    anchorNodeId={focalNode.id}
-                    anchorNodeName={focalNode.displayName}
-                  />
-                )}
-            </div>
-          </div>
-
-          {graph.focalNodeId !== graph.viewerNodeId && (
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="secondary">
-                Focused on: {focalNode?.displayName}
-              </Badge>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => navigateTree(graph.viewerNodeId, graph.maxDepth)}
-                className="min-h-11"
-              >
-                <RotateCcw data-icon="inline-start" />
-                Back to my tree
-              </Button>
-            </div>
-          )}
-        </CardHeader>
-      </Card>
-
-      <Tabs defaultValue="tree">
-        <TabsList className="group-data-horizontal/tabs:h-auto w-full justify-start gap-1 overflow-x-auto p-1">
-          <TabsTrigger value="tree" className="min-h-11 shrink-0 gap-1.5 px-3">
-            <GitBranch className="size-4" />
-            Tree View
-          </TabsTrigger>
-          <TabsTrigger
-            value="directory"
-            className="min-h-11 shrink-0 gap-1.5 px-3"
-          >
-            <Users className="size-4" />
-            Directory ({initialDirectory.totalCount})
-          </TabsTrigger>
-          <TabsTrigger
-            value="requests"
-            className="min-h-11 shrink-0 gap-1.5 px-3"
-          >
-            Requests
-            {pendingTotal > 0 && (
-              <Badge variant="default">{pendingTotal}</Badge>
+          {focalNode &&
+            (focalNode.userId === currentUserId ||
+              focalNode.managedByUserId === currentUserId) && (
+              <AddRelativeDialog
+                anchorNodeId={focalNode.id}
+                anchorNodeName={focalNode.displayName}
+              />
             )}
-          </TabsTrigger>
-        </TabsList>
+        </div>
 
-        <TabsContent value="tree" className="pt-3">
-          <div className="flex flex-col gap-5">
+        <TabsContent value="tree" className="pt-4">
+          <div className="flex flex-col gap-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm text-muted-foreground">Show</span>
+                <div
+                  role="group"
+                  aria-label="Tree depth"
+                  className="inline-flex rounded-full bg-muted p-1"
+                >
+                  {[1, 2, 3, 4].map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => navigateTree(graph.focalNodeId, d)}
+                      aria-pressed={graph.maxDepth === d}
+                      className={cn(
+                        "min-h-9 rounded-full px-3 text-xs font-medium tabular-nums transition-colors pointer-coarse:min-h-11",
+                        graph.maxDepth === d
+                          ? "bg-card font-semibold text-foreground"
+                          : "text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      {d} {d === 1 ? "gen" : "gens"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {graph.focalNodeId !== graph.viewerNodeId && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => navigateTree(graph.viewerNodeId, graph.maxDepth)}
+                  className="min-h-11 gap-1.5"
+                >
+                  <RotateCcw className="size-3.5" />
+                  <span>Back to my tree</span>
+                </Button>
+              )}
+            </div>
+
             {graph.isTruncated && (
               <Alert>
                 <AlertCircle />
                 <AlertTitle>Tree view limited to 150 relatives</AlertTitle>
                 <AlertDescription>
-                  Use the Directory tab to search, view, or disconnect any
-                  relative within {4} degrees.
+                  Use the Relatives tab to search, view, or disconnect any
+                  relative within {maxTreeDepth} generations.
                 </AlertDescription>
               </Alert>
             )}
-            {generations.map((gen) => (
+            {generations.map((gen, genIdx) => (
               <section
                 key={gen.tier}
                 aria-label={gen.label}
-                className="flex flex-col gap-3 rounded-xl border bg-card p-4"
+                className={cn(
+                  "relative flex flex-col items-center gap-3",
+                  genIdx > 0 &&
+                    "before:absolute before:-top-6 before:left-1/2 before:h-6 before:w-px before:bg-border"
+                )}
               >
-                <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                <h2 className="bg-background px-3 text-sm font-medium text-muted-foreground">
                   {gen.label}
                 </h2>
-                <div className="flex snap-x gap-3 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible">
+                <div className="flex w-full snap-x justify-start gap-3 overflow-x-auto pb-2 sm:flex-wrap sm:justify-center sm:overflow-visible">
                   {gen.nodes.map((node) => {
                     const isFocal = node.id === graph.focalNodeId;
+                    const isViewer = node.id === graph.viewerNodeId;
+                    const lifeYears = [
+                      node.birthYear ? `b. ${node.birthYear}` : null,
+                      node.deathYear ? `d. ${node.deathYear}` : null,
+                      node.isDeceased && !node.deathYear ? "Deceased" : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ");
                     return (
                       <button
                         key={node.id}
                         type="button"
                         onClick={() => setSelectedNodeId(node.id)}
-                        className={`flex min-h-16 min-w-48 shrink-0 snap-start flex-col items-start justify-between gap-2 rounded-lg border p-3 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-w-52 ${
-                          isFocal ? "border-primary bg-primary/5" : ""
-                        }`}
+                        className={cn(
+                          "flex w-40 shrink-0 snap-start flex-col items-center gap-2 rounded-2xl border bg-card p-4 text-center transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-44",
+                          isFocal
+                            ? "border-primary bg-primary/5 ring-2 ring-primary ring-offset-2 ring-offset-background"
+                            : node.kind === "placeholder"
+                              ? "border-dashed bg-muted/30"
+                              : "border-border/75"
+                        )}
                       >
-                        <div className="flex w-full items-center justify-between gap-2">
-                          <span className="truncate font-medium text-foreground">
+                        <UserAvatar
+                          userId={node.userId ?? node.id}
+                          name={node.displayName}
+                          image={node.image}
+                          isPlaceholder={node.kind === "placeholder"}
+                          size={isFocal ? "xl" : "lg"}
+                        />
+                        <div className="flex w-full flex-col items-center gap-0.5">
+                          <span className="line-clamp-2 text-sm font-semibold text-foreground">
                             {node.displayName}
                           </span>
-                          <Badge variant="outline" className="shrink-0 text-[11px]">
-                            {node.depth === 0 ? "Focus" : `${node.depth}°`}
-                          </Badge>
-                        </div>
-
-                        <div className="flex flex-wrap gap-1.5">
-                          {node.kind === "placeholder" && (
-                            <Badge variant="secondary" className="text-[11px]">
-                              Unregistered
-                            </Badge>
+                          {lifeYears && (
+                            <span className="text-[11px] text-muted-foreground">
+                              {lifeYears}
+                            </span>
                           )}
-                          {node.isDeceased && (
-                            <Badge variant="outline" className="text-[11px]">
-                              Deceased
-                            </Badge>
-                          )}
-                          {node.phoneNumber && (
-                            <span className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground">
-                              <Phone className="size-3" />
-                              {node.phoneNumber}
+                          {(isViewer || isFocal) && (
+                            <span className="text-[11px] font-medium text-primary">
+                              {isViewer ? "You" : "Focused"}
                             </span>
                           )}
                         </div>
@@ -689,19 +695,28 @@ export function FamilyTreeWorkspace({
                   <Card key={node.id}>
                     <CardContent className="flex flex-col gap-3 pt-4">
                       <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="truncate font-medium">
-                            {node.displayName}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            {node.depth === 0
-                              ? "Your profile"
-                              : node.depth > 4
-                                ? "Managed placeholder (outside 4-degree tree)"
-                                : `${node.depth} degree${node.depth > 1 ? "s" : ""} away`}
-                            {node.birthYear ? ` · b. ${node.birthYear}` : ""}
-                            {node.deathYear ? ` – d. ${node.deathYear}` : ""}
-                          </p>
+                        <div className="flex min-w-0 items-center gap-3">
+                          <UserAvatar
+                            userId={node.userId ?? node.id}
+                            name={node.displayName}
+                            image={node.image}
+                            isPlaceholder={node.kind === "placeholder"}
+                            size="md"
+                          />
+                          <div className="min-w-0">
+                            <p className="truncate font-medium">
+                              {node.displayName}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {node.depth === 0
+                                ? "Your profile"
+                                : node.depth > 4
+                                  ? "Managed placeholder (outside 4-degree tree)"
+                                  : `${node.depth} degree${node.depth > 1 ? "s" : ""} away`}
+                              {node.birthYear ? ` · b. ${node.birthYear}` : ""}
+                              {node.deathYear ? ` – d. ${node.deathYear}` : ""}
+                            </p>
+                          </div>
                         </div>
                         <Badge variant="outline">
                           {node.kind === "user" ? "Member" : "Placeholder"}
@@ -769,24 +784,32 @@ export function FamilyTreeWorkspace({
                     No pending incoming requests.
                   </p>
                 ) : (
-                  <ul className="flex flex-col gap-3">
+                  <ul className="divide-y">
                     {requests.incoming.map((req) => (
                       <li
                         key={req.id}
-                        className="flex flex-col gap-3 rounded-lg border p-3.5 sm:flex-row sm:items-center sm:justify-between"
+                        className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
                       >
-                        <div className="flex flex-col gap-1">
-                          <p className="text-sm font-medium">
-                            {req.counterpartName}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            {formatRelationLabel(req)}
-                          </p>
-                          {req.message && (
-                            <p className="text-xs text-foreground">
-                              &ldquo;{req.message}&rdquo;
+                        <div className="flex items-start gap-3">
+                          <UserAvatar
+                            userId={req.counterpartUserId}
+                            name={req.counterpartName}
+                            image={req.counterpartImage}
+                            size="md"
+                          />
+                          <div className="flex flex-col gap-1">
+                            <p className="text-sm font-medium">
+                              {req.counterpartName}
                             </p>
-                          )}
+                            <p className="text-xs text-muted-foreground">
+                              {formatRelationLabel(req)}
+                            </p>
+                            {req.message && (
+                              <p className="text-xs text-foreground">
+                                &ldquo;{req.message}&rdquo;
+                              </p>
+                            )}
+                          </div>
                         </div>
                         <div className="flex gap-2">
                           <Button
@@ -832,19 +855,27 @@ export function FamilyTreeWorkspace({
                     No pending outgoing requests.
                   </p>
                 ) : (
-                  <ul className="flex flex-col gap-3">
+                  <ul className="divide-y">
                     {requests.outgoing.map((req) => (
                       <li
                         key={req.id}
-                        className="flex flex-col gap-3 rounded-lg border p-3.5 sm:flex-row sm:items-center sm:justify-between"
+                        className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
                       >
-                        <div className="flex flex-col gap-1">
-                          <p className="text-sm font-medium">
-                            To: {req.counterpartName}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            {formatRelationLabel(req)}
-                          </p>
+                        <div className="flex items-center gap-3">
+                          <UserAvatar
+                            userId={req.counterpartUserId}
+                            name={req.counterpartName}
+                            image={req.counterpartImage}
+                            size="md"
+                          />
+                          <div className="flex flex-col gap-1">
+                            <p className="text-sm font-medium">
+                              To: {req.counterpartName}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {formatRelationLabel(req)}
+                            </p>
+                          </div>
                         </div>
                         <Button
                           type="button"
@@ -875,15 +906,24 @@ export function FamilyTreeWorkspace({
           {selectedNode && (
             <>
               <DialogHeader>
-                <DialogTitle className="pr-10">
-                  {selectedNode.displayName}
-                </DialogTitle>
-                <DialogDescription>
-                  {selectedNode.kind === "user"
-                    ? "Registered community member"
-                    : "Unregistered family placeholder"}
-                  {selectedNode.isDeceased ? " · Deceased" : ""}
-                </DialogDescription>
+                <div className="flex items-center gap-3 pr-8">
+                  <UserAvatar
+                    userId={selectedNode.userId ?? selectedNode.id}
+                    name={selectedNode.displayName}
+                    image={selectedNode.image}
+                    isPlaceholder={selectedNode.kind === "placeholder"}
+                    size="lg"
+                  />
+                  <div className="flex flex-col gap-1">
+                    <DialogTitle>{selectedNode.displayName}</DialogTitle>
+                    <DialogDescription>
+                      {selectedNode.kind === "user"
+                        ? "Registered community member"
+                        : "Unregistered family placeholder"}
+                      {selectedNode.isDeceased ? " · Deceased" : ""}
+                    </DialogDescription>
+                  </div>
+                </div>
               </DialogHeader>
 
               <div className="flex flex-col gap-4 text-sm">
@@ -945,6 +985,7 @@ export function FamilyTreeWorkspace({
                     onClick={() => {
                       const targetId = selectedNode.id;
                       setSelectedNodeId(null);
+                      setActiveTab("tree");
                       navigateTree(targetId, graph.maxDepth);
                     }}
                     className="min-h-11 flex-1"
@@ -955,12 +996,20 @@ export function FamilyTreeWorkspace({
 
                   {(selectedNode.userId === currentUserId ||
                     selectedNode.managedByUserId === currentUserId) && (
-                    <AddRelativeDialog
-                      anchorNodeId={selectedNode.id}
-                      anchorNodeName={selectedNode.displayName}
-                      triggerLabel="Add relative"
-                      triggerVariant="default"
-                    />
+                    <Button
+                      type="button"
+                      onClick={() => {
+                        const nextAnchor = {
+                          id: selectedNode.id,
+                          name: selectedNode.displayName,
+                        };
+                        setSelectedNodeId(null);
+                        setAddAnchorNode(nextAnchor);
+                      }}
+                      className="min-h-11 flex-1"
+                    >
+                      Add relative
+                    </Button>
                   )}
                 </div>
                 {!selectedNode.canFocus && (
@@ -1034,6 +1083,18 @@ export function FamilyTreeWorkspace({
           )}
         </DialogContent>
       </Dialog>
+
+      {addAnchorNode && (
+        <AddRelativeDialog
+          anchorNodeId={addAnchorNode.id}
+          anchorNodeName={addAnchorNode.name}
+          controlledOpen={true}
+          onControlledOpenChange={(nextOpen) => {
+            if (!nextOpen) setAddAnchorNode(null);
+          }}
+          hideTrigger
+        />
+      )}
     </div>
   );
 }

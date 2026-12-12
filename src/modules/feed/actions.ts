@@ -24,9 +24,9 @@ import {
 } from "@/lib/permissions";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import {
-  type CreateCommentInput,
+  type CreateCommentFormInput,
   createCommentSchema,
-  type CreatePostInput,
+  type CreatePostFormInput,
   createPostSchema,
 } from "./schemas";
 
@@ -49,7 +49,7 @@ export type DeleteCommentResult =
 const officialOnlyTypes = new Set(["event", "news", "newborn", "obituary"]);
 
 export async function createPostAction(
-  input: CreatePostInput
+  input: CreatePostFormInput
 ): Promise<CreatePostResult> {
   const session = await auth.api.getSession({
     headers: await headers(),
@@ -213,7 +213,7 @@ export async function createPostAction(
           preferences: data.preferences,
           adultConsentConfirmed: data.adultConsentConfirmed,
         });
-      } else {
+      } else if (data.type === "newborn" || data.type === "obituary") {
         await tx.insert(lifeEvents).values({
           postId: inserted.id,
           honoreeName: data.honoreeName,
@@ -344,7 +344,7 @@ export async function togglePostLikeAction(
 }
 
 export async function createCommentAction(
-  input: CreateCommentInput
+  input: CreateCommentFormInput
 ): Promise<CreateCommentResult> {
   const session = await auth.api.getSession({
     headers: await headers(),

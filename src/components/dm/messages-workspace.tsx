@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   Ban,
   Check,
+  MessageCircle,
   MessageSquarePlus,
   Search,
   Send,
@@ -14,13 +15,16 @@ import {
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
+import { EmptyState } from "@/components/empty-state";
+import { LinkifiedText } from "@/components/feed/linkified-text";
 import { ReportDialog } from "@/components/moderation/report-dialog";
+import { UserAvatar } from "@/components/user-avatar";
+import { formatRelativeTime, formatRoleLabel } from "@/lib/post-theme";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -33,7 +37,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import {
@@ -52,12 +56,42 @@ import type {
 
 const emptySubscribe = () => () => {};
 
-function formatShortTime(iso: string, timeZone?: string): string {
+function formatTimeOnly(iso: string, timeZone?: string): string {
   return new Intl.DateTimeFormat("en-US", {
-    dateStyle: "short",
     timeStyle: "short",
     timeZone,
   }).format(new Date(iso));
+}
+
+function getDayKey(iso: string, timeZone?: string): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    timeZone,
+  }).format(new Date(iso));
+}
+
+function formatDayLabel(iso: string, mounted: boolean): string {
+  const date = new Date(iso);
+  if (!mounted) {
+    return new Intl.DateTimeFormat("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      timeZone: "UTC",
+    }).format(date);
+  }
+  const todayKey = getDayKey(new Date().toISOString());
+  const yesterdayKey = getDayKey(new Date(Date.now() - 86_400_000).toISOString());
+  const key = getDayKey(iso);
+  if (key === todayKey) return "Today";
+  if (key === yesterdayKey) return "Yesterday";
+  return new Intl.DateTimeFormat("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  }).format(date);
 }
 
 export function MessagesWorkspace({
@@ -105,6 +139,8 @@ export function MessagesWorkspace({
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [sending, setSending] = useState(false);
   const [busyAction, setBusyAction] = useState(false);
+  const [confirmBlock, setConfirmBlock] = useState(false);
+  const [inboxSearch, setInboxSearch] = useState("");
   const [newDmOpen, setNewDmOpen] = useState(false);
   const [memberQuery, setMemberQuery] = useState("");
   const [memberResults, setMemberResults] = useState<DmMemberSearchItem[]>([]);
@@ -126,6 +162,7 @@ export function MessagesWorkspace({
   if (prevUrlDraftKey !== urlDraftKey) {
     setPrevUrlDraftKey(urlDraftKey);
     setLoadingOlder(false);
+    setConfirmBlock(false);
   }
   const currentUrlDraftKeyRef = useRef(urlDraftKey);
 
@@ -626,23 +663,18 @@ export function MessagesWorkspace({
   }
 
   return (
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-[320px_1fr]">
+    <div className="grid h-[calc(100dvh-8.5rem-env(safe-area-inset-bottom))] grid-cols-1 gap-4 sm:h-[calc(100dvh-10.5rem-env(safe-area-inset-bottom))] md:grid-cols-[320px_1fr] lg:h-[calc(100dvh-6.5rem)]">
       <Card
         className={cn(
-          "flex flex-col",
+          "flex min-h-0 flex-col py-0",
           hasActiveThread ? "hidden md:flex" : "flex"
         )}
       >
-        <CardHeader className="gap-3">
+        <CardHeader className="gap-3 border-b border-border/60 pt-4 pb-3">
           <div className="flex items-center justify-between gap-2">
-            <div>
-              <CardTitle className="text-lg">
-                <h1>Messages</h1>
-              </CardTitle>
-              <CardDescription>
-                {sseConnected ? "Live connected" : "Syncing automatically"}
-              </CardDescription>
-            </div>
+            <CardTitle className="text-lg">
+              <h1>Messages</h1>
+            </CardTitle>
 
             <Dialog open={newDmOpen} onOpenChange={setNewDmOpen}>
               <DialogTrigger
@@ -698,15 +730,27 @@ export function MessagesWorkspace({
                     <Button
                       key={m.id}
                       type="button"
-                      variant="outline"
+                      variant="ghost"
                       onClick={() => {
                         setNewDmOpen(false);
                         router.push(`/messages?to=${encodeURIComponent(m.id)}`);
                       }}
-                      className="min-h-11 justify-between"
+                      className="min-h-12 justify-between gap-2"
                     >
-                      <span>{m.name}</span>
-                      <Badge variant="secondary">{m.role}</Badge>
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <UserAvatar
+                          userId={m.id}
+                          name={m.name}
+                          image={m.image}
+                          size="sm"
+                        />
+                        <span className="truncate">{m.name}</span>
+                      </span>
+                      {m.role !== "USER" && (
+                        <span className="text-xs font-medium text-primary">
+                          {formatRoleLabel(m.role)}
+                        </span>
+                      )}
                     </Button>
                   ))}
                   {memberQuery.trim().length >= 2 &&
@@ -721,6 +765,31 @@ export function MessagesWorkspace({
             </Dialog>
           </div>
 
+          <div className="relative">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <Input
+              type="search"
+              value={inboxSearch}
+              onChange={(e) => setInboxSearch(e.target.value)}
+              placeholder="Search conversations..."
+              aria-label="Search conversations"
+              className="h-11 rounded-full border-0 bg-muted pl-9 pr-11 text-base sm:text-sm"
+            />
+            {inboxSearch.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setInboxSearch("")}
+                aria-label="Clear search"
+                className="absolute right-0 top-1/2 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
+              >
+                <X className="size-4" />
+              </button>
+            )}
+          </div>
+
           <Tabs
             value={listTab}
             onValueChange={(v) => {
@@ -728,6 +797,7 @@ export function MessagesWorkspace({
                 setListTab(v);
               }
             }}
+            className="flex min-h-0 flex-1 flex-col"
           >
             <TabsList className="group-data-horizontal/tabs:h-auto w-full flex-wrap p-1 sm:flex-nowrap">
               <TabsTrigger value="inbox" className="min-h-11 flex-1">
@@ -752,127 +822,219 @@ export function MessagesWorkspace({
                 )}
               </TabsTrigger>
             </TabsList>
-
-            <TabsContent value="inbox" className="mt-3 flex flex-col gap-2">
-              {inboxConversations.length === 0 ? (
-                <p className="py-6 text-center text-sm text-muted-foreground">
-                  No conversations yet. Start a new message!
-                </p>
-              ) : (
-                inboxConversations.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => router.push(`/messages?c=${c.id}`)}
-                    className={cn(
-                      "flex min-h-11 w-full flex-col gap-1 rounded-lg border p-3 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                      activeConv?.id === c.id && "border-primary bg-accent/50"
-                    )}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate font-medium">
-                        {c.counterpart.name}
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        {c.status === "pending" && (
-                          <Badge variant="outline">Pending</Badge>
-                        )}
-                        {c.unreadCount > 0 && (
-                          <Badge variant="default">{c.unreadCount}</Badge>
-                        )}
-                      </div>
-                    </div>
-                    {c.lastMessagePreview && (
-                      <p className="truncate text-xs text-muted-foreground">
-                        {c.lastMessagePreview}
-                      </p>
-                    )}
-                  </button>
-                ))
-              )}
-            </TabsContent>
-
-            <TabsContent value="requests" className="mt-3 flex flex-col gap-2">
-              {requestConversations.length === 0 ? (
-                <p className="py-6 text-center text-sm text-muted-foreground">
-                  No pending message requests.
-                </p>
-              ) : (
-                requestConversations.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => router.push(`/messages?c=${c.id}`)}
-                    className={cn(
-                      "flex min-h-11 w-full flex-col gap-1 rounded-lg border p-3 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                      activeConv?.id === c.id && "border-primary bg-accent/50"
-                    )}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate font-medium">
-                        {c.counterpart.name}
-                      </span>
-                      <Badge variant="outline">Request</Badge>
-                    </div>
-                    {c.lastMessagePreview && (
-                      <p className="truncate text-xs text-muted-foreground">
-                        {c.lastMessagePreview}
-                      </p>
-                    )}
-                  </button>
-                ))
-              )}
-            </TabsContent>
-
-            <TabsContent value="blocked" className="mt-3 flex flex-col gap-2">
-              {blockedUsers.length === 0 ? (
-                <p className="py-6 text-center text-sm text-muted-foreground">
-                  No blocked users.
-                </p>
-              ) : (
-                blockedUsers.map((b) => (
-                  <div
-                    key={b.id}
-                    className="flex min-h-11 items-center justify-between gap-2 rounded-lg border p-3"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium">{b.name}</p>
-                      {b.role !== "USER" && (
-                        <Badge variant="secondary" className="mt-1">
-                          {b.role}
-                        </Badge>
-                      )}
-                    </div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={busyAction}
-                      onClick={() =>
-                        void handleSetUserBlocked(b.id, b.name, false)
-                      }
-                      className="min-h-11 shrink-0 gap-1.5"
-                    >
-                      <ShieldOff className="size-4" />
-                      <span>Unblock</span>
-                    </Button>
-                  </div>
-                ))
-              )}
-            </TabsContent>
           </Tabs>
         </CardHeader>
+
+        <CardContent className="flex-1 overflow-y-auto p-2">
+          {(() => {
+            const q = inboxSearch.trim().toLowerCase();
+            const matches = (name: string, preview?: string | null) =>
+              !q ||
+              name.toLowerCase().includes(q) ||
+              (preview ? preview.toLowerCase().includes(q) : false);
+            const filteredInbox = inboxConversations.filter((c) =>
+              matches(c.counterpart.name, c.lastMessagePreview)
+            );
+            const filteredRequests = requestConversations.filter((c) =>
+              matches(c.counterpart.name, c.lastMessagePreview)
+            );
+            const filteredBlocked = blockedUsers.filter((b) => matches(b.name));
+
+            if (listTab === "inbox") {
+              return (
+                <div className="flex flex-col gap-1">
+                  {filteredInbox.length === 0 ? (
+                    <EmptyState
+                      icon={<MessageCircle />}
+                      title={q ? "No matching conversations" : "No conversations yet"}
+                      description={
+                        q
+                          ? "Try a different name or clear the search."
+                          : "Start a private conversation with anyone in the community."
+                      }
+                    />
+                  ) : (
+                    filteredInbox.map((c) => {
+                      const isSelected = activeConv?.id === c.id;
+                      const isUnread = c.unreadCount > 0;
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => router.push(`/messages?c=${c.id}`)}
+                          className={cn(
+                            "flex min-h-14 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                            isSelected && "bg-accent text-accent-foreground"
+                          )}
+                        >
+                          <UserAvatar
+                            userId={c.counterpart.id}
+                            name={c.counterpart.name}
+                            image={c.counterpart.image}
+                            size="md"
+                          />
+                          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span
+                                className={cn(
+                                  "truncate text-sm",
+                                  isUnread ? "font-bold text-foreground" : "font-semibold"
+                                )}
+                              >
+                                {c.counterpart.name}
+                              </span>
+                              <div className="flex shrink-0 items-center gap-1.5">
+                                {c.status === "pending" && (
+                                  <span className="text-[11px] font-medium text-muted-foreground">
+                                    Pending
+                                  </span>
+                                )}
+                                {c.lastMessageAt && (
+                                  <span className="text-[11px] text-muted-foreground">
+                                    {formatRelativeTime(c.lastMessageAt, mounted)}
+                                  </span>
+                                )}
+                                {isUnread && (
+                                  <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold leading-5 text-primary-foreground tabular-nums">
+                                    {c.unreadCount}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            {c.lastMessagePreview && (
+                              <p
+                                className={cn(
+                                  "truncate text-xs",
+                                  isUnread
+                                    ? "font-medium text-foreground/85"
+                                    : "text-muted-foreground"
+                                )}
+                              >
+                                {c.lastMessageSenderId === currentUserId ? "You: " : ""}
+                                {c.lastMessagePreview}
+                              </p>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              );
+            }
+
+            if (listTab === "requests") {
+              return (
+                <div className="flex flex-col gap-1">
+                  {filteredRequests.length === 0 ? (
+                    <p className="py-8 text-center text-sm text-muted-foreground">
+                      {q
+                        ? "No matching requests."
+                        : "No pending message requests."}
+                    </p>
+                  ) : (
+                    filteredRequests.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => router.push(`/messages?c=${c.id}`)}
+                        className={cn(
+                          "flex min-h-14 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          activeConv?.id === c.id && "bg-accent text-accent-foreground"
+                        )}
+                      >
+                        <UserAvatar
+                          userId={c.counterpart.id}
+                          name={c.counterpart.name}
+                          image={c.counterpart.image}
+                          size="md"
+                        />
+                        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                          <span className="truncate text-sm font-semibold">
+                            {c.counterpart.name}
+                          </span>
+                          {c.lastMessagePreview && (
+                            <p className="truncate text-xs text-muted-foreground">
+                              {c.lastMessagePreview}
+                            </p>
+                          )}
+                        </div>
+                      </button>
+                    ))
+                  )}
+                </div>
+              );
+            }
+
+            return (
+              <div className="divide-y divide-border/60">
+                {filteredBlocked.length === 0 ? (
+                  <p className="py-8 text-center text-sm text-muted-foreground">
+                    {q
+                      ? "No matching blocked users."
+                      : "No blocked users."}
+                  </p>
+                ) : (
+                  filteredBlocked.map((b) => (
+                    <div
+                      key={b.id}
+                      className="flex min-h-14 items-center justify-between gap-2 px-2 py-2.5"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <UserAvatar
+                          userId={b.id}
+                          name={b.name}
+                          image={b.image}
+                          size="sm"
+                        />
+                        <p className="truncate text-sm font-medium">{b.name}</p>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={busyAction}
+                        onClick={() =>
+                          void handleSetUserBlocked(b.id, b.name, false)
+                        }
+                        className="min-h-11 shrink-0 gap-1.5"
+                      >
+                        <ShieldOff className="size-4" />
+                        <span>Unblock</span>
+                      </Button>
+                    </div>
+                  ))
+                )}
+              </div>
+            );
+          })()}
+        </CardContent>
       </Card>
 
       <Card
         className={cn(
-          "flex min-h-[65dvh] flex-col",
+          "flex min-h-0 flex-col py-0",
           hasActiveThread ? "flex" : "hidden md:flex"
         )}
       >
         {!hasActiveThread ? (
-          <CardContent className="flex flex-1 items-center justify-center py-12 text-center text-sm text-muted-foreground">
-            Select a conversation or start a new message to begin chatting.
+          <CardContent className="flex flex-1 items-center justify-center p-6">
+            <EmptyState
+              icon={<MessageCircle />}
+              title="Your messages"
+              description="Select a conversation or start a new private chat with a community member."
+              action={
+                <Button
+                  type="button"
+                  onClick={() => setNewDmOpen(true)}
+                  className="gap-1.5"
+                >
+                  <MessageSquarePlus className="size-4" />
+                  <span>New message</span>
+                </Button>
+              }
+              className="w-full max-w-sm border-none bg-transparent"
+            />
           </CardContent>
         ) : threadQuery.isError && !counterpart ? (
           <CardContent className="flex flex-1 flex-col items-center justify-center gap-3 py-12 text-center">
@@ -905,7 +1067,7 @@ export function MessagesWorkspace({
           </CardContent>
         ) : (
           <>
-            <CardHeader className="border-b pb-3">
+            <CardHeader className="shrink-0 border-b border-border/60 pt-3.5 pb-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Button
@@ -918,11 +1080,19 @@ export function MessagesWorkspace({
                   >
                     <ArrowLeft className="size-4" />
                   </Button>
-                  <div>
+                  <div className="flex items-center gap-2.5">
+                    <UserAvatar
+                      userId={counterpart.id}
+                      name={counterpart.name}
+                      image={counterpart.image}
+                      size="sm"
+                    />
                     <CardTitle className="flex items-center gap-2 text-base">
                       <span>{counterpart.name}</span>
                       {counterpart.role !== "USER" && (
-                        <Badge variant="outline">{counterpart.role}</Badge>
+                        <Badge variant="outline">
+                          {formatRoleLabel(counterpart.role)}
+                        </Badge>
                       )}
                       {counterpart.activelyBanned && (
                         <Badge variant="destructive">Suspended</Badge>
@@ -932,30 +1102,62 @@ export function MessagesWorkspace({
                 </div>
 
                 <div className="flex items-center gap-1">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={busyAction}
-                    onClick={() => void handleToggleBlock()}
-                    className="min-h-11 gap-1.5"
-                  >
-                    {thread?.isBlockedByViewer ? (
-                      <>
-                        <ShieldOff className="size-4" />
-                        <span>Unblock</span>
-                      </>
-                    ) : (
-                      <>
-                        <Ban className="size-4" />
-                        <span>Block</span>
-                      </>
-                    )}
-                  </Button>
+                  {thread?.isBlockedByViewer ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={busyAction}
+                      onClick={() => void handleToggleBlock()}
+                      className="min-h-11 gap-1.5"
+                    >
+                      <ShieldOff className="size-4" />
+                      <span>Unblock</span>
+                    </Button>
+                  ) : confirmBlock ? (
+                    <div className="flex items-center gap-1">
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        size="sm"
+                        disabled={busyAction}
+                        onClick={() => {
+                          setConfirmBlock(false);
+                          void handleToggleBlock();
+                        }}
+                        className="min-h-11"
+                      >
+                        Confirm block
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={busyAction}
+                        onClick={() => setConfirmBlock(false)}
+                        className="min-h-11"
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={busyAction}
+                      onClick={() => setConfirmBlock(true)}
+                      className="min-h-11 gap-1.5"
+                    >
+                      <Ban className="size-4" />
+                      <span>Block</span>
+                    </Button>
+                  )}
                   <ReportDialog
                     targetType="user"
                     targetId={counterpart.id}
                     targetLabel="user"
+                    iconOnly
                   />
                 </div>
               </div>
@@ -990,7 +1192,7 @@ export function MessagesWorkspace({
               </div>
             )}
 
-            <CardContent className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
+            <CardContent className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
               {threadQuery.isError && (
                 <div
                   role="alert"
@@ -1027,63 +1229,115 @@ export function MessagesWorkspace({
                     No messages yet. Say hello to {counterpart.name}.
                   </p>
                 ) : (
-                  mergedMessages.map((msg) => {
+                  mergedMessages.map((msg, idx) => {
                     const isMine = msg.senderId === currentUserId;
+                    const prevMsg = idx > 0 ? mergedMessages[idx - 1] : null;
+                    const nextMsg =
+                      idx < mergedMessages.length - 1
+                        ? mergedMessages[idx + 1]
+                        : null;
+                    const currentDay = getDayKey(msg.createdAt, timeZone);
+                    const prevDay = prevMsg
+                      ? getDayKey(prevMsg.createdAt, timeZone)
+                      : null;
+                    const showDayDivider = currentDay !== prevDay;
+                    const isFirstInGroup =
+                      showDayDivider || prevMsg?.senderId !== msg.senderId;
+                    const nextDay = nextMsg
+                      ? getDayKey(nextMsg.createdAt, timeZone)
+                      : null;
+                    const isLastInGroup =
+                      nextDay !== currentDay || nextMsg?.senderId !== msg.senderId;
+
                     return (
-                      <div
-                        key={msg.id}
-                        className={cn(
-                          "flex flex-col gap-1",
-                          isMine ? "items-end" : "items-start"
-                        )}
-                      >
-                        <div className="flex max-w-[85%] items-end gap-1">
-                          <div
-                            className={cn(
-                              "min-w-0 rounded-2xl px-4 py-2.5 text-sm whitespace-pre-line [overflow-wrap:anywhere]",
-                              isMine
-                                ? "bg-primary text-primary-foreground"
-                                : "bg-muted text-foreground"
-                            )}
-                          >
-                            {msg.body}
+                      <div key={msg.id} className="flex flex-col gap-2">
+                        {showDayDivider && (
+                          <div className="my-1 flex items-center gap-3">
+                            <div className="h-px flex-1 bg-border/70" />
+                            <span className="text-[11px] font-medium text-muted-foreground">
+                              {formatDayLabel(msg.createdAt, mounted)}
+                            </span>
+                            <div className="h-px flex-1 bg-border/70" />
                           </div>
-                          {!isMine && (
-                            <ReportDialog
-                              targetType="message"
-                              targetId={msg.id}
-                              iconOnly
-                            />
+                        )}
+                        <div
+                          className={cn(
+                            "group/msg flex flex-col gap-1",
+                            isMine ? "items-end" : "items-start",
+                            !isFirstInGroup && "-mt-2"
+                          )}
+                        >
+                          <div className="flex max-w-[85%] items-end gap-2">
+                            {!isMine && (
+                              <div className="w-7 shrink-0">
+                                {isLastInGroup && (
+                                  <UserAvatar
+                                    userId={counterpart.id}
+                                    name={counterpart.name}
+                                    image={counterpart.image}
+                                    size="xs"
+                                  />
+                                )}
+                              </div>
+                            )}
+                            <div
+                              className={cn(
+                                "min-w-0 rounded-2xl px-4 py-2 text-sm whitespace-pre-line [overflow-wrap:anywhere]",
+                                isMine
+                                  ? "rounded-br-sm bg-primary text-primary-foreground shadow-xs"
+                                  : "rounded-bl-sm bg-muted text-foreground"
+                              )}
+                            >
+                              <LinkifiedText text={msg.body} />
+                            </div>
+                            {!isMine && (
+                              <div className="opacity-0 transition-opacity focus-within:opacity-100 group-hover/msg:opacity-100">
+                                <ReportDialog
+                                  targetType="message"
+                                  targetId={msg.id}
+                                  iconOnly
+                                />
+                              </div>
+                            )}
+                          </div>
+                          {isLastInGroup && (
+                            <span
+                              className={cn(
+                                "px-1 text-[11px] text-muted-foreground",
+                                !isMine && "pl-9"
+                              )}
+                            >
+                              {formatTimeOnly(msg.createdAt, timeZone)}
+                            </span>
                           )}
                         </div>
-                        <span className="px-1 text-[11px] text-muted-foreground">
-                          {formatShortTime(msg.createdAt, timeZone)}
-                        </span>
                       </div>
                     );
                   })
                 )}
                 <div ref={bottomRef} />
               </div>
+            </CardContent>
 
+            <div className="shrink-0 border-t border-border/60 bg-card p-3">
               {isBlocked ? (
-                <div className="rounded-lg border bg-muted p-3 text-center text-sm text-muted-foreground">
+                <div className="rounded-xl bg-muted p-3 text-center text-sm text-muted-foreground">
                   {thread?.isBlockedByViewer
                     ? "You blocked this user. Unblock them to resume messaging."
                     : "You cannot message this user right now."}
                 </div>
               ) : counterpart.activelyBanned ? (
-                <div className="rounded-lg border bg-muted p-3 text-center text-sm text-muted-foreground">
+                <div className="rounded-xl bg-muted p-3 text-center text-sm text-muted-foreground">
                   This account is currently suspended.
                 </div>
               ) : isDeclinedForSender ? (
-                <div className="rounded-lg border bg-muted p-3 text-center text-sm text-muted-foreground">
+                <div className="rounded-xl bg-muted p-3 text-center text-sm text-muted-foreground">
                   This message request was declined.
                 </div>
               ) : (
                 <form
                   onSubmit={handleSend}
-                  className="flex items-end gap-2 border-t pt-3"
+                  className="flex items-end gap-2"
                 >
                   <Textarea
                     aria-label="Message input"
@@ -1105,22 +1359,22 @@ export function MessagesWorkspace({
                         void handleSend();
                       }
                     }}
-                    rows={2}
+                    rows={1}
                     maxLength={4000}
                     placeholder={`Message ${counterpart.name}...`}
-                    className="min-h-11 resize-none text-base sm:text-sm"
+                    className="field-sizing-content max-h-36 min-h-11 resize-none rounded-2xl border-0 bg-muted px-4 py-2.5 text-base sm:text-sm"
                   />
                   <Button
                     type="submit"
                     disabled={sending || draftBody.trim().length === 0}
                     aria-label="Send message"
-                    className="min-h-11 min-w-11 shrink-0"
+                    className="size-11 shrink-0 rounded-full p-0"
                   >
                     <Send className="size-4" />
                   </Button>
                 </form>
               )}
-            </CardContent>
+            </div>
           </>
         )}
       </Card>

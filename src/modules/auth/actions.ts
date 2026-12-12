@@ -3,12 +3,15 @@
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
 import { db } from "@/db";
 import { user } from "@/db/schema";
 import { auth } from "@/lib/auth";
+import { buildAvatarStorageKey, buildAvatarUrl, parseAvatarStorageKey, parseAvatarUrl } from "@/lib/avatar-utils";
+import { verifyMediaReceipt } from "@/lib/media-receipt";
+import { isActivelyBanned } from "@/lib/permissions";
 import { phoneToPlaceholderEmail } from "@/lib/phone";
 import { consumeRateLimit, extractClientIp } from "@/lib/rate-limit";
+import { deleteMediaObject } from "@/lib/storage";
 import { getSafeReturnPath } from "@/lib/url";
 import { registerSchema, updateAccountSchema } from "./schemas";
 
@@ -18,6 +21,7 @@ export type ActionState = {
   success?: string;
   savedAt?: number;
   savedPhoneVisibility?: "public" | "private";
+  redirectTo?: string;
 };
 
 export async function registerWithPhoneAction(
@@ -129,7 +133,7 @@ export async function registerWithPhoneAction(
       ? (formData.get("next") as string)
       : null
   );
-  redirect(nextPath ?? "/account");
+  return { redirectTo: nextPath ?? "/account" };
 }
 
 export async function updateAccountAction(
@@ -197,7 +201,7 @@ export async function updateAccountAction(
     }
 
     revalidatePath("/account");
-    revalidatePath("/");
+    revalidatePath("/", "layout");
 
     return {
       success: "Account preferences saved.",
@@ -209,5 +213,129 @@ export async function updateAccountAction(
       error: "Could not save your account preferences. Please try again.",
       savedPhoneVisibility: prevState.savedPhoneVisibility,
     };
+  }
+}
+
+export async function updateAvatarAction(receiptToken: string): Promise<{
+  error?: string;
+  image?: string;
+}> {
+  let session: Awaited<ReturnType<typeof auth.api.getSession>> = null;
+  try {
+    session = await auth.api.getSession({
+      headers: await headers(),
+    });
+  } catch {
+    return { error: "Could not verify your session. Please try again." };
+  }
+
+  if (!session) {
+    return { error: "You must be signed in to update your profile photo." };
+  }
+
+  if (isActivelyBanned(session.user)) {
+    return { error: "Suspended accounts cannot update their profile photo." };
+  }
+
+  const verified = verifyMediaReceipt(receiptToken, {
+    uploaderId: session.user.id,
+    scope: "avatar",
+  });
+  if (!verified) {
+    return { error: "Invalid or expired upload receipt. Please upload again." };
+  }
+
+  const parsedKey = parseAvatarStorageKey(verified.key);
+  if (!parsedKey || parsedKey.userId !== session.user.id) {
+    return { error: "Invalid avatar upload key." };
+  }
+
+  const nextImage = buildAvatarUrl(session.user.id, parsedKey.versionUuid);
+
+  try {
+    const [existing] = await db
+      .select({ image: user.image })
+      .from(user)
+      .where(eq(user.id, session.user.id))
+      .limit(1);
+
+    await db
+      .update(user)
+      .set({
+        image: nextImage,
+        updatedAt: new Date(),
+      })
+      .where(eq(user.id, session.user.id));
+
+    const prevParsed = parseAvatarUrl(existing?.image);
+    if (
+      prevParsed &&
+      prevParsed.userId === session.user.id &&
+      prevParsed.versionUuid !== parsedKey.versionUuid
+    ) {
+      await deleteMediaObject(
+        buildAvatarStorageKey(prevParsed.userId, prevParsed.versionUuid)
+      ).catch(() => undefined);
+    }
+
+    revalidatePath("/account");
+    revalidatePath("/", "layout");
+
+    return { image: nextImage };
+  } catch {
+    await deleteMediaObject(verified.key).catch(() => undefined);
+    return { error: "Could not save your profile photo. Please try again." };
+  }
+}
+
+export async function removeAvatarAction(): Promise<{
+  error?: string;
+  success?: boolean;
+}> {
+  let session: Awaited<ReturnType<typeof auth.api.getSession>> = null;
+  try {
+    session = await auth.api.getSession({
+      headers: await headers(),
+    });
+  } catch {
+    return { error: "Could not verify your session. Please try again." };
+  }
+
+  if (!session) {
+    return { error: "You must be signed in to remove your profile photo." };
+  }
+
+  if (isActivelyBanned(session.user)) {
+    return { error: "Suspended accounts cannot modify their profile photo." };
+  }
+
+  try {
+    const [existing] = await db
+      .select({ image: user.image })
+      .from(user)
+      .where(eq(user.id, session.user.id))
+      .limit(1);
+
+    await db
+      .update(user)
+      .set({
+        image: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(user.id, session.user.id));
+
+    const prevParsed = parseAvatarUrl(existing?.image);
+    if (prevParsed && prevParsed.userId === session.user.id) {
+      await deleteMediaObject(
+        buildAvatarStorageKey(prevParsed.userId, prevParsed.versionUuid)
+      ).catch(() => undefined);
+    }
+
+    revalidatePath("/account");
+    revalidatePath("/", "layout");
+
+    return { success: true };
+  } catch {
+    return { error: "Could not remove your profile photo. Please try again." };
   }
 }

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { isSafeHttpUrl } from "@/lib/url";
 
 export const postTypeSchema = z.enum([
+  "general",
   "job",
   "event",
   "news",
@@ -12,6 +13,7 @@ export const postTypeSchema = z.enum([
 
 export const feedFilterSchema = z.enum([
   "all",
+  "general",
   "job",
   "event",
   "news",
@@ -21,8 +23,8 @@ export const feedFilterSchema = z.enum([
 ]);
 
 const optionalUrlSchema = z
-  .string()
-  .trim()
+  .union([z.string(), z.null(), z.undefined()])
+  .transform((val) => (val ?? "").trim())
   .refine(
     (val) => val === "" || (isSafeHttpUrl(val) && /^https?:\/\//i.test(val)),
     "Enter a valid http:// or https:// URL."
@@ -51,6 +53,32 @@ const basePostFields = {
   externalUrl: optionalUrlSchema,
   attachmentReceipts: z.array(z.string().min(1)).max(4).default([]),
 };
+
+export const createGeneralPostSchema = z
+  .object({
+    type: z.literal("general"),
+    title: z
+      .string()
+      .trim()
+      .max(140, "Title must be 140 characters or fewer.")
+      .optional()
+      .default(""),
+    body: z
+      .string()
+      .trim()
+      .max(5000, "Details must be 5000 characters or fewer.")
+      .optional()
+      .default(""),
+    externalUrl: optionalUrlSchema,
+    attachmentReceipts: z.array(z.string().min(1)).max(4).default([]),
+  })
+  .refine(
+    (data) => data.body.length > 0 || data.attachmentReceipts.length > 0,
+    {
+      message: "Write a message or attach an image.",
+      path: ["body"],
+    }
+  );
 
 export const createJobPostSchema = z.object({
   type: z.literal("job"),
@@ -177,6 +205,7 @@ export const createLifeEventPostSchema = z.object({
 });
 
 export const createPostSchema = z.discriminatedUnion("type", [
+  createGeneralPostSchema,
   createJobPostSchema,
   createEventPostSchema,
   createNewsPostSchema,
@@ -206,4 +235,6 @@ export const createCommentSchema = z
 export type PostType = z.infer<typeof postTypeSchema>;
 export type FeedFilter = z.infer<typeof feedFilterSchema>;
 export type CreatePostInput = z.infer<typeof createPostSchema>;
+export type CreatePostFormInput = z.input<typeof createPostSchema>;
 export type CreateCommentInput = z.infer<typeof createCommentSchema>;
+export type CreateCommentFormInput = z.input<typeof createCommentSchema>;

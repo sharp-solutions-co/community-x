@@ -5,24 +5,25 @@ import {
   AlertCircle,
   Ban,
   Check,
+  ChevronDown,
   Eye,
   EyeOff,
   RotateCcw,
   Search,
-  ShieldAlert,
   X,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { UserAvatar } from "@/components/user-avatar";
+import { formatRoleLabel } from "@/lib/post-theme";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -76,10 +77,13 @@ const roleItems: Record<string, string> = {
   ADMIN: "ADMIN",
 };
 
-function formatDateTime(iso: string): string {
+const emptySubscribe = () => () => {};
+
+function formatDateTime(iso: string, timeZone?: string): string {
   return new Intl.DateTimeFormat("en-US", {
     dateStyle: "medium",
     timeStyle: "short",
+    timeZone,
   }).format(new Date(iso));
 }
 
@@ -128,6 +132,12 @@ export function ModerationWorkspace({
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
+  const timeZone = mounted ? undefined : "UTC";
   const [busyIds, setBusyIds] = useState<Set<string>>(() => new Set());
   const busySetRef = useRef(new Set<string>());
   const [userSearch, setUserSearch] = useState(initialSearch);
@@ -398,24 +408,6 @@ export function ModerationWorkspace({
 
   return (
     <div className="flex flex-col gap-6">
-      <Card>
-        <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <CardTitle className="flex items-center gap-2 text-xl sm:text-2xl">
-                <ShieldAlert className="size-5 text-primary" />
-                <h1>Moderation Console</h1>
-              </CardTitle>
-              <CardDescription>
-                Review pending submissions, resolve community reports, manage
-                account suspensions, and inspect audit history.
-              </CardDescription>
-            </div>
-            <Badge variant="outline">{currentUserRole}</Badge>
-          </div>
-        </CardHeader>
-      </Card>
-
       <Tabs
         value={initialTab}
         onValueChange={(value) => {
@@ -455,14 +447,19 @@ export function ModerationWorkspace({
                   <CardHeader className="gap-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        <Badge variant="secondary">{post.type}</Badge>
-                        <Badge variant="outline">pending</Badge>
+                        <UserAvatar
+                          userId={post.authorId}
+                          name={post.authorName}
+                          image={post.authorImage}
+                          size="xs"
+                        />
                         <span className="text-sm font-medium">
                           {post.authorName}
                         </span>
+                        <Badge variant="secondary">{post.type}</Badge>
                       </div>
                       <span className="text-xs text-muted-foreground">
-                        {formatDateTime(post.createdAt)}
+                        {formatDateTime(post.createdAt, timeZone)}
                       </span>
                     </div>
                     {post.title && (
@@ -515,21 +512,35 @@ export function ModerationWorkspace({
                   <CardHeader className="gap-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        <Badge variant="secondary">comment</Badge>
-                        <Badge variant="outline">pending</Badge>
+                        <UserAvatar
+                          userId={comment.authorId}
+                          name={comment.authorName}
+                          image={comment.authorImage}
+                          size="xs"
+                        />
                         <span className="text-sm font-medium">
                           {comment.authorName}
                         </span>
+                        <Badge variant="secondary">comment</Badge>
                       </div>
                       <span className="text-xs text-muted-foreground">
-                        {formatDateTime(comment.createdAt)}
+                        {formatDateTime(comment.createdAt, timeZone)}
                       </span>
                     </div>
                   </CardHeader>
                   <CardContent className="flex flex-col gap-4">
-                    <p className="whitespace-pre-line text-sm text-foreground">
-                      {comment.body ?? "(Media comment)"}
-                    </p>
+                    {comment.body && (
+                      <p className="whitespace-pre-line text-sm text-foreground">
+                        {comment.body}
+                      </p>
+                    )}
+                    {comment.imageUrl && (
+                      <img
+                        src={comment.imageUrl}
+                        alt={`Pending attachment by ${comment.authorName}`}
+                        className="max-h-56 w-fit rounded-xl border object-contain"
+                      />
+                    )}
                     <div className="flex flex-wrap items-center gap-2">
                       <Button
                         type="button"
@@ -578,10 +589,14 @@ export function ModerationWorkspace({
           {(hiddenTotal > 0 || initialHiddenQuery.length > 0) && (
             <details
               open={initialHiddenQuery.length > 0 || initialHiddenPage > 1}
-              className="rounded-lg border bg-card p-4"
+              className="group rounded-xl border bg-card p-4"
             >
-              <summary className="flex min-h-11 cursor-pointer items-center justify-between text-sm font-semibold">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-sm font-semibold">
                 <span>Hidden Items ({hiddenTotal})</span>
+                <ChevronDown
+                  className="size-4 text-muted-foreground transition-transform group-open:rotate-180"
+                  aria-hidden="true"
+                />
               </summary>
               <form
                 onSubmit={(e) => {
@@ -620,7 +635,7 @@ export function ModerationWorkspace({
                         </span>
                       </div>
                       <p className="text-xs text-muted-foreground">
-                        By {post.authorName} · {formatDateTime(post.createdAt)}
+                        By {post.authorName} · {formatDateTime(post.createdAt, timeZone)}
                       </p>
                     </div>
                     <Button
@@ -658,7 +673,7 @@ export function ModerationWorkspace({
                         />
                       )}
                       <p className="text-xs text-muted-foreground">
-                        By {comment.authorName} · {formatDateTime(comment.createdAt)}
+                        By {comment.authorName} · {formatDateTime(comment.createdAt, timeZone)}
                       </p>
                     </div>
                     <Button
@@ -776,7 +791,7 @@ export function ModerationWorkspace({
                         </div>
                         <span className="text-xs text-muted-foreground">
                           Reported by {report.reporterName} ·{" "}
-                          {formatDateTime(report.createdAt)}
+                          {formatDateTime(report.createdAt, timeZone)}
                         </span>
                       </div>
                     </CardHeader>
@@ -790,6 +805,14 @@ export function ModerationWorkspace({
 
                       <div className="rounded-lg border p-3 text-sm">
                         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                          {report.targetSummary.authorName && (
+                            <UserAvatar
+                              userId={report.targetSummary.authorId}
+                              name={report.targetSummary.authorName}
+                              image={report.targetSummary.authorImage}
+                              size="xs"
+                            />
+                          )}
                           <span>
                             Target author:{" "}
                             <strong className="text-foreground">
@@ -1032,27 +1055,34 @@ export function ModerationWorkspace({
                 return (
                   <Card key={u.id}>
                     <CardContent className="flex flex-col gap-3 pt-4 sm:flex-row sm:items-center sm:justify-between">
-                      <div className="flex min-w-0 flex-col gap-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-medium">{u.name}</span>
-                          <span className="font-mono text-xs text-muted-foreground">
-                            ID: {u.id}
-                          </span>
-                          <Badge variant="secondary">{u.role}</Badge>
-                          {u.activelyBanned ? (
-                            <Badge variant="destructive">Banned</Badge>
-                          ) : u.banned ? (
-                            <Badge variant="outline">Ban expired</Badge>
-                          ) : null}
+                      <div className="flex min-w-0 items-center gap-3">
+                        <UserAvatar
+                          userId={u.id}
+                          name={u.name}
+                          image={u.image}
+                          size="md"
+                        />
+                        <div className="flex min-w-0 flex-col gap-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-medium">{u.name}</span>
+                            <Badge variant="secondary">
+                              {formatRoleLabel(u.role)}
+                            </Badge>
+                            {u.activelyBanned ? (
+                              <Badge variant="destructive">Banned</Badge>
+                            ) : u.banned ? (
+                              <Badge variant="outline">Ban expired</Badge>
+                            ) : null}
+                          </div>
+                          {u.activelyBanned && u.banReason && (
+                            <p className="text-xs text-destructive">
+                              Reason: {u.banReason}
+                              {u.banExpires
+                                ? ` · Until ${formatDateTime(u.banExpires, timeZone)}`
+                                : " · Permanent"}
+                            </p>
+                          )}
                         </div>
-                        {u.activelyBanned && u.banReason && (
-                          <p className="text-xs text-destructive">
-                            Reason: {u.banReason}
-                            {u.banExpires
-                              ? ` · Until ${formatDateTime(u.banExpires)}`
-                              : " · Permanent"}
-                          </p>
-                        )}
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
@@ -1166,14 +1196,19 @@ export function ModerationWorkspace({
                 <CardContent className="flex flex-col gap-1 pt-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant="secondary">{log.action}</Badge>
-                      <Badge variant="outline">{log.targetType}</Badge>
+                      <UserAvatar
+                        name={log.actorName ?? "Deleted moderator"}
+                        image={log.actorImage}
+                        size="xs"
+                      />
                       <span className="text-sm font-medium">
                         {log.actorName ?? "Deleted moderator"}
                       </span>
+                      <Badge variant="secondary">{log.action}</Badge>
+                      <Badge variant="outline">{log.targetType}</Badge>
                     </div>
                     <span className="text-xs text-muted-foreground">
-                      {formatDateTime(log.createdAt)}
+                      {formatDateTime(log.createdAt, timeZone)}
                     </span>
                   </div>
                   <p className="text-xs text-muted-foreground">

@@ -58,6 +58,12 @@ export const auth = betterAuth({
           const resolvedVisibility =
             u.phoneVisibility === "public" ? "public" : "private";
 
+          if (u.image !== undefined && u.image !== null) {
+            throw new APIError("BAD_REQUEST", {
+              message: "Invalid profile photo URL.",
+            });
+          }
+
           return {
             data: {
               ...u,
@@ -88,6 +94,12 @@ export const auth = betterAuth({
           ) {
             throw new APIError("BAD_REQUEST", {
               message: "Phone visibility must be public or private.",
+            });
+          }
+
+          if (u.image !== undefined && u.image !== null) {
+            throw new APIError("BAD_REQUEST", {
+              message: "Profile photos must be updated through account settings.",
             });
           }
 

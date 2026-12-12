@@ -1,9 +1,22 @@
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-const LOCAL_UPLOAD_ROOT = path.resolve(process.cwd(), ".uploads");
+export function getLocalUploadRoot(): string {
+  return path.resolve(
+    process.env.LOCAL_UPLOAD_DIR?.trim() || path.join(process.cwd(), ".uploads")
+  );
+}
+
+function hasLocalUploadConfigured(): boolean {
+  return Boolean(process.env.LOCAL_UPLOAD_DIR?.trim());
+}
 
 function isLoopbackHost(hostname: string): boolean {
   return (
@@ -61,9 +74,10 @@ function createR2Client(config: NonNullable<ReturnType<typeof getR2Config>>) {
 }
 
 function resolveLocalPath(storageKey: string): string {
+  const root = getLocalUploadRoot();
   const normalized = storageKey.replace(/^\/+/, "");
-  const resolved = path.resolve(LOCAL_UPLOAD_ROOT, normalized);
-  if (!resolved.startsWith(`${LOCAL_UPLOAD_ROOT}${path.sep}`)) {
+  const resolved = path.resolve(root, normalized);
+  if (!resolved.startsWith(`${root}${path.sep}`)) {
     throw new Error("Invalid storage key.");
   }
   return resolved;
@@ -112,7 +126,7 @@ export async function putMediaObject({
     return;
   }
 
-  if (process.env.NODE_ENV === "production") {
+  if (process.env.NODE_ENV === "production" && !hasLocalUploadConfigured()) {
     throw new Error("Media storage is not configured.");
   }
 
@@ -121,16 +135,36 @@ export async function putMediaObject({
   await writeFile(targetPath, body);
 }
 
+export function parseMediaDisposition(
+  requestUrl: string,
+  defaultDisposition: "inline" | "attachment" = "inline"
+): "inline" | "attachment" {
+  const param = new URL(requestUrl).searchParams.get("disposition");
+  if (param === "attachment") return "attachment";
+  if (param === "inline") return "inline";
+  return defaultDisposition;
+}
+
+export function buildContentDisposition(
+  type: "inline" | "attachment",
+  name: string
+): string {
+  const cleaned = name.replace(/[\u0000-\u001f\u007f"\\]/g, "_").trim() || "file";
+  const asciiFallback = cleaned.replace(/[^\x20-\x7e]/g, "_");
+  return `${type}; filename="${asciiFallback}"; filename*=UTF-8''${encodeURIComponent(cleaned)}`;
+}
+
 export async function getMediaSignedReadUrl({
   storageKey,
   mimeType,
   originalName,
-  kind,
+  disposition = "inline",
 }: {
   storageKey: string;
   mimeType: string;
   originalName: string;
-  kind: "image" | "pdf";
+  kind?: "image" | "pdf";
+  disposition?: "inline" | "attachment";
 }): Promise<string | null> {
   const r2 = getR2Config();
   if (!r2) {
@@ -138,16 +172,13 @@ export async function getMediaSignedReadUrl({
   }
 
   const client = createR2Client(r2);
-  const disposition =
-    kind === "pdf"
-      ? `attachment; filename="${originalName.replace(/"/g, "")}"`
-      : "inline";
+  const contentDisposition = buildContentDisposition(disposition, originalName);
 
   const command = new GetObjectCommand({
     Bucket: r2.bucket,
     Key: storageKey,
     ResponseContentType: mimeType,
-    ResponseContentDisposition: disposition,
+    ResponseContentDisposition: contentDisposition,
     ResponseCacheControl: "private, no-store",
   });
 
@@ -157,4 +188,37 @@ export async function getMediaSignedReadUrl({
 export async function readLocalMediaObject(storageKey: string): Promise<Buffer> {
   const targetPath = resolveLocalPath(storageKey);
   return readFile(targetPath);
+}
+
+export async function deleteMediaObject(storageKey: string): Promise<void> {
+  const r2 = getR2Config();
+  if (r2) {
+    const client = createR2Client(r2);
+    await client.send(
+      new DeleteObjectCommand({
+        Bucket: r2.bucket,
+        Key: storageKey,
+      })
+    );
+    return;
+  }
+
+  if (process.env.NODE_ENV === "production" && !hasLocalUploadConfigured()) {
+    return;
+  }
+
+  const targetPath = resolveLocalPath(storageKey);
+  try {
+    await unlink(targetPath);
+  } catch (err) {
+    if (
+      err &&
+      typeof err === "object" &&
+      "code" in err &&
+      err.code === "ENOENT"
+    ) {
+      return;
+    }
+    throw err;
+  }
 }

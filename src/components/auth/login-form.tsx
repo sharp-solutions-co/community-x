@@ -1,21 +1,12 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, LogIn } from "lucide-react";
+import { AlertCircle, Eye, EyeOff, LogIn } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import {
   Field,
   FieldDescription,
@@ -29,10 +20,10 @@ import { getSafeReturnPath } from "@/lib/url";
 import { loginSchema } from "@/modules/auth/schemas";
 
 export function LoginForm({ nextPath = null }: { nextPath?: string | null }) {
-  const router = useRouter();
   const queryClient = useQueryClient();
   const [phoneNumber, setPhoneNumber] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -68,10 +59,11 @@ export function LoginForm({ nextPath = null }: { nextPath?: string | null }) {
         return;
       }
 
+      setPassword("");
+      setPending(false);
       queryClient.clear();
       toast.success("Welcome back.");
-      router.push(getSafeReturnPath(nextPath) ?? "/account");
-      router.refresh();
+      window.location.replace(getSafeReturnPath(nextPath) ?? "/");
     } catch {
       setFormError("Unable to sign in right now. Please try again.");
       setPending(false);
@@ -79,16 +71,15 @@ export function LoginForm({ nextPath = null }: { nextPath?: string | null }) {
   }
 
   return (
-    <Card className="w-full max-w-md">
-      <CardHeader>
-        <CardTitle className="text-xl">Sign in</CardTitle>
-        <CardDescription>
+    <div className="flex w-full flex-col gap-6">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight">Sign in</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
           Enter your registered phone number and password.
-        </CardDescription>
-      </CardHeader>
+        </p>
+      </div>
 
-      <CardContent>
-        <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
+      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
           {formError && (
             <Alert variant="destructive">
               <AlertCircle />
@@ -136,28 +127,38 @@ export function LoginForm({ nextPath = null }: { nextPath?: string | null }) {
 
             <Field data-invalid={Boolean(fieldErrors.password)}>
               <FieldLabel htmlFor="login-password">Password</FieldLabel>
-              <Input
-                id="login-password"
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => {
-                  setPassword(e.target.value);
-                  if (fieldErrors.password) {
-                    setFieldErrors((prev) => ({ ...prev, password: "" }));
+              <div className="relative">
+                <Input
+                  id="login-password"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (fieldErrors.password) {
+                      setFieldErrors((prev) => ({ ...prev, password: "" }));
+                    }
+                    if (formError) {
+                      setFormError(null);
+                    }
+                  }}
+                  aria-invalid={Boolean(fieldErrors.password)}
+                  aria-describedby={
+                    fieldErrors.password ? "login-password-error" : undefined
                   }
-                  if (formError) {
-                    setFormError(null);
-                  }
-                }}
-                aria-invalid={Boolean(fieldErrors.password)}
-                aria-describedby={
-                  fieldErrors.password ? "login-password-error" : undefined
-                }
-                className="min-h-11 text-base sm:text-sm"
-                required
-              />
+                  className="min-h-11 pr-11 text-base sm:text-sm"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-0 top-0 inline-flex size-11 items-center justify-center rounded-r-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                </button>
+              </div>
               {fieldErrors.password && (
                 <FieldError id="login-password-error">
                   {fieldErrors.password}
@@ -166,14 +167,13 @@ export function LoginForm({ nextPath = null }: { nextPath?: string | null }) {
             </Field>
           </FieldGroup>
 
-          <Button type="submit" disabled={pending} className="min-h-11 w-full">
-            <LogIn data-icon="inline-start" />
-            {pending ? "Signing in..." : "Sign in"}
-          </Button>
-        </form>
-      </CardContent>
+        <Button type="submit" disabled={pending} className="min-h-11 w-full">
+          <LogIn data-icon="inline-start" />
+          {pending ? "Signing in..." : "Sign in"}
+        </Button>
+      </form>
 
-      <CardFooter className="justify-center border-t pt-4">
+      <div className="border-t pt-4 text-center">
         <p className="text-sm text-muted-foreground">
           New to Community X?{" "}
           <Link
@@ -187,7 +187,7 @@ export function LoginForm({ nextPath = null }: { nextPath?: string | null }) {
             Create an account
           </Link>
         </p>
-      </CardFooter>
-    </Card>
+      </div>
+    </div>
   );
 }

@@ -1,18 +1,11 @@
 "use client";
 
-import { AlertCircle, UserPlus } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { AlertCircle, Eye, EyeOff, UserPlus } from "lucide-react";
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import {
   Field,
   FieldContent,
@@ -31,6 +24,7 @@ import {
 const initialState: ActionState = {};
 
 export function RegisterForm({ nextPath = null }: { nextPath?: string | null }) {
+  const queryClient = useQueryClient();
   const [state, formAction, pending] = useActionState(
     registerWithPhoneAction,
     initialState
@@ -38,19 +32,26 @@ export function RegisterForm({ nextPath = null }: { nextPath?: string | null }) 
   const [name, setName] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [isPublicPhone, setIsPublicPhone] = useState(false);
 
-  return (
-    <Card className="w-full max-w-md">
-      <CardHeader>
-        <CardTitle className="text-xl">Create account</CardTitle>
-        <CardDescription>
-          One phone number per account. You control whether others can see it.
-        </CardDescription>
-      </CardHeader>
+  useEffect(() => {
+    if (state.redirectTo) {
+      queryClient.clear();
+      window.location.replace(state.redirectTo);
+    }
+  }, [state.redirectTo, queryClient]);
 
-      <CardContent>
-        <form action={formAction} noValidate className="flex flex-col gap-5">
+  return (
+    <div className="flex w-full flex-col gap-6">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight">Create account</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          One phone number per account. You control whether others can see it.
+        </p>
+      </div>
+
+      <form action={formAction} noValidate className="flex flex-col gap-5">
           {state.error && (
             <Alert variant="destructive">
               <AlertCircle />
@@ -125,20 +126,30 @@ export function RegisterForm({ nextPath = null }: { nextPath?: string | null }) 
 
             <Field data-invalid={Boolean(state.fieldErrors?.password)}>
               <FieldLabel htmlFor="register-password">Password</FieldLabel>
-              <Input
-                id="register-password"
-                name="password"
-                type="password"
-                autoComplete="new-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                aria-invalid={Boolean(state.fieldErrors?.password)}
-                aria-describedby={
-                  state.fieldErrors?.password ? "register-password-error" : undefined
-                }
-                className="min-h-11 text-base sm:text-sm"
-                required
-              />
+              <div className="relative">
+                <Input
+                  id="register-password"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="new-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  aria-invalid={Boolean(state.fieldErrors?.password)}
+                  aria-describedby={
+                    state.fieldErrors?.password ? "register-password-error" : undefined
+                  }
+                  className="min-h-11 pr-11 text-base sm:text-sm"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-0 top-0 inline-flex size-11 items-center justify-center rounded-r-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                </button>
+              </div>
               <FieldDescription>Minimum 8 characters.</FieldDescription>
               {state.fieldErrors?.password && (
                 <FieldError id="register-password-error">
@@ -147,7 +158,7 @@ export function RegisterForm({ nextPath = null }: { nextPath?: string | null }) 
               )}
             </Field>
 
-            <Field orientation="horizontal" className="rounded-lg border p-3.5">
+            <Field orientation="horizontal" className="pt-1">
               <FieldContent>
                 <FieldLabel htmlFor="register-phone-visibility">
                   Make phone number public
@@ -166,14 +177,13 @@ export function RegisterForm({ nextPath = null }: { nextPath?: string | null }) 
             </Field>
           </FieldGroup>
 
-          <Button type="submit" disabled={pending} className="min-h-11 w-full">
-            <UserPlus data-icon="inline-start" />
-            {pending ? "Creating account..." : "Create account"}
-          </Button>
-        </form>
-      </CardContent>
+        <Button type="submit" disabled={pending} className="min-h-11 w-full">
+          <UserPlus data-icon="inline-start" />
+          {pending ? "Creating account..." : "Create account"}
+        </Button>
+      </form>
 
-      <CardFooter className="justify-center border-t pt-4">
+      <div className="border-t pt-4 text-center">
         <p className="text-sm text-muted-foreground">
           Already have an account?{" "}
           <Link
@@ -187,7 +197,7 @@ export function RegisterForm({ nextPath = null }: { nextPath?: string | null }) 
             Sign in
           </Link>
         </p>
-      </CardFooter>
-    </Card>
+      </div>
+    </div>
   );
 }

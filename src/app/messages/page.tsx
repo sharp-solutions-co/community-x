@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -48,18 +49,22 @@ async function MessagesContent({
   );
 }
 
+export const metadata: Metadata = {
+  title: "Messages",
+};
+
 export default function MessagesPage({
   searchParams,
 }: {
   searchParams: Promise<{ c?: string; to?: string }>;
 }) {
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 py-6">
+    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-2 py-2 sm:px-6 sm:py-6">
       <Suspense
         fallback={
           <div className="grid grid-cols-1 gap-4 md:grid-cols-[320px_1fr]">
-            <Skeleton className="h-[65dvh] w-full rounded-xl" />
-            <Skeleton className="h-[65dvh] w-full rounded-xl" />
+            <Skeleton className="h-[calc(100dvh-9rem)] w-full rounded-lg lg:h-[calc(100dvh-6.5rem)]" />
+            <Skeleton className="hidden h-[calc(100dvh-9rem)] w-full rounded-lg md:block lg:h-[calc(100dvh-6.5rem)]" />
           </div>
         }
       >

@@ -68,15 +68,18 @@ async function PostDetailContent({
       <CommentsSection
         postId={post.id}
         initialPage={initialComments}
+        initialTotalCount={post.commentCount}
         currentUserId={viewerId}
         canModerate={canPublishOfficialPost(viewerRole)}
         canComment={canInteract}
         disabledReason={
-          !isPublished
-            ? "Comments are disabled while this post is not published."
-            : !post.author.isActive
-              ? "Comments are disabled while this post's author is suspended."
-              : undefined
+          viewerBanned
+            ? "Your account is currently suspended from commenting."
+            : !isPublished
+              ? "Comments are disabled while this post is not published."
+              : !post.author.isActive
+                ? "Comments are disabled while this post's author is suspended."
+                : undefined
         }
       />
     </div>

@@ -28,6 +28,7 @@ export const userRoleEnum = pgEnum("user_role", [
 ]);
 
 export const postTypeEnum = pgEnum("post_type", [
+  "general",
   "job",
   "event",
   "news",
@@ -211,7 +212,7 @@ export const posts = pgTable(
     index("posts_main_feed_idx")
       .on(t.createdAt.desc(), t.id.desc())
       .where(
-        sql`${t.status} = 'published' AND ${t.deletedAt} IS NULL AND ${t.type} IN ('job', 'event', 'news', 'matrimonial')`
+        sql`${t.status} = 'published' AND ${t.deletedAt} IS NULL AND ${t.type} IN ('general', 'job', 'event', 'news', 'matrimonial')`
       ),
     index("posts_type_feed_idx")
       .on(t.type, t.createdAt.desc(), t.id.desc())

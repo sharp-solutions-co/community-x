@@ -21,6 +21,7 @@ export interface PendingPostItem {
   createdAt: string;
   authorId: string;
   authorName: string;
+  authorImage: string | null;
   authorRole: string;
 }
 
@@ -33,6 +34,7 @@ export interface PendingCommentItem {
   createdAt: string;
   authorId: string;
   authorName: string;
+  authorImage: string | null;
   authorRole: string;
 }
 
@@ -55,6 +57,7 @@ export interface OpenReportItem {
     isDeleted: boolean;
     authorId: string | null;
     authorName: string | null;
+    authorImage: string | null;
     authorRole: string | null;
     authorBanned: boolean;
   };
@@ -63,6 +66,7 @@ export interface OpenReportItem {
 export interface ModerationUserItem {
   id: string;
   name: string;
+  image: string | null;
   role: string;
   banned: boolean;
   activelyBanned: boolean;
@@ -81,6 +85,7 @@ export interface ModerationAuditItem {
   metadata: Record<string, unknown>;
   createdAt: string;
   actorName: string | null;
+  actorImage: string | null;
   actorRole: string | null;
 }
 
@@ -180,6 +185,7 @@ export async function getModerationQueues({
         createdAt: posts.createdAt,
         authorId: posts.authorId,
         authorName: user.name,
+        authorImage: user.image,
         authorRole: user.role,
       })
       .from(posts)
@@ -197,6 +203,7 @@ export async function getModerationQueues({
         createdAt: comments.createdAt,
         authorId: comments.authorId,
         authorName: user.name,
+        authorImage: user.image,
         authorRole: user.role,
       })
       .from(comments)
@@ -214,6 +221,7 @@ export async function getModerationQueues({
         createdAt: posts.createdAt,
         authorId: posts.authorId,
         authorName: user.name,
+        authorImage: user.image,
         authorRole: user.role,
       })
       .from(posts)
@@ -232,6 +240,7 @@ export async function getModerationQueues({
         createdAt: comments.createdAt,
         authorId: comments.authorId,
         authorName: user.name,
+        authorImage: user.image,
         authorRole: user.role,
       })
       .from(comments)
@@ -267,6 +276,7 @@ export async function getModerationQueues({
       createdAt: r.createdAt.toISOString(),
       authorId: r.authorId,
       authorName: r.authorName,
+      authorImage: r.authorImage,
       authorRole: r.authorRole,
     })),
     hiddenPosts: hiddenPostRows.map((r) => ({
@@ -283,6 +293,7 @@ export async function getModerationQueues({
       createdAt: r.createdAt.toISOString(),
       authorId: r.authorId,
       authorName: r.authorName,
+      authorImage: r.authorImage,
       authorRole: r.authorRole,
     })),
     hiddenPostsTotal: hiddenPostCountRes[0]?.count ?? 0,
@@ -353,6 +364,7 @@ export async function getOpenReportsQueue({
             deletedAt: posts.deletedAt,
             authorId: posts.authorId,
             authorName: user.name,
+            authorImage: user.image,
             authorRole: user.role,
             authorBanned: user.banned,
             authorBanExpires: user.banExpires,
@@ -372,6 +384,7 @@ export async function getOpenReportsQueue({
             deletedAt: comments.deletedAt,
             authorId: comments.authorId,
             authorName: user.name,
+            authorImage: user.image,
             authorRole: user.role,
             authorBanned: user.banned,
             authorBanExpires: user.banExpires,
@@ -385,6 +398,7 @@ export async function getOpenReportsQueue({
           .select({
             id: user.id,
             name: user.name,
+            image: user.image,
             role: user.role,
             banned: user.banned,
             banExpires: user.banExpires,
@@ -417,6 +431,7 @@ export async function getOpenReportsQueue({
             deletedAt: messages.deletedAt,
             senderId: messages.senderId,
             senderName: user.name,
+            senderImage: user.image,
             senderRole: user.role,
             senderBanned: user.banned,
             senderBanExpires: user.banExpires,
@@ -455,6 +470,7 @@ export async function getOpenReportsQueue({
           isDeleted: !target || Boolean(target.deletedAt),
           authorId: target?.authorId ?? null,
           authorName: target?.authorName ?? null,
+          authorImage: target?.authorImage ?? null,
           authorRole: target?.authorRole ?? null,
           authorBanned: target
             ? isActivelyBanned({
@@ -483,6 +499,7 @@ export async function getOpenReportsQueue({
           isDeleted: !target || Boolean(target.deletedAt),
           authorId: target?.authorId ?? null,
           authorName: target?.authorName ?? null,
+          authorImage: target?.authorImage ?? null,
           authorRole: target?.authorRole ?? null,
           authorBanned: target
             ? isActivelyBanned({
@@ -509,6 +526,7 @@ export async function getOpenReportsQueue({
           isDeleted: !target || Boolean(target.deletedAt),
           authorId: target?.senderId ?? null,
           authorName: target?.senderName ?? null,
+          authorImage: target?.senderImage ?? null,
           authorRole: target?.senderRole ?? null,
           authorBanned: target
             ? isActivelyBanned({
@@ -534,6 +552,7 @@ export async function getOpenReportsQueue({
         isDeleted: false,
         authorId: target?.id ?? r.targetId,
         authorName: target?.name ?? "Unknown user",
+        authorImage: target?.image ?? null,
         authorRole: target?.role ?? null,
         authorBanned: target
           ? isActivelyBanned({
@@ -584,6 +603,7 @@ export async function getModerationUsers(
     const result = await db.execute<{
       id: string;
       name: string;
+      image: string | null;
       role: string;
       banned: boolean | null;
       ban_reason: string | null;
@@ -616,6 +636,7 @@ export async function getModerationUsers(
       SELECT
         u.id,
         u.name,
+        u.image,
         u.role,
         u.banned,
         u.ban_reason,
@@ -645,6 +666,7 @@ export async function getModerationUsers(
     return result.rows.map((u) => ({
       id: u.id,
       name: u.name,
+      image: u.image,
       role: u.role,
       banned: Boolean(u.banned),
       activelyBanned: isActivelyBanned({
@@ -680,6 +702,7 @@ export async function getModerationUsers(
     .select({
       id: user.id,
       name: user.name,
+      image: user.image,
       role: user.role,
       banned: user.banned,
       banReason: user.banReason,
@@ -706,6 +729,7 @@ export async function getModerationUsers(
   return rows.map((u) => ({
     id: u.id,
     name: u.name,
+    image: u.image,
     role: u.role,
     banned: Boolean(u.banned),
     activelyBanned: isActivelyBanned({
@@ -741,6 +765,7 @@ export async function getModerationAuditLogs({
         metadata: moderationLogs.metadata,
         createdAt: moderationLogs.createdAt,
         actorName: user.name,
+        actorImage: user.image,
         actorRole: user.role,
       })
       .from(moderationLogs)

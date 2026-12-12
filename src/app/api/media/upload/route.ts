@@ -97,10 +97,17 @@ export async function POST(request: Request) {
   }
 
   const scopeRaw = formData.get("scope");
-  const scope = scopeRaw === "comment" ? "comment" : scopeRaw === "post" ? "post" : null;
+  const scope =
+    scopeRaw === "comment"
+      ? "comment"
+      : scopeRaw === "post"
+        ? "post"
+        : scopeRaw === "avatar"
+          ? "avatar"
+          : null;
   if (!scope) {
     return NextResponse.json(
-      { error: "Upload scope must be post or comment." },
+      { error: "Upload scope must be post, comment, or avatar." },
       { status: 400 }
     );
   }
@@ -136,7 +143,9 @@ export async function POST(request: Request) {
         error:
           scope === "comment"
             ? "Comments only allow JPEG, PNG, or WebP images."
-            : "Only JPEG, PNG, WebP images and PDF documents are allowed. Videos are not permitted.",
+            : scope === "avatar"
+              ? "Profile photos only allow JPEG, PNG, or WebP images."
+              : "Only JPEG, PNG, WebP images and PDF documents are allowed. Videos are not permitted.",
       },
       { status: 415 }
     );
@@ -162,40 +171,63 @@ export async function POST(request: Request) {
 
   if (isImage) {
     try {
-      const pipeline = sharp(rawBuffer, {
+      const basePipeline = sharp(rawBuffer, {
         limitInputPixels: MAX_INPUT_PIXELS,
         failOn: "error",
-      })
-        .rotate()
-        .resize({
-          width: 1600,
-          height: 1600,
-          fit: "inside",
-          withoutEnlargement: true,
-        });
+      }).rotate();
 
       const encoded =
-        detected.mime === "image/png"
-          ? await pipeline
-              .png({ compressionLevel: 9 })
+        scope === "avatar"
+          ? await basePipeline
+              .resize({
+                width: 256,
+                height: 256,
+                fit: "cover",
+                position: "attention",
+              })
+              .webp({ quality: 84 })
               .toBuffer({ resolveWithObject: true })
-          : detected.mime === "image/webp"
-            ? await pipeline
-                .webp({ quality: 82 })
+          : detected.mime === "image/png"
+            ? await basePipeline
+                .resize({
+                  width: 1600,
+                  height: 1600,
+                  fit: "inside",
+                  withoutEnlargement: true,
+                })
+                .png({ compressionLevel: 9 })
                 .toBuffer({ resolveWithObject: true })
-            : await pipeline
-                .jpeg({ quality: 85, mozjpeg: true })
-                .toBuffer({ resolveWithObject: true });
+            : detected.mime === "image/webp"
+              ? await basePipeline
+                  .resize({
+                    width: 1600,
+                    height: 1600,
+                    fit: "inside",
+                    withoutEnlargement: true,
+                  })
+                  .webp({ quality: 82 })
+                  .toBuffer({ resolveWithObject: true })
+              : await basePipeline
+                  .resize({
+                    width: 1600,
+                    height: 1600,
+                    fit: "inside",
+                    withoutEnlargement: true,
+                  })
+                  .jpeg({ quality: 85, mozjpeg: true })
+                  .toBuffer({ resolveWithObject: true });
 
       finalBuffer = encoded.data;
       width = encoded.info.width;
       height = encoded.info.height;
       finalMime =
-        detected.mime === "image/png"
-          ? "image/png"
-          : detected.mime === "image/webp"
-            ? "image/webp"
-            : "image/jpeg";
+        scope === "avatar"
+          ? "image/webp"
+          : detected.mime === "image/png"
+            ? "image/png"
+            : detected.mime === "image/webp"
+              ? "image/webp"
+              : "image/jpeg";
       ext =
         finalMime === "image/png"
           ? "png"
@@ -212,7 +244,8 @@ export async function POST(request: Request) {
 
   const kind: "image" | "pdf" = isPdf ? "pdf" : "image";
   const originalName = sanitizeFilename(file.name, ext);
-  const storageKey = `media/${scope}/${session.user.id}/${crypto.randomUUID()}.${ext}`;
+  const scopeFolder = scope === "avatar" ? "avatars" : scope;
+  const storageKey = `media/${scopeFolder}/${session.user.id}/${crypto.randomUUID()}.${ext}`;
 
   try {
     await putMediaObject({

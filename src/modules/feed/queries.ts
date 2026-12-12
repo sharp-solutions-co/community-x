@@ -1,4 +1,15 @@
-import { and, asc, count, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  ilike,
+  inArray,
+  isNull,
+  or,
+  sql,
+} from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import {
@@ -44,6 +55,7 @@ export type FeedPostDTO = {
   author: {
     id: string;
     name: string;
+    image: string | null;
     role: string;
     phoneNumber: string | null;
     isActive: boolean;
@@ -111,6 +123,7 @@ export type CommentDTO = {
   author: {
     id: string;
     name: string;
+    image: string | null;
     role: string;
   };
 };
@@ -128,6 +141,7 @@ export type LifeEventSidebarItem = {
   familyName: string | null;
   eventDate: string;
   location: string | null;
+  thumbnailUrl: string | null;
 };
 
 export function encodeCursor(createdAt: Date, id: string): string {
@@ -175,6 +189,7 @@ type RawJoinedPostRow = {
   author: {
     id: string;
     name: string;
+    image: string | null;
     role: string;
     phoneNumber: string;
     phoneVisibility: "public" | "private";
@@ -312,6 +327,13 @@ async function enrichFeedPosts(
     author: {
       id: row.author.id,
       name: row.author.name,
+      image:
+        !(
+          Boolean(row.author.banned) &&
+          (!row.author.banExpires || row.author.banExpires > now)
+        )
+          ? row.author.image
+          : null,
       role: row.author.role,
       phoneNumber: canViewPhone(
         viewerId,
@@ -361,17 +383,20 @@ async function enrichFeedPosts(
 
 export async function getFeedPage({
   filter = "all",
+  q,
   cursor,
   limit = 15,
   viewerId,
 }: {
   filter?: FeedFilter;
+  q?: string | null;
   cursor?: string | null;
   limit?: number;
   viewerId?: string | null;
 }): Promise<FeedPageResult> {
   const safeLimit = Math.min(Math.max(Math.trunc(limit), 1), 30);
   const decodedCursor = decodeCursor(cursor);
+  const trimmedQ = (q ?? "").replace(/\0/g, "").trim().slice(0, 80);
 
   const conditions = [
     eq(posts.status, "published"),
@@ -380,9 +405,30 @@ export async function getFeedPage({
   ];
 
   if (filter === "all") {
-    conditions.push(inArray(posts.type, ["job", "event", "news", "matrimonial"]));
+    conditions.push(
+      inArray(posts.type, ["general", "job", "event", "news", "matrimonial"])
+    );
   } else {
     conditions.push(eq(posts.type, filter));
+  }
+
+  if (trimmedQ.length >= 2) {
+    const escaped = trimmedQ.replace(/[%_\\]/g, "\\$&");
+    const pattern = `%${escaped}%`;
+    const searchCond = or(
+      ilike(posts.title, pattern),
+      ilike(posts.body, pattern),
+      ilike(user.name, pattern),
+      ilike(jobPosts.companyOrPerson, pattern),
+      ilike(jobPosts.location, pattern),
+      ilike(eventNewsPosts.venue, pattern),
+      ilike(matrimonialPosts.city, pattern),
+      ilike(matrimonialPosts.education, pattern),
+      ilike(matrimonialPosts.occupation, pattern)
+    );
+    if (searchCond) {
+      conditions.push(searchCond);
+    }
   }
 
   if (decodedCursor) {
@@ -405,6 +451,7 @@ export async function getFeedPage({
       author: {
         id: user.id,
         name: user.name,
+        image: user.image,
         role: user.role,
         phoneNumber: user.phoneNumber,
         phoneVisibility: user.phoneVisibility,
@@ -506,12 +553,46 @@ export async function getLifeEventsSidebar(): Promise<{
     }));
   };
 
-  const [newborns, obituaries] = await Promise.all([
+  const [newbornsRaw, obituariesRaw] = await Promise.all([
     fetchByType("newborn"),
     fetchByType("obituary"),
   ]);
 
-  return { newborns, obituaries };
+  const allIds = [...newbornsRaw, ...obituariesRaw].map((item) => item.id);
+  const thumbByPost = new Map<string, string>();
+
+  if (allIds.length > 0) {
+    const thumbRows = await db
+      .select({
+        id: postAttachments.id,
+        postId: postAttachments.postId,
+      })
+      .from(postAttachments)
+      .where(
+        and(
+          inArray(postAttachments.postId, allIds),
+          eq(postAttachments.kind, "image")
+        )
+      )
+      .orderBy(asc(postAttachments.sortOrder), asc(postAttachments.createdAt));
+
+    for (const row of thumbRows) {
+      if (!thumbByPost.has(row.postId)) {
+        thumbByPost.set(row.postId, `/api/media/attachments/${row.id}`);
+      }
+    }
+  }
+
+  return {
+    newborns: newbornsRaw.map((item) => ({
+      ...item,
+      thumbnailUrl: thumbByPost.get(item.id) ?? null,
+    })),
+    obituaries: obituariesRaw.map((item) => ({
+      ...item,
+      thumbnailUrl: thumbByPost.get(item.id) ?? null,
+    })),
+  };
 }
 
 export async function getPostById(
@@ -546,6 +627,7 @@ export async function getPostById(
       author: {
         id: user.id,
         name: user.name,
+        image: user.image,
         role: user.role,
         phoneNumber: user.phoneNumber,
         phoneVisibility: user.phoneVisibility,
@@ -684,6 +766,7 @@ export async function getPostComments({
       createdAt: comments.createdAt,
       authorId: user.id,
       authorName: user.name,
+      authorImage: user.image,
       authorRole: user.role,
     })
     .from(comments)
@@ -712,6 +795,7 @@ export async function getPostComments({
       author: {
         id: row.authorId,
         name: row.authorName,
+        image: row.authorImage,
         role: row.authorRole,
       },
     })),

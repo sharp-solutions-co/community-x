@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { Loader2, Sparkles } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { useFeedSearch } from "@/components/feed/feed-controls";
 import { Button } from "@/components/ui/button";
@@ -26,10 +26,12 @@ export function FeedList({
   initialPage,
   initialFilter = "all",
   viewerId,
+  mobileAfterPostSlot,
 }: {
   initialPage: FeedPageResult;
   initialFilter?: FeedFilter;
   viewerId?: string | null;
+  mobileAfterPostSlot?: React.ReactNode;
 }) {
   const [filter, setFilter] = useState<FeedFilter>(initialFilter);
   const { effectiveQuery, clearSearch } = useFeedSearch();
@@ -100,14 +102,11 @@ export function FeedList({
   const posts = query.data?.pages.flatMap((page) => page.items) ?? [];
 
   return (
-    <div className="flex flex-col gap-2.5 sm:gap-3">
+    <div className="flex flex-col gap-0 sm:gap-3">
       <div
         role="group"
         aria-label="Filter posts by category"
-        className={cn(
-          feedSurface,
-          "flex items-stretch overflow-x-auto overflow-y-hidden px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:px-2"
-        )}
+        className="flex items-stretch overflow-x-auto overflow-y-hidden border-b border-border bg-card px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:rounded-lg sm:border sm:px-2"
       >
         {filterOptions.map((option) => {
           const active = filter === option.value;
@@ -131,12 +130,12 @@ export function FeedList({
       </div>
 
       {query.isPending ? (
-        <div className="flex flex-col gap-2.5 sm:gap-3">
-          <div className={cn(feedSurface, "flex flex-col gap-3 p-4")}>
+        <div className="flex flex-col gap-0 sm:gap-3">
+          <div className={cn(feedSurface, "flex flex-col gap-3 border-t-0 p-4 sm:border-t")}>
             <Skeleton className="h-5 w-40" />
             <Skeleton className="h-20 w-full rounded-md" />
           </div>
-          <div className={cn(feedSurface, "flex flex-col gap-3 p-4")}>
+          <div className={cn(feedSurface, "flex flex-col gap-3 border-t-0 p-4 sm:border-t")}>
             <Skeleton className="h-5 w-48" />
             <Skeleton className="h-24 w-full rounded-md" />
           </div>
@@ -145,7 +144,7 @@ export function FeedList({
         <div
           className={cn(
             feedSurface,
-            "flex flex-col items-center gap-3 p-6 text-center"
+            "flex flex-col items-center gap-3 border-t-0 p-6 text-center sm:border-t"
           )}
         >
           <p className="text-sm text-muted-foreground">
@@ -160,42 +159,47 @@ export function FeedList({
           </Button>
         </div>
       ) : posts.length === 0 ? (
-        <div className={cn(feedSurface, "p-6")}>
-          <EmptyState
-            icon={<Sparkles />}
-            title={
-              effectiveQuery.length >= 2
-                ? "No matching posts"
-                : "No posts here yet"
-            }
-            description={
-              effectiveQuery.length >= 2
-                ? "Try a different keyword or clear the search filter."
-                : "Posts published by community members will appear here."
-            }
-            action={
-              effectiveQuery.length >= 2 ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={clearSearch}
-                  className="min-h-11 rounded-md"
-                >
-                  Clear search
-                </Button>
-              ) : undefined
-            }
-          />
-        </div>
-      ) : (
-        <div className="flex flex-col gap-2.5 sm:gap-3">
-          {posts.map((post) => (
-            <PostCard
-              key={post.id}
-              post={post}
-              compact
-              currentUserId={viewerId}
+        <>
+          <div className={cn(feedSurface, "border-t-0 p-6 sm:border-t")}>
+            <EmptyState
+              icon={<Sparkles />}
+              title={
+                effectiveQuery.length >= 2
+                  ? "No matching posts"
+                  : "No posts here yet"
+              }
+              description={
+                effectiveQuery.length >= 2
+                  ? "Try a different keyword or clear the search filter."
+                  : "Posts published by community members will appear here."
+              }
+              action={
+                effectiveQuery.length >= 2 ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={clearSearch}
+                    className="min-h-11 rounded-md"
+                  >
+                    Clear search
+                  </Button>
+                ) : undefined
+              }
             />
+          </div>
+          {mobileAfterPostSlot}
+        </>
+      ) : (
+        <div className="flex flex-col gap-0 sm:gap-3 [&>article]:border-t-0 sm:[&>article]:border-t">
+          {posts.map((post, idx) => (
+            <Fragment key={post.id}>
+              <PostCard
+                post={post}
+                compact
+                currentUserId={viewerId}
+              />
+              {idx === 0 && mobileAfterPostSlot}
+            </Fragment>
           ))}
         </div>
       )}

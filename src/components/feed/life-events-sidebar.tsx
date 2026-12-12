@@ -1,17 +1,6 @@
-"use client";
-
 import { Baby, Flower2 } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
 import { railSurface } from "@/lib/surface";
 import { cn } from "@/lib/utils";
 import type { LifeEventSidebarItem } from "@/modules/feed/queries";
@@ -71,12 +60,10 @@ function PulseSection({
   title,
   accentClass,
   items,
-  onNavigate,
 }: {
   title: string;
   accentClass: string;
   items: LifeEventSidebarItem[];
-  onNavigate?: () => void;
 }) {
   if (items.length === 0) return null;
 
@@ -96,10 +83,9 @@ function PulseSection({
             <li key={item.id}>
               <Link
                 href={`/posts/${item.id}`}
-                onClick={onNavigate}
-                className="-mx-2 flex min-h-14 items-center gap-3 rounded-md px-2 py-1.5 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="-mx-2 flex min-h-12 items-center gap-2.5 rounded-md px-2 py-1 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <LifeEventThumbnail item={item} sizeClass="size-11" />
+                <LifeEventThumbnail item={item} sizeClass="size-10" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold text-foreground">
                     {item.honoreeName}
@@ -117,38 +103,6 @@ function PulseSection({
   );
 }
 
-function LifeEventsSections({
-  newborns,
-  obituaries,
-  onNavigate,
-}: {
-  newborns: LifeEventSidebarItem[];
-  obituaries: LifeEventSidebarItem[];
-  onNavigate?: () => void;
-}) {
-  return (
-    <>
-      <PulseSection
-        title="New arrivals"
-        accentClass="text-primary"
-        items={newborns}
-        onNavigate={onNavigate}
-      />
-
-      {newborns.length > 0 && obituaries.length > 0 && (
-        <hr className="border-border" />
-      )}
-
-      <PulseSection
-        title="In memoriam"
-        accentClass="text-muted-foreground"
-        items={obituaries}
-        onNavigate={onNavigate}
-      />
-    </>
-  );
-}
-
 export function LifeEventsSidebar({
   newborns,
   obituaries,
@@ -161,61 +115,29 @@ export function LifeEventsSidebar({
   return (
     <aside
       aria-label="Community pulse"
-      className="hidden xl:sticky xl:top-20 xl:block"
+      className="hidden xl:sticky xl:top-20 xl:block xl:max-h-[calc(100dvh-6.5rem)] xl:overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
-      <section className={cn(railSurface, "flex flex-col gap-3.5 p-4")}>
+      <section className={cn(railSurface, "flex flex-col gap-3 p-4")}>
         <h2 className="font-heading text-[15px] font-semibold text-foreground">
           Community pulse
         </h2>
-        <LifeEventsSections newborns={newborns} obituaries={obituaries} />
+
+        <PulseSection
+          title="New arrivals"
+          accentClass="text-primary"
+          items={newborns}
+        />
+
+        {newborns.length > 0 && obituaries.length > 0 && (
+          <hr className="border-border" />
+        )}
+
+        <PulseSection
+          title="In memoriam"
+          accentClass="text-muted-foreground"
+          items={obituaries}
+        />
       </section>
     </aside>
-  );
-}
-
-export function LifeEventsSheetTrigger({
-  newborns,
-  obituaries,
-}: {
-  newborns: LifeEventSidebarItem[];
-  obituaries: LifeEventSidebarItem[];
-}) {
-  const [open, setOpen] = useState(false);
-  const totalCount = newborns.length + obituaries.length;
-  if (totalCount === 0) return null;
-
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger
-        render={
-          <button
-            type="button"
-            className="flex min-h-11 w-full items-center justify-center gap-2 px-3 text-xs font-semibold text-foreground transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring xl:hidden"
-          >
-            <Baby className="size-4 shrink-0 text-primary" aria-hidden="true" />
-            <span className="truncate">Community pulse</span>
-            <span className="inline-flex min-w-5 shrink-0 items-center justify-center rounded-full bg-muted px-1.5 text-[11px] font-semibold text-muted-foreground tabular-nums">
-              {totalCount}
-            </span>
-          </button>
-        }
-      />
-
-      <DialogContent className="max-h-[85dvh] gap-3 overflow-hidden sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Community pulse</DialogTitle>
-          <DialogDescription>
-            Newborns and in memoriam announcements.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="flex max-h-[65dvh] flex-col gap-3.5 overflow-y-auto px-1">
-          <LifeEventsSections
-            newborns={newborns}
-            obituaries={obituaries}
-            onNavigate={() => setOpen(false)}
-          />
-        </div>
-      </DialogContent>
-    </Dialog>
   );
 }

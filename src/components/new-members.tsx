@@ -2,18 +2,10 @@
 
 import { MessageCircle, Users } from "lucide-react";
 import Link from "next/link";
-import { useState, useSyncExternalStore } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { useSyncExternalStore } from "react";
 import { UserAvatar } from "@/components/user-avatar";
 import { formatRelativeTime } from "@/lib/post-theme";
-import { railSurface } from "@/lib/surface";
+import { feedSurface, railSurface } from "@/lib/surface";
 import { cn } from "@/lib/utils";
 import type { NewMemberItem } from "@/modules/feed/queries";
 
@@ -31,12 +23,10 @@ function NewMembersList({
   members,
   viewerId,
   isBanned,
-  onNavigate,
 }: {
   members: NewMemberItem[];
   viewerId: string | null;
   isBanned: boolean;
-  onNavigate?: () => void;
 }) {
   const mounted = useSyncExternalStore(
     emptySubscribe,
@@ -77,7 +67,6 @@ function NewMembersList({
           <li key={member.id}>
             <Link
               href={buildWelcomeHref(member.id, viewerId)}
-              onClick={onNavigate}
               aria-label={`Welcome ${member.name} via message`}
               className="-mx-2 flex min-h-12 items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
@@ -141,7 +130,7 @@ export function NewMembersRail({
   );
 }
 
-export function NewMembersSheetTrigger({
+export function NewMembersFeedCard({
   members,
   viewerId,
   isBanned,
@@ -150,42 +139,35 @@ export function NewMembersSheetTrigger({
   viewerId: string | null;
   isBanned: boolean;
 }) {
-  const [open, setOpen] = useState(false);
   if (members.length === 0) return null;
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger
-        render={
-          <button
-            type="button"
-            className="flex min-h-11 w-full items-center justify-center gap-2 px-3 text-xs font-semibold text-foreground transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden"
-          >
-            <Users className="size-4 shrink-0 text-primary" aria-hidden="true" />
-            <span className="truncate">New members</span>
-            <span className="inline-flex min-w-5 shrink-0 items-center justify-center rounded-full bg-muted px-1.5 text-[11px] font-semibold text-muted-foreground tabular-nums">
-              {members.length}
-            </span>
-          </button>
-        }
-      />
-
-      <DialogContent className="max-h-[85dvh] gap-3 overflow-hidden sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>New members</DialogTitle>
-          <DialogDescription>
-            Say hello and welcome neighbors who recently joined.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="max-h-[65dvh] overflow-y-auto px-1">
-          <NewMembersList
-            members={members}
-            viewerId={viewerId}
-            isBanned={isBanned}
-            onNavigate={() => setOpen(false)}
-          />
+    <section
+      aria-label="New community members"
+      className={cn(
+        feedSurface,
+        "flex flex-col gap-3 border-t-0 p-4 sm:border-t sm:p-5 lg:hidden"
+      )}
+    >
+      <div className="flex items-center gap-2.5">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground">
+          <Users className="size-4" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <h2 className="font-heading text-[15px] font-semibold text-foreground">
+            New members joined
+          </h2>
+          <p className="text-xs text-muted-foreground">
+            Say hello and welcome neighbors to the community
+          </p>
         </div>
-      </DialogContent>
-    </Dialog>
+      </div>
+
+      <NewMembersList
+        members={members}
+        viewerId={viewerId}
+        isBanned={isBanned}
+      />
+    </section>
   );
 }

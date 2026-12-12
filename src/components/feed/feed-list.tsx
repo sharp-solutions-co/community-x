@@ -187,7 +187,6 @@ export function FeedList({
               }
             />
           </div>
-          {mobileAfterPostSlot}
         </>
       ) : (
         <div className="flex flex-col gap-0 sm:gap-3 [&>article]:border-t-0 sm:[&>article]:border-t">
@@ -198,7 +197,7 @@ export function FeedList({
                 compact
                 currentUserId={viewerId}
               />
-              {idx === 0 && mobileAfterPostSlot}
+              {idx === 0 && filter === "all" && mobileAfterPostSlot}
             </Fragment>
           ))}
         </div>

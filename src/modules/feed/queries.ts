@@ -412,11 +412,7 @@ export async function getFeedPage({
     activeAuthorCondition,
   ];
 
-  if (filter === "all") {
-    conditions.push(
-      inArray(posts.type, ["general", "job", "event", "news", "matrimonial"])
-    );
-  } else {
+  if (filter !== "all") {
     conditions.push(eq(posts.type, filter));
   }
 
@@ -432,7 +428,10 @@ export async function getFeedPage({
       ilike(eventNewsPosts.venue, pattern),
       ilike(matrimonialPosts.city, pattern),
       ilike(matrimonialPosts.education, pattern),
-      ilike(matrimonialPosts.occupation, pattern)
+      ilike(matrimonialPosts.occupation, pattern),
+      ilike(lifeEvents.honoreeName, pattern),
+      ilike(lifeEvents.familyName, pattern),
+      ilike(lifeEvents.location, pattern)
     );
     if (searchCond) {
       conditions.push(searchCond);

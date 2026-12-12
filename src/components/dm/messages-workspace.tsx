@@ -141,6 +141,7 @@ export function MessagesWorkspace({
   const [busyAction, setBusyAction] = useState(false);
   const [confirmBlock, setConfirmBlock] = useState(false);
   const [inboxSearch, setInboxSearch] = useState("");
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [newDmOpen, setNewDmOpen] = useState(false);
   const [memberQuery, setMemberQuery] = useState("");
   const [memberResults, setMemberResults] = useState<DmMemberSearchItem[]>([]);
@@ -663,20 +664,37 @@ export function MessagesWorkspace({
   }
 
   return (
-    <div className="grid h-[calc(100dvh-8.5rem-env(safe-area-inset-bottom))] grid-cols-1 gap-4 sm:h-[calc(100dvh-10.5rem-env(safe-area-inset-bottom))] md:grid-cols-[320px_1fr] lg:h-[calc(100dvh-6.5rem)]">
+    <div className="grid h-[calc(100dvh-4rem-env(safe-area-inset-bottom))] grid-cols-1 gap-0 md:h-[calc(100dvh-6.5rem)] md:grid-cols-[320px_1fr] md:gap-4">
       <Card
         className={cn(
-          "flex min-h-0 flex-col py-0",
+          "flex min-h-0 flex-col rounded-none border-0 py-0 md:rounded-2xl md:border",
           hasActiveThread ? "hidden md:flex" : "flex"
         )}
       >
-        <CardHeader className="gap-3 border-b border-border/60 pt-4 pb-3">
+        <CardHeader className="gap-2.5 border-b border-border/60 px-4 pt-2.5 pb-2.5 md:gap-3 md:px-6 md:pt-4 md:pb-3">
           <div className="flex items-center justify-between gap-2">
-            <CardTitle className="text-lg">
+            <CardTitle className="text-base md:text-lg">
               <h1>Messages</h1>
             </CardTitle>
 
-            <Dialog open={newDmOpen} onOpenChange={setNewDmOpen}>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setMobileSearchOpen((prev) => !prev)}
+                aria-expanded={mobileSearchOpen || inboxSearch.length > 0}
+                aria-label="Search conversations"
+                className="relative inline-flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden"
+              >
+                <Search className="size-4" aria-hidden="true" />
+                {inboxSearch.trim().length > 0 && (
+                  <span
+                    className="absolute right-2.5 top-2.5 size-2 rounded-full bg-primary"
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+
+              <Dialog open={newDmOpen} onOpenChange={setNewDmOpen}>
               <DialogTrigger
                 render={
                   <Button
@@ -763,9 +781,15 @@ export function MessagesWorkspace({
                 </div>
               </DialogContent>
             </Dialog>
+            </div>
           </div>
 
-          <div className="relative">
+          <div
+            className={cn(
+              "relative",
+              mobileSearchOpen || inboxSearch.length > 0 ? "block" : "hidden md:block"
+            )}
+          >
             <Search
               className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
               aria-hidden="true"
@@ -776,14 +800,17 @@ export function MessagesWorkspace({
               onChange={(e) => setInboxSearch(e.target.value)}
               placeholder="Search conversations..."
               aria-label="Search conversations"
-              className="h-11 rounded-full border-0 bg-muted pl-9 pr-11 text-base sm:text-sm"
+              className="h-10 rounded-full border-0 bg-muted pl-9 pr-11 text-base md:h-11 md:text-sm"
             />
-            {inboxSearch.length > 0 && (
+            {(inboxSearch.length > 0 || mobileSearchOpen) && (
               <button
                 type="button"
-                onClick={() => setInboxSearch("")}
-                aria-label="Clear search"
-                className="absolute right-0 top-1/2 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
+                onClick={() => {
+                  setInboxSearch("");
+                  setMobileSearchOpen(false);
+                }}
+                aria-label="Clear and close search"
+                className="absolute right-0 top-1/2 inline-flex size-10 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:text-foreground md:size-11"
               >
                 <X className="size-4" />
               </button>
@@ -799,7 +826,7 @@ export function MessagesWorkspace({
             }}
             className="flex min-h-0 flex-1 flex-col"
           >
-            <TabsList className="group-data-horizontal/tabs:h-auto w-full flex-wrap p-1 sm:flex-nowrap">
+            <TabsList className="w-full overflow-x-auto overflow-y-hidden p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               <TabsTrigger value="inbox" className="min-h-11 flex-1">
                 Inbox
               </TabsTrigger>
@@ -825,7 +852,7 @@ export function MessagesWorkspace({
           </Tabs>
         </CardHeader>
 
-        <CardContent className="flex-1 overflow-y-auto p-2">
+        <CardContent className="flex-1 overflow-y-auto px-0 py-1 md:p-2">
           {(() => {
             const q = inboxSearch.trim().toLowerCase();
             const matches = (name: string, preview?: string | null) =>
@@ -842,17 +869,19 @@ export function MessagesWorkspace({
 
             if (listTab === "inbox") {
               return (
-                <div className="flex flex-col gap-1">
+                <div className="flex flex-col divide-y divide-border/50 md:gap-1 md:divide-y-0">
                   {filteredInbox.length === 0 ? (
-                    <EmptyState
-                      icon={<MessageCircle />}
-                      title={q ? "No matching conversations" : "No conversations yet"}
-                      description={
-                        q
-                          ? "Try a different name or clear the search."
-                          : "Start a private conversation with anyone in the community."
-                      }
-                    />
+                    <div className="px-4 py-4 md:px-0 md:py-0">
+                      <EmptyState
+                        icon={<MessageCircle />}
+                        title={q ? "No matching conversations" : "No conversations yet"}
+                        description={
+                          q
+                            ? "Try a different name or clear the search."
+                            : "Start a private conversation with anyone in the community."
+                        }
+                      />
+                    </div>
                   ) : (
                     filteredInbox.map((c) => {
                       const isSelected = activeConv?.id === c.id;
@@ -863,7 +892,7 @@ export function MessagesWorkspace({
                           type="button"
                           onClick={() => router.push(`/messages?c=${c.id}`)}
                           className={cn(
-                            "flex min-h-14 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                            "flex min-h-14 w-full items-center gap-3 rounded-none px-4 py-3 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:rounded-xl md:px-3 md:py-2.5",
                             isSelected && "bg-accent text-accent-foreground"
                           )}
                         >
@@ -925,7 +954,7 @@ export function MessagesWorkspace({
 
             if (listTab === "requests") {
               return (
-                <div className="flex flex-col gap-1">
+                <div className="flex flex-col divide-y divide-border/50 md:gap-1 md:divide-y-0">
                   {filteredRequests.length === 0 ? (
                     <p className="py-8 text-center text-sm text-muted-foreground">
                       {q
@@ -939,7 +968,7 @@ export function MessagesWorkspace({
                         type="button"
                         onClick={() => router.push(`/messages?c=${c.id}`)}
                         className={cn(
-                          "flex min-h-14 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          "flex min-h-14 w-full items-center gap-3 rounded-none px-4 py-3 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:rounded-xl md:px-3 md:py-2.5",
                           activeConv?.id === c.id && "bg-accent text-accent-foreground"
                         )}
                       >
@@ -978,7 +1007,7 @@ export function MessagesWorkspace({
                   filteredBlocked.map((b) => (
                     <div
                       key={b.id}
-                      className="flex min-h-14 items-center justify-between gap-2 px-2 py-2.5"
+                      className="flex min-h-14 items-center justify-between gap-2 px-4 py-2.5 md:px-2"
                     >
                       <div className="flex min-w-0 items-center gap-2.5">
                         <UserAvatar
@@ -1013,7 +1042,7 @@ export function MessagesWorkspace({
 
       <Card
         className={cn(
-          "flex min-h-0 flex-col py-0",
+          "flex min-h-0 flex-col rounded-none border-0 py-0 md:rounded-2xl md:border",
           hasActiveThread ? "flex" : "hidden md:flex"
         )}
       >

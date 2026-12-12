@@ -2,7 +2,6 @@ import { Suspense } from "react";
 import { FeedList } from "@/components/feed/feed-list";
 import { LifeEventsSidebar } from "@/components/feed/life-events-sidebar";
 import { LeftProfileRail } from "@/components/left-profile-rail";
-import { NewMembersFeedCard } from "@/components/new-members";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getShellData } from "@/lib/shell-data";
 import { feedSurface } from "@/lib/surface";
@@ -49,13 +48,8 @@ async function FeedWorkspace() {
           initialPage={initialPage}
           initialFilter="all"
           viewerId={shell.user?.id ?? null}
-          mobileAfterPostSlot={
-            <NewMembersFeedCard
-              members={newMembers}
-              viewerId={shell.user?.id ?? null}
-              isBanned={shell.isBanned}
-            />
-          }
+          viewerIsBanned={shell.isBanned}
+          newMembers={newMembers}
         />
       </div>
 

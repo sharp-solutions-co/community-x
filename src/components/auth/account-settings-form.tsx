@@ -3,10 +3,13 @@
 import {
   AlertCircle,
   Camera,
+  ChevronRight,
   Loader2,
   Save,
+  ShieldCheck,
   Trash2,
 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -25,6 +28,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { UserAvatar } from "@/components/user-avatar";
+import { isModeratorOrAdmin } from "@/lib/permissions";
 import {
   type ActionState,
   removeAvatarAction,
@@ -51,6 +55,7 @@ export function AccountSettingsForm({
   phoneNumber,
   phoneNumberVerified,
   initialPhoneVisibility,
+  role,
 }: AccountSettingsProps) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -316,6 +321,32 @@ export function AccountSettingsForm({
               <span className="text-sm font-medium">Theme</span>
               <ThemeToggle variant="segmented" />
             </div>
+
+            {isModeratorOrAdmin(role) && (
+              <Link
+                href="/moderation"
+                className="flex min-h-14 items-center justify-between gap-3 p-5 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <ShieldCheck
+                    className="size-5 shrink-0 text-primary"
+                    aria-hidden="true"
+                  />
+                  <div className="flex min-w-0 flex-col gap-0.5">
+                    <span className="text-sm font-medium">
+                      Moderation queue
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      Review pending posts, reports, and members.
+                    </span>
+                  </div>
+                </div>
+                <ChevronRight
+                  className="size-4 shrink-0 text-muted-foreground"
+                  aria-hidden="true"
+                />
+              </Link>
+            )}
 
             <div className="flex flex-wrap items-center justify-between gap-3 p-5">
               <div className="flex flex-col gap-0.5">

@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   Ban,
   Check,
+  Loader2,
   MessageCircle,
   MessageSquarePlus,
   Search,
@@ -429,6 +430,38 @@ export function MessagesWorkspace({
       activeConv.requestedById === currentUserId
   );
 
+  useEffect(() => {
+    if (!newDmOpen) return;
+    const q = memberQuery.trim();
+    if (q.length < 2) return;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setSearchingMembers(true);
+      try {
+        const res = await fetch(
+          `/api/messages/members?q=${encodeURIComponent(q)}`
+        );
+        if (!res.ok) throw new Error("Search failed.");
+        const data = (await res.json()) as { members: DmMemberSearchItem[] };
+        if (!cancelled) {
+          setMemberResults(data.members);
+        }
+      } catch {
+        if (!cancelled) {
+          toast.error("Could not search community members.");
+        }
+      } finally {
+        if (!cancelled) {
+          setSearchingMembers(false);
+        }
+      }
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [memberQuery, newDmOpen]);
+
   async function handleMemberSearch() {
     const q = memberQuery.trim();
     if (q.length < 2) {
@@ -667,11 +700,11 @@ export function MessagesWorkspace({
     <div className="grid h-[calc(100dvh-4rem-env(safe-area-inset-bottom))] grid-cols-1 gap-0 md:h-[calc(100dvh-6.5rem)] md:grid-cols-[320px_1fr] md:gap-4">
       <Card
         className={cn(
-          "flex min-h-0 flex-col rounded-none border-0 py-0 md:rounded-2xl md:border",
+          "flex min-h-0 flex-col gap-0 rounded-none border-0 py-0 md:rounded-2xl md:border",
           hasActiveThread ? "hidden md:flex" : "flex"
         )}
       >
-        <CardHeader className="gap-2.5 border-b border-border/60 px-4 pt-2.5 pb-2.5 md:gap-3 md:px-6 md:pt-4 md:pb-3">
+        <CardHeader className="gap-2 border-b border-border/60 px-4 pt-2.5 pb-2 md:gap-3 md:px-6 md:pt-4 md:pb-3">
           <div className="flex items-center justify-between gap-2">
             <CardTitle className="text-base md:text-lg">
               <h1>Messages</h1>
@@ -694,93 +727,140 @@ export function MessagesWorkspace({
                 )}
               </button>
 
-              <Dialog open={newDmOpen} onOpenChange={setNewDmOpen}>
-              <DialogTrigger
-                render={
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="min-h-11 gap-1.5"
-                  >
-                    <MessageSquarePlus className="size-4" />
-                    <span>New</span>
-                  </Button>
-                }
-              />
-              <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
-                <DialogHeader>
-                  <DialogTitle>New Message</DialogTitle>
-                  <DialogDescription>
-                    Search for a community member to start a direct
-                    conversation.
-                  </DialogDescription>
-                </DialogHeader>
-
-                <div className="flex gap-2">
-                  <Input
-                    aria-label="Search members by name"
-                    value={memberQuery}
-                    onChange={(e) => setMemberQuery(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        void handleMemberSearch();
-                      }
-                    }}
-                    placeholder="Type at least 2 characters..."
-                    className="min-h-11 text-base sm:text-sm"
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="icon"
-                    aria-label="Search members"
-                    disabled={searchingMembers}
-                    onClick={() => void handleMemberSearch()}
-                    className="min-h-11 min-w-11 shrink-0"
-                  >
-                    <Search className="size-4" />
-                  </Button>
-                </div>
-
-                <div className="flex flex-col gap-2">
-                  {memberResults.map((m) => (
+              <Dialog
+                open={newDmOpen}
+                onOpenChange={(open) => {
+                  setNewDmOpen(open);
+                  if (!open) {
+                    setMemberQuery("");
+                    setMemberResults([]);
+                    setSearchingMembers(false);
+                  }
+                }}
+              >
+                <DialogTrigger
+                  render={
                     <Button
-                      key={m.id}
                       type="button"
-                      variant="ghost"
-                      onClick={() => {
-                        setNewDmOpen(false);
-                        router.push(`/messages?to=${encodeURIComponent(m.id)}`);
-                      }}
-                      className="min-h-12 justify-between gap-2"
+                      size="sm"
+                      className="min-h-11 gap-1.5"
                     >
-                      <span className="flex min-w-0 items-center gap-2.5">
-                        <UserAvatar
-                          userId={m.id}
-                          name={m.name}
-                          image={m.image}
-                          size="sm"
-                        />
-                        <span className="truncate">{m.name}</span>
-                      </span>
-                      {m.role !== "USER" && (
-                        <span className="text-xs font-medium text-primary">
-                          {formatRoleLabel(m.role)}
-                        </span>
-                      )}
+                      <MessageSquarePlus className="size-4" />
+                      <span>New</span>
                     </Button>
-                  ))}
-                  {memberQuery.trim().length >= 2 &&
-                    !searchingMembers &&
-                    memberResults.length === 0 && (
-                      <p className="py-3 text-center text-sm text-muted-foreground">
-                        No matching members found.
-                      </p>
+                  }
+                />
+                <DialogContent className="flex max-h-[85dvh] flex-col gap-4 p-5 sm:max-w-md">
+                  <DialogHeader className="pr-10">
+                    <DialogTitle>New message</DialogTitle>
+                    <DialogDescription>
+                      Find a community member to start a direct chat.
+                    </DialogDescription>
+                  </DialogHeader>
+
+                  <div className="relative">
+                    <Search
+                      className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                      aria-hidden="true"
+                    />
+                    <Input
+                      autoFocus
+                      aria-label="Search members by name"
+                      value={memberQuery}
+                      onChange={(e) => {
+                        const next = e.target.value;
+                        setMemberQuery(next);
+                        if (next.trim().length < 2) {
+                          setMemberResults([]);
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          void handleMemberSearch();
+                        }
+                      }}
+                      placeholder="Search members by name..."
+                      className="h-11 rounded-lg pl-9 pr-11 text-base sm:text-sm"
+                    />
+                    {memberQuery.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMemberQuery("");
+                          setMemberResults([]);
+                        }}
+                        aria-label="Clear member search"
+                        className="absolute right-0 top-1/2 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground"
+                      >
+                        <X className="size-4" />
+                      </button>
                     )}
-                </div>
-              </DialogContent>
-            </Dialog>
+                  </div>
+
+                  <div className="flex max-h-64 min-h-40 flex-col gap-1 overflow-y-auto rounded-xl border border-border/75 bg-muted/20 p-1.5">
+                    {memberQuery.trim().length < 2 ? (
+                      <div className="flex flex-1 flex-col items-center justify-center gap-1.5 px-4 py-6 text-center">
+                        <Search
+                          className="size-5 text-muted-foreground/70"
+                          aria-hidden="true"
+                        />
+                        <p className="text-sm text-muted-foreground">
+                          Type at least 2 letters to search members.
+                        </p>
+                      </div>
+                    ) : searchingMembers ? (
+                      <div className="flex flex-1 items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
+                        <Loader2
+                          className="size-4 animate-spin motion-reduce:animate-none"
+                          aria-hidden="true"
+                        />
+                        <span>Searching members...</span>
+                      </div>
+                    ) : memberResults.length === 0 ? (
+                      <div className="flex flex-1 items-center justify-center px-4 py-8 text-center">
+                        <p className="text-sm text-muted-foreground">
+                          No matching members found.
+                        </p>
+                      </div>
+                    ) : (
+                      memberResults.map((m) => (
+                        <Button
+                          key={m.id}
+                          type="button"
+                          variant="ghost"
+                          onClick={() => {
+                            setNewDmOpen(false);
+                            setMemberQuery("");
+                            setMemberResults([]);
+                            router.push(
+                              `/messages?to=${encodeURIComponent(m.id)}`
+                            );
+                          }}
+                          className="min-h-12 w-full justify-between gap-2 px-3"
+                        >
+                          <span className="flex min-w-0 items-center gap-2.5">
+                            <UserAvatar
+                              userId={m.id}
+                              name={m.name}
+                              image={m.image}
+                              size="sm"
+                            />
+                            <span className="truncate font-medium">
+                              {m.name}
+                            </span>
+                          </span>
+                          {m.role !== "USER" && (
+                            <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+                              {formatRoleLabel(m.role)}
+                            </span>
+                          )}
+                        </Button>
+                      ))
+                    )}
+                  </div>
+                </DialogContent>
+              </Dialog>
             </div>
           </div>
 
@@ -852,7 +932,7 @@ export function MessagesWorkspace({
           </Tabs>
         </CardHeader>
 
-        <CardContent className="flex-1 overflow-y-auto px-0 py-1 md:p-2">
+        <CardContent className="flex-1 overflow-y-auto px-0 py-0 md:p-2">
           {(() => {
             const q = inboxSearch.trim().toLowerCase();
             const matches = (name: string, preview?: string | null) =>
@@ -1042,7 +1122,7 @@ export function MessagesWorkspace({
 
       <Card
         className={cn(
-          "flex min-h-0 flex-col rounded-none border-0 py-0 md:rounded-2xl md:border",
+          "flex min-h-0 flex-col gap-0 rounded-none border-0 py-0 md:rounded-2xl md:border",
           hasActiveThread ? "flex" : "hidden md:flex"
         )}
       >

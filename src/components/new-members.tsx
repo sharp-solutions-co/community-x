@@ -1,9 +1,10 @@
 "use client";
 
-import { MessageCircle, Users } from "lucide-react";
+import { MessageCircle, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
 import { UserAvatar } from "@/components/user-avatar";
+import type { NewMemberFeedGroup } from "@/lib/new-members-feed";
 import { formatRelativeTime } from "@/lib/post-theme";
 import { feedSurface, railSurface } from "@/lib/surface";
 import { cn } from "@/lib/utils";
@@ -130,44 +131,162 @@ export function NewMembersRail({
   );
 }
 
-export function NewMembersFeedCard({
-  members,
+function formatGroupHeadline(members: NewMemberItem[]): string {
+  if (members.length === 0) return "";
+  if (members.length === 1) return `${members[0].name} joined`;
+  if (members.length === 2) {
+    return `${members[0].name} & ${members[1].name} joined`;
+  }
+  const rest = members.length - 2;
+  return `${members[0].name}, ${members[1].name} & ${rest} ${rest === 1 ? "other" : "others"} joined`;
+}
+
+export function NewMemberFeedCard({
+  group,
   viewerId,
   isBanned,
 }: {
-  members: NewMemberItem[];
+  group: NewMemberFeedGroup;
   viewerId: string | null;
   isBanned: boolean;
 }) {
-  if (members.length === 0) return null;
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
+
+  if (group.members.length === 0) return null;
+
+  const joinedLabel = formatRelativeTime(group.joinedAt, mounted);
+
+  if (group.members.length === 1) {
+    const member = group.members[0];
+    const firstName = member.name.split(" ")[0] ?? member.name;
+
+    return (
+      <section
+        aria-label={`Welcome ${member.name}`}
+        className={cn(
+          feedSurface,
+          "flex items-center justify-between gap-3 border-t-0 px-4 py-3.5 sm:border-t sm:px-5 lg:hidden"
+        )}
+      >
+        <div className="flex min-w-0 items-center gap-3">
+          <UserAvatar
+            userId={member.id}
+            name={member.name}
+            image={member.image}
+            size="md"
+          />
+          <div className="min-w-0">
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-primary">
+              <UserPlus className="size-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                New member{joinedLabel ? ` · ${joinedLabel}` : ""}
+              </span>
+            </span>
+            <p className="truncate font-heading text-sm font-semibold text-foreground">
+              {member.name}
+            </p>
+            <p className="truncate text-xs text-muted-foreground">
+              Welcome {firstName} to Community X
+            </p>
+          </div>
+        </div>
+
+        {!isBanned && (
+          <Link
+            href={buildWelcomeHref(member.id, viewerId)}
+            aria-label={`Say hi to ${member.name}`}
+            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-3.5 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <MessageCircle
+              className="size-3.5 text-primary"
+              aria-hidden="true"
+            />
+            <span>Say hi</span>
+          </Link>
+        )}
+      </section>
+    );
+  }
 
   return (
     <section
       aria-label="New community members"
       className={cn(
         feedSurface,
-        "flex flex-col gap-3 border-t-0 p-4 sm:border-t sm:p-5 lg:hidden"
+        "flex flex-col gap-3 border-t-0 px-4 py-3.5 sm:border-t sm:px-5 lg:hidden"
       )}
     >
-      <div className="flex items-center gap-2.5">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground">
-          <Users className="size-4" aria-hidden="true" />
-        </span>
-        <div className="min-w-0">
-          <h2 className="font-heading text-[15px] font-semibold text-foreground">
-            New members joined
-          </h2>
+      <div className="flex items-center gap-3">
+        <div className="flex shrink-0 -space-x-2">
+          {group.members.slice(0, 3).map((member) => (
+            <UserAvatar
+              key={member.id}
+              userId={member.id}
+              name={member.name}
+              image={member.image}
+              size="sm"
+              className="ring-2 ring-card"
+            />
+          ))}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="font-heading text-sm font-semibold leading-snug text-foreground">
+            {formatGroupHeadline(group.members)}
+          </p>
           <p className="text-xs text-muted-foreground">
-            Say hello and welcome neighbors to the community
+            {joinedLabel
+              ? `Joined ${joinedLabel} · Say hello to welcome them`
+              : "Say hello to welcome neighbors"}
           </p>
         </div>
       </div>
 
-      <NewMembersList
-        members={members}
-        viewerId={viewerId}
-        isBanned={isBanned}
-      />
+      <div className="flex items-center gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {group.members.map((member) => {
+          const shortName = member.name.split(" ")[0] ?? member.name;
+          if (isBanned) {
+            return (
+              <div
+                key={member.id}
+                className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-border bg-muted/40 pl-1.5 pr-3 text-xs font-medium text-foreground"
+              >
+                <UserAvatar
+                  userId={member.id}
+                  name={member.name}
+                  image={member.image}
+                  size="sm"
+                />
+                <span className="max-w-28 truncate">{shortName}</span>
+              </div>
+            );
+          }
+
+          return (
+            <Link
+              key={member.id}
+              href={buildWelcomeHref(member.id, viewerId)}
+              aria-label={`Say hi to ${member.name}`}
+              className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-border bg-muted/30 pl-1.5 pr-3.5 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <UserAvatar
+                userId={member.id}
+                name={member.name}
+                image={member.image}
+                size="sm"
+              />
+              <span className="max-w-24 truncate">{shortName}</span>
+              <span className="inline-flex items-center gap-1 font-semibold text-primary">
+                <MessageCircle className="size-3.5" aria-hidden="true" />
+                <span>Say hi</span>
+              </span>
+            </Link>
+          );
+        })}
+      </div>
     </section>
   );
 }

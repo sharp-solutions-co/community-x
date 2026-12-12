@@ -28,7 +28,7 @@ export function ThemeToggle({ variant = "icon" }: { variant?: "icon" | "segmente
       <div
         role="group"
         aria-label="Color theme"
-        className="grid grid-cols-3 gap-1.5 rounded-lg border bg-muted/50 p-1"
+        className="grid grid-cols-3 gap-1.5 rounded-lg border border-border bg-muted/60 p-1 dark:bg-background/70"
       >
         {options.map((opt) => {
           const Icon = opt.icon;
@@ -42,8 +42,8 @@ export function ThemeToggle({ variant = "icon" }: { variant?: "icon" | "segmente
               className={cn(
                 "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 isActive
-                  ? "bg-card text-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground"
+                  ? "bg-primary font-semibold text-primary-foreground shadow-xs"
+                  : "text-muted-foreground hover:bg-muted/80 hover:text-foreground"
               )}
             >
               <Icon className="size-3.5" />

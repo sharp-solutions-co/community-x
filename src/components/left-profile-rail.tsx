@@ -38,17 +38,17 @@ export function LeftProfileRail({
       className="hidden lg:sticky lg:top-20 lg:flex lg:max-h-[calc(100dvh-6rem)] lg:flex-col lg:gap-3 lg:overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       {data.user ? (
-        <section className={cn(railSurface, "overflow-hidden")}>
-          <div className="flex flex-col gap-3 border-b border-border p-4">
+        <section className={cn(railSurface, "shrink-0 overflow-hidden")}>
+          <div className="flex flex-col gap-2.5 border-b border-border p-3.5">
             <Link
               href="/account"
-              className="group flex flex-col items-center gap-2 rounded-lg p-1 text-center transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="group flex flex-col items-center gap-1.5 rounded-lg p-1 text-center transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <UserAvatar
                 userId={data.user.id}
                 name={data.user.name}
                 image={data.user.image}
-                size="xl"
+                size="lg"
               />
               <div className="min-w-0">
                 <h2 className="truncate font-heading text-[15px] font-semibold text-foreground group-hover:text-primary">
@@ -138,7 +138,7 @@ export function LeftProfileRail({
           </nav>
         </section>
       ) : (
-        <section className={cn(railSurface, "flex flex-col gap-3 p-4")}>
+        <section className={cn(railSurface, "flex shrink-0 flex-col gap-3 p-4")}>
           <div>
             <h2 className="font-heading text-[15px] font-semibold text-foreground">
               Welcome to Community X

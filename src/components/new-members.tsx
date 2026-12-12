@@ -111,7 +111,7 @@ export function NewMembersRail({
   return (
     <section
       aria-label="New community members"
-      className={cn(railSurface, "flex flex-col gap-2.5 p-4")}
+      className={cn(railSurface, "flex shrink-0 flex-col gap-2.5 p-4")}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">

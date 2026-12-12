@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import { SignOutButton } from "@/components/sign-out-button";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -28,6 +29,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { UserAvatar } from "@/components/user-avatar";
+import { formatRoleLabel } from "@/lib/post-theme";
 import { isModeratorOrAdmin } from "@/lib/permissions";
 import {
   type ActionState,
@@ -164,16 +166,32 @@ export function AccountSettingsForm({
   }
 
   return (
-    <div className="flex w-full flex-col gap-5">
-      <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:items-center sm:justify-between sm:text-left">
-        <div className="flex flex-col items-center gap-4 sm:flex-row">
-          <div className="relative">
+    <div className="flex w-full flex-col gap-4 sm:gap-5">
+      <Card className="gap-0 overflow-hidden py-0">
+        <CardContent className="flex flex-col gap-3 p-4 sm:p-5">
+          <div className="flex items-center gap-3.5">
             <UserAvatar
               userId={userId}
               name={name || initialName}
               image={avatarUrl}
-              size="xl"
+              size="lg"
             />
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="truncate font-heading text-base font-semibold text-foreground sm:text-lg">
+                  {name || initialName}
+                </span>
+                <Badge variant="secondary" className="text-[11px] font-medium">
+                  {formatRoleLabel(role)}
+                </Badge>
+              </div>
+              <p className="mt-0.5 truncate text-xs text-muted-foreground sm:text-sm">
+                {phoneNumber} · {phoneNumberVerified ? "Verified" : "Unverified"}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
             <input
               ref={fileInputRef}
               type="file"
@@ -183,72 +201,65 @@ export function AccountSettingsForm({
               className="sr-only"
               aria-label="Upload profile photo"
             />
-            <button
+            <Button
               type="button"
+              size="sm"
+              variant="outline"
               disabled={avatarBusy}
               onClick={() => fileInputRef.current?.click()}
-              aria-label={avatarUrl ? "Change profile photo" : "Upload profile photo"}
-              className="absolute -bottom-1 -right-1 inline-flex size-11 items-center justify-center rounded-full bg-primary text-primary-foreground ring-4 ring-background transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="min-h-11 gap-1.5"
             >
               {avatarBusy ? (
                 <Loader2 className="size-4 animate-spin" />
               ) : (
                 <Camera className="size-4" />
               )}
-            </button>
-          </div>
+              <span>{avatarUrl ? "Change photo" : "Add photo"}</span>
+            </Button>
 
-          <div className="flex flex-col gap-0.5">
-            <span className="font-heading text-lg font-semibold">
-              {name || initialName}
-            </span>
-            <span className="text-sm text-muted-foreground">
-              {phoneNumber} · {phoneNumberVerified ? "Verified" : "Unverified"}
-            </span>
-          </div>
-        </div>
-
-        {avatarUrl && (
-          <div className="flex items-center gap-2">
-            {confirmRemoveAvatar ? (
+            {avatarUrl && (
               <>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="destructive"
-                  disabled={avatarBusy}
-                  onClick={() => void handleRemoveAvatar()}
-                  className="min-h-11"
-                >
-                  Confirm remove
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  disabled={avatarBusy}
-                  onClick={() => setConfirmRemoveAvatar(false)}
-                  className="min-h-11"
-                >
-                  Cancel
-                </Button>
+                {confirmRemoveAvatar ? (
+                  <>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="destructive"
+                      disabled={avatarBusy}
+                      onClick={() => void handleRemoveAvatar()}
+                      className="min-h-11"
+                    >
+                      Confirm remove
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      disabled={avatarBusy}
+                      onClick={() => setConfirmRemoveAvatar(false)}
+                      className="min-h-11"
+                    >
+                      Cancel
+                    </Button>
+                  </>
+                ) : (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={avatarBusy}
+                    onClick={() => setConfirmRemoveAvatar(true)}
+                    className="min-h-11 gap-1.5 text-destructive hover:text-destructive"
+                  >
+                    <Trash2 className="size-4" />
+                    <span>Remove</span>
+                  </Button>
+                )}
               </>
-            ) : (
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                disabled={avatarBusy}
-                onClick={() => setConfirmRemoveAvatar(true)}
-                className="min-h-11 gap-1.5 text-destructive hover:text-destructive"
-              >
-                <Trash2 className="size-4" />
-                <span>Remove photo</span>
-              </Button>
             )}
           </div>
-        )}
-      </div>
+        </CardContent>
+      </Card>
 
       <form action={formAction} noValidate className="flex flex-col gap-4">
         {state.error && (
@@ -272,7 +283,7 @@ export function AccountSettingsForm({
 
         <Card className="py-0">
           <CardContent className="divide-y divide-border/60 px-0">
-            <div className="p-5">
+            <div className="p-4 sm:p-5">
               <Field data-invalid={Boolean(state.fieldErrors?.name)}>
                 <FieldLabel htmlFor="account-name">Display name</FieldLabel>
                 <Input
@@ -296,7 +307,7 @@ export function AccountSettingsForm({
               </Field>
             </div>
 
-            <div className="p-5">
+            <div className="p-4 sm:p-5">
               <Field orientation="horizontal">
                 <FieldContent>
                   <FieldLabel htmlFor="account-phone-visibility">
@@ -317,7 +328,7 @@ export function AccountSettingsForm({
               </Field>
             </div>
 
-            <div className="flex flex-col gap-3 p-5">
+            <div className="flex flex-col gap-3 p-4 sm:p-5">
               <span className="text-sm font-medium">Theme</span>
               <ThemeToggle variant="segmented" />
             </div>
@@ -325,7 +336,7 @@ export function AccountSettingsForm({
             {isModeratorOrAdmin(role) && (
               <Link
                 href="/moderation"
-                className="flex min-h-14 items-center justify-between gap-3 p-5 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="flex min-h-14 items-center justify-between gap-3 p-4 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-5"
               >
                 <div className="flex min-w-0 items-center gap-3">
                   <ShieldCheck
@@ -348,7 +359,7 @@ export function AccountSettingsForm({
               </Link>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-3 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
               <div className="flex flex-col gap-0.5">
                 <span className="text-sm font-medium">Sign out</span>
                 <span className="text-xs text-muted-foreground">

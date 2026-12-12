@@ -7,13 +7,6 @@ import { EmptyState } from "@/components/empty-state";
 import { useFeedSearch } from "@/components/feed/feed-controls";
 import { NewMemberFeedCard } from "@/components/new-members";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -168,13 +161,17 @@ export function FeedList({
         <div className="flex shrink-0 items-center border-l border-border/70 px-1 lg:hidden">
           <button
             type="button"
-            onClick={() => setMobileSearchOpen(true)}
-            aria-label="Search posts"
-            aria-expanded={mobileSearchOpen}
+            onClick={() => setMobileSearchOpen((prev) => !prev)}
+            aria-label="Toggle feed search"
+            aria-expanded={mobileSearchOpen || searchInput.length > 0}
             className="relative inline-flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <Search className="size-4" aria-hidden="true" />
-            {effectiveQuery.length >= 2 && (
+            {mobileSearchOpen ? (
+              <X className="size-4" aria-hidden="true" />
+            ) : (
+              <Search className="size-4" aria-hidden="true" />
+            )}
+            {!mobileSearchOpen && effectiveQuery.length >= 2 && (
               <span
                 className="absolute right-2.5 top-2.5 size-2 rounded-full bg-primary"
                 aria-hidden="true"
@@ -184,87 +181,46 @@ export function FeedList({
         </div>
       </div>
 
-      {effectiveQuery.length >= 2 && (
-        <div className="flex items-center justify-between gap-2 border-b border-border bg-muted/40 px-3 py-1 text-xs text-muted-foreground sm:rounded-lg sm:border lg:hidden">
-          <span className="min-w-0 truncate">
-            Results for{" "}
-            <strong className="font-semibold text-foreground">
-              &ldquo;{effectiveQuery}&rdquo;
-            </strong>
-          </span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={clearSearch}
-            className="min-h-11 shrink-0 gap-1 px-2.5 text-xs"
-          >
-            <X className="size-3.5" aria-hidden="true" />
-            <span>Clear</span>
-          </Button>
+      {(mobileSearchOpen || searchInput.length > 0) && (
+        <div className="flex items-center gap-2 border-b border-border bg-card px-3 py-2 sm:rounded-lg sm:border lg:hidden">
+          <div className="relative min-w-0 flex-1">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <Input
+              autoFocus={mobileSearchOpen}
+              type="search"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Search people, jobs, news..."
+              aria-label="Search community feed"
+              className="h-10 rounded-full border-0 bg-muted pl-9 pr-10 text-base sm:text-sm"
+            />
+            {searchInput.length > 0 && (
+              <button
+                type="button"
+                onClick={clearSearch}
+                aria-label="Clear search"
+                className="absolute right-0 top-1/2 inline-flex size-10 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
+              >
+                <X className="size-4" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+          {mobileSearchOpen && searchInput.length === 0 && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setMobileSearchOpen(false)}
+              className="min-h-10 shrink-0 px-2.5 text-xs text-muted-foreground"
+            >
+              Cancel
+            </Button>
+          )}
         </div>
       )}
-
-      <Dialog open={mobileSearchOpen} onOpenChange={setMobileSearchOpen}>
-        <DialogContent className="flex flex-col gap-4 p-5 sm:max-w-md">
-          <DialogHeader className="pr-10">
-            <DialogTitle>Search community</DialogTitle>
-            <DialogDescription>
-              Find posts, jobs, announcements, and neighbors.
-            </DialogDescription>
-          </DialogHeader>
-
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              setMobileSearchOpen(false);
-            }}
-            className="flex flex-col gap-3"
-          >
-            <div className="relative">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <Input
-                autoFocus
-                type="search"
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Search people, jobs, news..."
-                aria-label="Search community feed"
-                className="h-11 rounded-lg pl-9 pr-11 text-base sm:text-sm"
-              />
-              {searchInput.length > 0 && (
-                <button
-                  type="button"
-                  onClick={clearSearch}
-                  aria-label="Clear search"
-                  className="absolute right-0 top-1/2 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground"
-                >
-                  <X className="size-4" aria-hidden="true" />
-                </button>
-              )}
-            </div>
-
-            <div className="flex items-center justify-end gap-2">
-              {searchInput.length > 0 && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={clearSearch}
-                  className="min-h-11"
-                >
-                  Reset
-                </Button>
-              )}
-              <Button type="submit" className="min-h-11 px-5">
-                Show results
-              </Button>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
 
       {query.isPending ? (
         <div className="flex flex-col gap-0 sm:gap-3">

@@ -704,7 +704,7 @@ export function MessagesWorkspace({
           hasActiveThread ? "hidden md:flex" : "flex"
         )}
       >
-        <CardHeader className="gap-2 border-b border-border/60 px-4 pt-2.5 pb-2 md:gap-3 md:px-6 md:pt-4 md:pb-3">
+        <CardHeader className="gap-1.5 border-b border-border/60 px-3.5 !pt-2 !pb-2 md:gap-2.5 md:px-6 md:!pt-4 md:!pb-3">
           <div className="flex items-center justify-between gap-2">
             <CardTitle className="text-base md:text-lg">
               <h1>Messages</h1>
@@ -906,13 +906,13 @@ export function MessagesWorkspace({
             }}
             className="flex min-h-0 flex-1 flex-col"
           >
-            <TabsList className="w-full overflow-x-auto overflow-y-hidden p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              <TabsTrigger value="inbox" className="min-h-11 flex-1">
+            <TabsList className="w-full overflow-x-auto overflow-y-hidden p-0.5 md:p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <TabsTrigger value="inbox" className="min-h-10 flex-1 md:min-h-11">
                 Inbox
               </TabsTrigger>
               <TabsTrigger
                 value="requests"
-                className="min-h-11 flex-1 gap-1.5"
+                className="min-h-10 flex-1 gap-1.5 md:min-h-11"
               >
                 <span>Requests</span>
                 {requestConversations.length > 0 && (
@@ -921,7 +921,7 @@ export function MessagesWorkspace({
               </TabsTrigger>
               <TabsTrigger
                 value="blocked"
-                className="min-h-11 flex-1 gap-1.5"
+                className="min-h-10 flex-1 gap-1.5 md:min-h-11"
               >
                 <span>Blocked</span>
                 {blockedUsers.length > 0 && (

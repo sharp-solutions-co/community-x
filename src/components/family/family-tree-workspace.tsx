@@ -473,25 +473,25 @@ export function FamilyTreeWorkspace({
           }
         }}
       >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <TabsList className="group-data-horizontal/tabs:h-auto justify-start gap-1 overflow-x-auto bg-transparent p-0">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <TabsList className="w-full justify-start overflow-x-auto overflow-y-hidden rounded-xl bg-muted p-1 sm:w-fit [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <TabsTrigger
               value="tree"
-              className="min-h-11 shrink-0 gap-1.5 rounded-full px-4 data-active:bg-accent data-active:text-accent-foreground"
+              className="min-h-11 flex-1 shrink-0 gap-1.5 rounded-lg px-3 text-xs font-medium sm:flex-initial sm:px-4 sm:text-sm data-active:bg-card data-active:text-foreground data-active:shadow-xs"
             >
               <GitBranch className="size-4" />
               Tree
             </TabsTrigger>
             <TabsTrigger
               value="directory"
-              className="min-h-11 shrink-0 gap-1.5 rounded-full px-4 tabular-nums data-active:bg-accent data-active:text-accent-foreground"
+              className="min-h-11 flex-1 shrink-0 gap-1.5 rounded-lg px-3 text-xs font-medium tabular-nums sm:flex-initial sm:px-4 sm:text-sm data-active:bg-card data-active:text-foreground data-active:shadow-xs"
             >
               <Users className="size-4" />
               Relatives ({initialDirectory.totalCount})
             </TabsTrigger>
             <TabsTrigger
               value="requests"
-              className="min-h-11 shrink-0 gap-1.5 rounded-full px-4 tabular-nums data-active:bg-accent data-active:text-accent-foreground"
+              className="min-h-11 flex-1 shrink-0 gap-1.5 rounded-lg px-3 text-xs font-medium tabular-nums sm:flex-initial sm:px-4 sm:text-sm data-active:bg-card data-active:text-foreground data-active:shadow-xs"
             >
               Requests
               {pendingTotal > 0 && (
@@ -514,13 +514,15 @@ export function FamilyTreeWorkspace({
 
         <TabsContent value="tree" className="pt-4">
           <div className="flex flex-col gap-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm text-muted-foreground">Show</span>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2">
+                <span className="text-xs font-medium text-muted-foreground sm:text-sm">
+                  Depth
+                </span>
                 <div
                   role="group"
                   aria-label="Tree depth"
-                  className="inline-flex rounded-full bg-muted p-1"
+                  className="grid w-full grid-cols-4 rounded-xl bg-muted p-1 sm:inline-flex sm:w-auto"
                 >
                   {[1, 2, 3, 4].map((d) => (
                     <button
@@ -529,9 +531,9 @@ export function FamilyTreeWorkspace({
                       onClick={() => navigateTree(graph.focalNodeId, d)}
                       aria-pressed={graph.maxDepth === d}
                       className={cn(
-                        "min-h-9 rounded-full px-3 text-xs font-medium tabular-nums transition-colors pointer-coarse:min-h-11",
+                        "min-h-10 rounded-lg px-2 text-xs font-medium tabular-nums transition-colors sm:min-h-9 sm:px-3 pointer-coarse:min-h-11",
                         graph.maxDepth === d
-                          ? "bg-card font-semibold text-foreground"
+                          ? "bg-card font-semibold text-foreground shadow-xs"
                           : "text-muted-foreground hover:text-foreground"
                       )}
                     >
@@ -572,13 +574,20 @@ export function FamilyTreeWorkspace({
                 className={cn(
                   "relative flex flex-col items-center gap-3",
                   genIdx > 0 &&
-                    "before:absolute before:-top-6 before:left-1/2 before:h-6 before:w-px before:bg-border"
+                    "before:absolute before:-top-5 before:left-1/2 before:h-4 before:w-px before:bg-border"
                 )}
               >
                 <h2 className="bg-background px-3 text-sm font-medium text-muted-foreground">
                   {gen.label}
                 </h2>
-                <div className="flex w-full snap-x justify-start gap-3 overflow-x-auto pb-2 sm:flex-wrap sm:justify-center sm:overflow-visible">
+                <div
+                  className={cn(
+                    "w-full",
+                    gen.nodes.length === 1
+                      ? "flex justify-center"
+                      : "grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:justify-center sm:gap-3"
+                  )}
+                >
                   {gen.nodes.map((node) => {
                     const isFocal = node.id === graph.focalNodeId;
                     const isViewer = node.id === graph.viewerNodeId;
@@ -595,7 +604,8 @@ export function FamilyTreeWorkspace({
                         type="button"
                         onClick={() => setSelectedNodeId(node.id)}
                         className={cn(
-                          "flex w-40 shrink-0 snap-start flex-col items-center gap-2 rounded-2xl border bg-card p-4 text-center transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-44",
+                          "flex min-w-0 flex-col items-center gap-2 rounded-2xl border bg-card p-3 text-center transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-44 sm:shrink-0 sm:p-4",
+                          gen.nodes.length === 1 ? "w-44" : "w-full",
                           isFocal
                             ? "border-primary bg-primary/5 ring-2 ring-primary ring-offset-2 ring-offset-background"
                             : node.kind === "placeholder"

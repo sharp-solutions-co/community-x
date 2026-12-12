@@ -104,7 +104,10 @@ export function FeedList({
       <div
         role="group"
         aria-label="Filter posts by category"
-        className="flex items-center gap-1.5 overflow-x-auto px-4 py-0.5 sm:px-0"
+        className={cn(
+          feedSurface,
+          "flex items-stretch overflow-x-auto overflow-y-hidden px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:px-2"
+        )}
       >
         {filterOptions.map((option) => {
           const active = filter === option.value;
@@ -115,10 +118,10 @@ export function FeedList({
               aria-pressed={active}
               onClick={() => setFilter(option.value)}
               className={cn(
-                "inline-flex min-h-11 shrink-0 items-center rounded-full px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "inline-flex min-h-11 flex-1 shrink-0 items-center justify-center border-b-2 px-3 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:flex-initial sm:px-4 sm:text-sm",
                 active
-                  ? "bg-primary text-primary-foreground"
-                  : "border border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
+                  ? "border-primary font-semibold text-primary"
+                  : "border-transparent text-muted-foreground hover:text-foreground"
               )}
             >
               {option.label}

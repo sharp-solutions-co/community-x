@@ -55,7 +55,9 @@ async function FeedWorkspace() {
         {(hasPulse || hasNewMembers) && (
           <div
             className={cn(
-              "flex items-center gap-2 overflow-x-auto px-4 py-0.5 sm:px-0",
+              feedSurface,
+              "grid divide-x divide-border overflow-hidden",
+              hasPulse && hasNewMembers ? "grid-cols-2 lg:grid-cols-1" : "grid-cols-1",
               hasPulse ? "xl:hidden" : "lg:hidden"
             )}
           >

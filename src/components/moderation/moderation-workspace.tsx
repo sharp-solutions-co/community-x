@@ -414,7 +414,7 @@ export function ModerationWorkspace({
           if (value) navigateTab(value, value === "users" ? userSearch : undefined);
         }}
       >
-        <TabsList className="group-data-horizontal/tabs:h-auto w-full justify-start overflow-x-auto p-1">
+        <TabsList className="w-full justify-start overflow-x-auto overflow-y-hidden p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <TabsTrigger value="pending" className="min-h-11 shrink-0 gap-1.5">
             <span>Pending</span>
             {pendingTotal > 0 && <Badge>{pendingTotal}</Badge>}

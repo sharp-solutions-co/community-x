@@ -159,11 +159,11 @@ export function NewMembersSheetTrigger({
         render={
           <button
             type="button"
-            className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-border bg-card px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden"
+            className="flex min-h-11 w-full items-center justify-center gap-2 px-3 text-xs font-semibold text-foreground transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden"
           >
-            <Users className="size-4 text-primary" aria-hidden="true" />
-            <span>New members</span>
-            <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-muted px-1.5 text-xs font-semibold text-muted-foreground tabular-nums">
+            <Users className="size-4 shrink-0 text-primary" aria-hidden="true" />
+            <span className="truncate">New members</span>
+            <span className="inline-flex min-w-5 shrink-0 items-center justify-center rounded-full bg-muted px-1.5 text-[11px] font-semibold text-muted-foreground tabular-nums">
               {members.length}
             </span>
           </button>

@@ -1,49 +1,67 @@
 import { Suspense } from "react";
-import {
-  FeedComposerCard,
-  FeedSearchInput,
-} from "@/components/feed/feed-controls";
+import { FeedSearchInput } from "@/components/feed/feed-controls";
 import { FeedList } from "@/components/feed/feed-list";
 import {
   LifeEventsSidebar,
   LifeEventsStrip,
 } from "@/components/feed/life-events-sidebar";
 import { LeftProfileRail } from "@/components/left-profile-rail";
+import { NewMembersStrip } from "@/components/new-members";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getShellData } from "@/lib/shell-data";
-import { getFeedPage, getLifeEventsSidebar } from "@/modules/feed/queries";
+import { feedSurface } from "@/lib/surface";
+import { cn } from "@/lib/utils";
+import {
+  getFeedPage,
+  getLifeEventsSidebar,
+  getNewCommunityMembers,
+} from "@/modules/feed/queries";
 
 async function FeedWorkspace() {
   const shell = await getShellData();
 
-  const [initialPage, sidebar] = await Promise.all([
+  const [initialPage, sidebar, newMembers] = await Promise.all([
     getFeedPage({
       filter: "all",
       limit: 12,
       viewerId: shell.user?.id ?? null,
     }),
     getLifeEventsSidebar(),
+    getNewCommunityMembers({
+      viewerId: shell.user?.id ?? null,
+      limit: 5,
+    }),
   ]);
 
   return (
     <div className="mx-auto grid w-full max-w-[1160px] grid-cols-1 items-start gap-3 py-2 sm:gap-5 sm:px-4 sm:py-4 lg:grid-cols-[232px_minmax(0,1fr)] lg:px-5 lg:py-6 xl:grid-cols-[232px_minmax(0,1fr)_300px]">
-      <LeftProfileRail data={shell} />
+      <LeftProfileRail data={shell} newMembers={newMembers} />
 
       <div className="flex min-w-0 flex-col gap-2.5 sm:gap-3">
         <div className="px-4 sm:px-0 lg:hidden">
           <FeedSearchInput id="feed-search" />
         </div>
 
-        <FeedComposerCard
-          user={shell.user}
-          canPublishOfficial={shell.canPublishOfficial}
-          isBanned={shell.isBanned}
-          className="lg:hidden"
-        />
+        {shell.isBanned && (
+          <div
+            className={cn(
+              feedSurface,
+              "border-destructive/30 px-4 py-3 text-sm text-muted-foreground lg:hidden"
+            )}
+          >
+            Your account is currently suspended from posting or messaging.
+          </div>
+        )}
 
         <LifeEventsStrip
           newborns={sidebar.newborns}
           obituaries={sidebar.obituaries}
+        />
+
+        <NewMembersStrip
+          members={newMembers}
+          viewerId={shell.user?.id ?? null}
+          isBanned={shell.isBanned}
         />
 
         <FeedList
@@ -68,7 +86,8 @@ export default function HomePage() {
         <div className="mx-auto grid w-full max-w-[1160px] grid-cols-1 items-start gap-3 py-2 sm:gap-5 sm:px-4 sm:py-4 lg:grid-cols-[232px_minmax(0,1fr)] lg:px-5 lg:py-6 xl:grid-cols-[232px_minmax(0,1fr)_300px]">
           <Skeleton className="hidden h-64 rounded-lg lg:block" />
           <div className="flex flex-col gap-3">
-            <Skeleton className="h-28 w-full sm:rounded-lg lg:hidden" />
+            <Skeleton className="h-11 w-full rounded-full lg:hidden" />
+            <Skeleton className="h-24 w-full sm:rounded-lg lg:hidden" />
             <Skeleton className="h-11 w-full sm:rounded-lg" />
             <Skeleton className="h-44 w-full sm:rounded-lg" />
             <Skeleton className="h-44 w-full sm:rounded-lg" />

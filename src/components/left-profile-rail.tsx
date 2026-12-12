@@ -4,14 +4,22 @@ import { Home, ShieldCheck, SquarePen } from "lucide-react";
 import Link from "next/link";
 import { useComposer } from "@/components/composer-provider";
 import { useUnreadDmCount } from "@/components/dm/messages-nav-badge";
+import { NewMembersRail } from "@/components/new-members";
 import { buttonVariants } from "@/components/ui/button";
 import { UserAvatar } from "@/components/user-avatar";
 import { formatRoleLabel } from "@/lib/post-theme";
 import type { ShellData } from "@/lib/shell-data";
 import { railSurface } from "@/lib/surface";
 import { cn } from "@/lib/utils";
+import type { NewMemberItem } from "@/modules/feed/queries";
 
-export function LeftProfileRail({ data }: { data: ShellData }) {
+export function LeftProfileRail({
+  data,
+  newMembers = [],
+}: {
+  data: ShellData;
+  newMembers?: NewMemberItem[];
+}) {
   const { openComposer } = useComposer();
   const unreadDmCount = useUnreadDmCount(
     data.user?.id ?? "anon",
@@ -20,8 +28,8 @@ export function LeftProfileRail({ data }: { data: ShellData }) {
 
   return (
     <aside
-      aria-label="Your profile and shortcuts"
-      className="hidden lg:sticky lg:top-20 lg:flex lg:flex-col lg:gap-3"
+      aria-label="Your profile, shortcuts, and new members"
+      className="hidden lg:sticky lg:top-20 lg:flex lg:max-h-[calc(100dvh-6rem)] lg:flex-col lg:gap-3 lg:overflow-y-auto"
     >
       {data.user ? (
         <section className={cn(railSurface, "overflow-hidden")}>
@@ -146,6 +154,12 @@ export function LeftProfileRail({ data }: { data: ShellData }) {
           </Link>
         )}
       </nav>
+
+      <NewMembersRail
+        members={newMembers}
+        viewerId={data.user?.id ?? null}
+        isBanned={data.isBanned}
+      />
     </aside>
   );
 }

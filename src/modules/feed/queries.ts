@@ -7,6 +7,7 @@ import {
   ilike,
   inArray,
   isNull,
+  ne,
   or,
   sql,
 } from "drizzle-orm";
@@ -142,6 +143,13 @@ export type LifeEventSidebarItem = {
   eventDate: string;
   location: string | null;
   thumbnailUrl: string | null;
+};
+
+export type NewMemberItem = {
+  id: string;
+  name: string;
+  image: string | null;
+  createdAt: string;
 };
 
 export function encodeCursor(createdAt: Date, id: string): string {
@@ -804,4 +812,45 @@ export async function getPostComments({
         ? encodeCursor(lastRow.createdAt, lastRow.id)
         : null,
   };
+}
+
+export async function getNewCommunityMembers({
+  viewerId,
+  limit = 5,
+}: {
+  viewerId?: string | null;
+  limit?: number;
+} = {}): Promise<NewMemberItem[]> {
+  const safeLimit = Math.min(Math.max(Math.trunc(limit), 1), 10);
+  const conditions = [activeAuthorCondition];
+
+  if (viewerId) {
+    conditions.push(ne(user.id, viewerId));
+    conditions.push(
+      sql`NOT EXISTS (
+        SELECT 1 FROM user_blocks ub
+        WHERE (ub.blocker_id = ${viewerId} AND ub.blocked_id = ${user.id})
+           OR (ub.blocker_id = ${user.id} AND ub.blocked_id = ${viewerId})
+      )`
+    );
+  }
+
+  const rows = await db
+    .select({
+      id: user.id,
+      name: user.name,
+      image: user.image,
+      createdAt: user.createdAt,
+    })
+    .from(user)
+    .where(and(...conditions))
+    .orderBy(desc(user.createdAt), desc(user.id))
+    .limit(safeLimit);
+
+  return rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    image: row.image,
+    createdAt: row.createdAt.toISOString(),
+  }));
 }

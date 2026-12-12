@@ -1,12 +1,11 @@
 import { Suspense } from "react";
-import { FeedSearchInput } from "@/components/feed/feed-controls";
 import { FeedList } from "@/components/feed/feed-list";
 import {
+  LifeEventsSheetTrigger,
   LifeEventsSidebar,
-  LifeEventsStrip,
 } from "@/components/feed/life-events-sidebar";
 import { LeftProfileRail } from "@/components/left-profile-rail";
-import { NewMembersStrip } from "@/components/new-members";
+import { NewMembersSheetTrigger } from "@/components/new-members";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getShellData } from "@/lib/shell-data";
 import { feedSurface } from "@/lib/surface";
@@ -33,15 +32,15 @@ async function FeedWorkspace() {
     }),
   ]);
 
+  const hasPulse =
+    sidebar.newborns.length > 0 || sidebar.obituaries.length > 0;
+  const hasNewMembers = newMembers.length > 0;
+
   return (
     <div className="mx-auto grid w-full max-w-[1160px] grid-cols-1 items-start gap-3 py-2 sm:gap-5 sm:px-4 sm:py-4 lg:grid-cols-[232px_minmax(0,1fr)] lg:px-5 lg:py-6 xl:grid-cols-[232px_minmax(0,1fr)_300px]">
       <LeftProfileRail data={shell} newMembers={newMembers} />
 
       <div className="flex min-w-0 flex-col gap-2.5 sm:gap-3">
-        <div className="px-4 sm:px-0 lg:hidden">
-          <FeedSearchInput id="feed-search" />
-        </div>
-
         {shell.isBanned && (
           <div
             className={cn(
@@ -53,16 +52,24 @@ async function FeedWorkspace() {
           </div>
         )}
 
-        <LifeEventsStrip
-          newborns={sidebar.newborns}
-          obituaries={sidebar.obituaries}
-        />
-
-        <NewMembersStrip
-          members={newMembers}
-          viewerId={shell.user?.id ?? null}
-          isBanned={shell.isBanned}
-        />
+        {(hasPulse || hasNewMembers) && (
+          <div
+            className={cn(
+              "flex items-center gap-2 overflow-x-auto px-4 py-0.5 sm:px-0",
+              hasPulse ? "xl:hidden" : "lg:hidden"
+            )}
+          >
+            <LifeEventsSheetTrigger
+              newborns={sidebar.newborns}
+              obituaries={sidebar.obituaries}
+            />
+            <NewMembersSheetTrigger
+              members={newMembers}
+              viewerId={shell.user?.id ?? null}
+              isBanned={shell.isBanned}
+            />
+          </div>
+        )}
 
         <FeedList
           initialPage={initialPage}
@@ -86,8 +93,6 @@ export default function HomePage() {
         <div className="mx-auto grid w-full max-w-[1160px] grid-cols-1 items-start gap-3 py-2 sm:gap-5 sm:px-4 sm:py-4 lg:grid-cols-[232px_minmax(0,1fr)] lg:px-5 lg:py-6 xl:grid-cols-[232px_minmax(0,1fr)_300px]">
           <Skeleton className="hidden h-64 rounded-lg lg:block" />
           <div className="flex flex-col gap-3">
-            <Skeleton className="h-11 w-full rounded-full lg:hidden" />
-            <Skeleton className="h-24 w-full sm:rounded-lg lg:hidden" />
             <Skeleton className="h-11 w-full sm:rounded-lg" />
             <Skeleton className="h-44 w-full sm:rounded-lg" />
             <Skeleton className="h-44 w-full sm:rounded-lg" />

@@ -1,6 +1,12 @@
 "use client";
 
-import { Home, ShieldCheck, SquarePen } from "lucide-react";
+import {
+  MessageCircle,
+  Settings,
+  ShieldCheck,
+  SquarePen,
+  Users,
+} from "lucide-react";
 import Link from "next/link";
 import { useComposer } from "@/components/composer-provider";
 import { useUnreadDmCount } from "@/components/dm/messages-nav-badge";
@@ -28,40 +34,69 @@ export function LeftProfileRail({
 
   return (
     <aside
-      aria-label="Your profile, shortcuts, and new members"
-      className="hidden lg:sticky lg:top-20 lg:flex lg:max-h-[calc(100dvh-6rem)] lg:flex-col lg:gap-3 lg:overflow-y-auto"
+      aria-label="Your profile and new members"
+      className="hidden lg:sticky lg:top-20 lg:flex lg:max-h-[calc(100dvh-6rem)] lg:flex-col lg:gap-3 lg:overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       {data.user ? (
         <section className={cn(railSurface, "overflow-hidden")}>
-          <Link
-            href="/account"
-            className="flex flex-col items-center gap-2.5 border-b border-border p-4 text-center transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <UserAvatar
-              userId={data.user.id}
-              name={data.user.name}
-              image={data.user.image}
-              size="xl"
-            />
-            <div className="min-w-0">
-              <h2 className="truncate font-heading text-[15px] font-semibold text-foreground">
-                {data.user.name}
-              </h2>
-              <p className="truncate text-xs text-muted-foreground">
-                {data.isBanned ? "Suspended" : formatRoleLabel(data.user.role)}
-              </p>
-            </div>
-          </Link>
+          <div className="flex flex-col gap-3 border-b border-border p-4">
+            <Link
+              href="/account"
+              className="group flex flex-col items-center gap-2 rounded-lg p-1 text-center transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <UserAvatar
+                userId={data.user.id}
+                name={data.user.name}
+                image={data.user.image}
+                size="xl"
+              />
+              <div className="min-w-0">
+                <h2 className="truncate font-heading text-[15px] font-semibold text-foreground group-hover:text-primary">
+                  {data.user.name}
+                </h2>
+                <span
+                  className={cn(
+                    "mt-1 inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium",
+                    data.isBanned
+                      ? "bg-destructive/10 text-destructive"
+                      : "bg-muted text-muted-foreground"
+                  )}
+                >
+                  {data.isBanned ? "Suspended" : formatRoleLabel(data.user.role)}
+                </span>
+              </div>
+            </Link>
 
-          <div className="flex flex-col gap-0.5 p-2">
+            {!data.isBanned && (
+              <button
+                type="button"
+                onClick={() => openComposer("general")}
+                className={cn(
+                  buttonVariants({ variant: "default" }),
+                  "min-h-10 w-full gap-2 rounded-lg text-xs font-semibold pointer-coarse:min-h-11"
+                )}
+              >
+                <SquarePen className="size-3.5 shrink-0" aria-hidden="true" />
+                <span>Create post</span>
+              </button>
+            )}
+          </div>
+
+          <nav
+            aria-label="Quick navigation"
+            className="flex flex-col gap-0.5 p-2"
+          >
             <Link
               href={data.pendingFamilyCount > 0 ? "/family?tab=requests" : "/family"}
-              className="flex min-h-10 items-center justify-between rounded-md px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground pointer-coarse:min-h-11"
+              className="flex min-h-10 items-center justify-between gap-2 rounded-md px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground pointer-coarse:min-h-11"
             >
-              <span>Family Tree</span>
+              <span className="flex items-center gap-2">
+                <Users className="size-3.5 shrink-0" aria-hidden="true" />
+                <span>Family Tree</span>
+              </span>
               {data.pendingFamilyCount > 0 && (
-                <span className="font-semibold text-primary tabular-nums">
-                  {data.pendingFamilyCount} pending
+                <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary tabular-nums">
+                  {data.pendingFamilyCount}
                 </span>
               )}
             </Link>
@@ -69,24 +104,38 @@ export function LeftProfileRail({
             {!data.isBanned && (
               <Link
                 href="/messages"
-                className="flex min-h-10 items-center justify-between rounded-md px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground pointer-coarse:min-h-11"
+                className="flex min-h-10 items-center justify-between gap-2 rounded-md px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground pointer-coarse:min-h-11"
               >
-                <span>Messages</span>
+                <span className="flex items-center gap-2">
+                  <MessageCircle className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span>Messages</span>
+                </span>
                 {unreadDmCount > 0 && (
-                  <span className="font-semibold text-primary tabular-nums">
-                    {unreadDmCount} unread
+                  <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary tabular-nums">
+                    {unreadDmCount}
                   </span>
                 )}
               </Link>
             )}
 
+            {data.canMod && (
+              <Link
+                href="/moderation"
+                className="flex min-h-10 items-center gap-2 rounded-md px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground pointer-coarse:min-h-11"
+              >
+                <ShieldCheck className="size-3.5 shrink-0" aria-hidden="true" />
+                <span>Moderation</span>
+              </Link>
+            )}
+
             <Link
               href="/account"
-              className="flex min-h-10 items-center justify-between rounded-md px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground pointer-coarse:min-h-11"
+              className="flex min-h-10 items-center gap-2 rounded-md px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground pointer-coarse:min-h-11"
             >
+              <Settings className="size-3.5 shrink-0" aria-hidden="true" />
               <span>Profile &amp; settings</span>
             </Link>
-          </div>
+          </nav>
         </section>
       ) : (
         <section className={cn(railSurface, "flex flex-col gap-3 p-4")}>
@@ -120,40 +169,6 @@ export function LeftProfileRail({
           </div>
         </section>
       )}
-
-      <nav
-        aria-label="Community shortcuts"
-        className={cn(railSurface, "flex flex-col gap-0.5 p-2")}
-      >
-        {data.user && !data.isBanned && (
-          <button
-            type="button"
-            onClick={() => openComposer("general")}
-            className="flex min-h-10 items-center gap-2.5 rounded-md px-2.5 text-left text-sm font-medium text-primary transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11"
-          >
-            <SquarePen className="size-4 shrink-0" aria-hidden="true" />
-            <span>Create post</span>
-          </button>
-        )}
-
-        <Link
-          href="/"
-          className="flex min-h-10 items-center gap-2.5 rounded-md px-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground pointer-coarse:min-h-11"
-        >
-          <Home className="size-4 shrink-0" aria-hidden="true" />
-          <span>Feed</span>
-        </Link>
-
-        {data.canMod && (
-          <Link
-            href="/moderation"
-            className="flex min-h-10 items-center gap-2.5 rounded-md px-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground pointer-coarse:min-h-11"
-          >
-            <ShieldCheck className="size-4 shrink-0" aria-hidden="true" />
-            <span>Moderation</span>
-          </Link>
-        )}
-      </nav>
 
       <NewMembersRail
         members={newMembers}

@@ -4,12 +4,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   Check,
+  ChevronRight,
   GitBranch,
   Phone,
   RotateCcw,
   Search,
   Trash2,
-  User,
   Users,
   X,
 } from "lucide-react";
@@ -477,21 +477,21 @@ export function FamilyTreeWorkspace({
           <TabsList className="w-full justify-start overflow-x-auto overflow-y-hidden rounded-xl bg-muted p-1 sm:w-fit [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <TabsTrigger
               value="tree"
-              className="min-h-11 flex-1 shrink-0 gap-1.5 rounded-lg px-3 text-xs font-medium sm:flex-initial sm:px-4 sm:text-sm data-active:bg-card data-active:text-foreground data-active:shadow-xs"
+              className="min-h-11 flex-1 shrink-0 gap-1.5 rounded-lg px-3 text-xs font-medium sm:flex-initial sm:px-4 sm:text-sm data-active:bg-card data-active:text-foreground data-active:shadow-xs dark:data-active:bg-secondary dark:data-active:text-secondary-foreground"
             >
               <GitBranch className="size-4" />
               Tree
             </TabsTrigger>
             <TabsTrigger
               value="directory"
-              className="min-h-11 flex-1 shrink-0 gap-1.5 rounded-lg px-3 text-xs font-medium tabular-nums sm:flex-initial sm:px-4 sm:text-sm data-active:bg-card data-active:text-foreground data-active:shadow-xs"
+              className="min-h-11 flex-1 shrink-0 gap-1.5 rounded-lg px-3 text-xs font-medium tabular-nums sm:flex-initial sm:px-4 sm:text-sm data-active:bg-card data-active:text-foreground data-active:shadow-xs dark:data-active:bg-secondary dark:data-active:text-secondary-foreground"
             >
               <Users className="size-4" />
               Relatives ({initialDirectory.totalCount})
             </TabsTrigger>
             <TabsTrigger
               value="requests"
-              className="min-h-11 flex-1 shrink-0 gap-1.5 rounded-lg px-3 text-xs font-medium tabular-nums sm:flex-initial sm:px-4 sm:text-sm data-active:bg-card data-active:text-foreground data-active:shadow-xs"
+              className="min-h-11 flex-1 shrink-0 gap-1.5 rounded-lg px-3 text-xs font-medium tabular-nums sm:flex-initial sm:px-4 sm:text-sm data-active:bg-card data-active:text-foreground data-active:shadow-xs dark:data-active:bg-secondary dark:data-active:text-secondary-foreground"
             >
               Requests
               {pendingTotal > 0 && (
@@ -533,7 +533,7 @@ export function FamilyTreeWorkspace({
                       className={cn(
                         "min-h-10 rounded-lg px-2 text-xs font-medium tabular-nums transition-colors sm:min-h-9 sm:px-3 pointer-coarse:min-h-11",
                         graph.maxDepth === d
-                          ? "bg-card font-semibold text-foreground shadow-xs"
+                          ? "bg-card font-semibold text-foreground shadow-xs dark:bg-secondary dark:text-secondary-foreground"
                           : "text-muted-foreground hover:text-foreground"
                       )}
                     >
@@ -653,38 +653,42 @@ export function FamilyTreeWorkspace({
               }}
               className="flex flex-col gap-2 sm:flex-row"
             >
-              <Input
-                value={dirSearchInput}
-                onChange={(e) => setDirSearchInput(e.target.value)}
-                placeholder="Search connected relatives by name..."
-                aria-label="Search family directory"
-                className="min-h-11 text-base sm:text-sm"
-              />
-              <div className="flex gap-2">
-                <Button
-                  type="submit"
-                  variant="outline"
-                  disabled={dirLoading}
-                  className="min-h-11 flex-1 sm:flex-initial"
-                >
-                  <Search data-icon="inline-start" />
-                  Search
-                </Button>
-                {(dirSubmittedQuery !== "" || dirLoadedQuery !== "") && (
-                  <Button
+              <div className="relative flex-1">
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <Input
+                  value={dirSearchInput}
+                  onChange={(e) => setDirSearchInput(e.target.value)}
+                  placeholder="Search connected relatives by name..."
+                  aria-label="Search family directory"
+                  className="min-h-11 pl-9 pr-11 text-base sm:text-sm"
+                />
+                {dirSearchInput.length > 0 && (
+                  <button
                     type="button"
-                    variant="ghost"
-                    disabled={dirLoading}
+                    aria-label="Clear directory search"
                     onClick={() => {
                       setDirSearchInput("");
-                      void loadDirectory("", null, false);
+                      if (dirSubmittedQuery !== "" || dirLoadedQuery !== "") {
+                        void loadDirectory("", null, false);
+                      }
                     }}
-                    className="min-h-11"
+                    className="absolute right-0 top-1/2 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
                   >
-                    Clear
-                  </Button>
+                    <X className="size-4" aria-hidden="true" />
+                  </button>
                 )}
               </div>
+              <Button
+                type="submit"
+                variant="secondary"
+                disabled={dirLoading}
+                className="min-h-11 shrink-0 px-5 font-medium"
+              >
+                {dirLoading ? "Searching..." : "Search"}
+              </Button>
             </form>
 
             {dirError && (
@@ -696,15 +700,33 @@ export function FamilyTreeWorkspace({
             )}
 
             {dirItems.length === 0 ? (
-              <p className="rounded-xl border p-6 text-center text-sm text-muted-foreground">
+              <p className="rounded-xl border border-dashed bg-card p-8 text-center text-sm text-muted-foreground">
                 No matching relatives found in your directory.
               </p>
             ) : (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {dirItems.map((node) => (
-                  <Card key={node.id}>
-                    <CardContent className="flex flex-col gap-3 pt-4">
-                      <div className="flex items-start justify-between gap-2">
+                {dirItems.map((node) => {
+                  const relationMeta = [
+                    node.depth === 0
+                      ? "Your profile"
+                      : node.depth > 4
+                        ? "Managed record"
+                        : `${node.depth} degree${node.depth > 1 ? "s" : ""} away`,
+                    node.birthYear
+                      ? node.deathYear
+                        ? `${node.birthYear}–${node.deathYear}`
+                        : `b. ${node.birthYear}`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ");
+
+                  return (
+                    <div
+                      key={node.id}
+                      className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-card p-4 transition-colors hover:border-border/80 hover:bg-muted/20"
+                    >
+                      <div className="flex items-start justify-between gap-3">
                         <div className="flex min-w-0 items-center gap-3">
                           <UserAvatar
                             userId={node.userId ?? node.id}
@@ -714,48 +736,64 @@ export function FamilyTreeWorkspace({
                             size="md"
                           />
                           <div className="min-w-0">
-                            <p className="truncate font-medium">
-                              {node.displayName}
-                            </p>
-                            <p className="text-xs text-muted-foreground">
-                              {node.depth === 0
-                                ? "Your profile"
-                                : node.depth > 4
-                                  ? "Managed placeholder (outside 4-degree tree)"
-                                  : `${node.depth} degree${node.depth > 1 ? "s" : ""} away`}
-                              {node.birthYear ? ` · b. ${node.birthYear}` : ""}
-                              {node.deathYear ? ` – d. ${node.deathYear}` : ""}
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <p className="truncate font-heading text-sm font-semibold text-foreground">
+                                {node.displayName}
+                              </p>
+                              <Badge
+                                variant={
+                                  node.kind === "user" ? "secondary" : "outline"
+                                }
+                                className="h-5 px-2 text-[11px] font-medium"
+                              >
+                                {node.kind === "user"
+                                  ? node.depth === 0
+                                    ? "You"
+                                    : "Member"
+                                  : "Placeholder"}
+                              </Badge>
+                            </div>
+                            <p className="mt-0.5 truncate text-xs text-muted-foreground tabular-nums">
+                              {relationMeta}
                             </p>
                           </div>
                         </div>
-                        <Badge variant="outline">
-                          {node.kind === "user" ? "Member" : "Placeholder"}
-                        </Badge>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
-                        {node.phoneNumber && (
+                      <div className="flex items-center justify-between gap-2 border-t border-border/50 pt-2.5">
+                        {node.phoneNumber ? (
                           <a
                             href={`tel:${node.phoneNumber}`}
-                            className="inline-flex min-h-11 items-center gap-1.5 rounded-md border px-3 text-sm font-mono hover:bg-muted/50"
+                            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-muted/60 px-2.5 text-xs font-mono text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           >
-                            <Phone className="size-3.5" />
-                            {node.phoneNumber}
+                            <Phone
+                              className="size-3.5 text-primary"
+                              aria-hidden="true"
+                            />
+                            <span>{node.phoneNumber}</span>
                           </a>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">
+                            {node.kind === "user"
+                              ? "Registered member"
+                              : "Family record"}
+                          </span>
                         )}
+
                         <Button
                           type="button"
-                          variant="outline"
+                          variant="ghost"
+                          size="sm"
                           onClick={() => setSelectedNodeId(node.id)}
-                          className="min-h-11"
+                          className="ml-auto min-h-10 gap-1 px-2.5 text-xs font-semibold text-primary hover:bg-primary/10 hover:text-primary"
                         >
-                          <User data-icon="inline-start" />
-                          Details
+                          <span>View details</span>
+                          <ChevronRight className="size-3.5" aria-hidden="true" />
                         </Button>
                       </div>
-                    </CardContent>
-                  </Card>
-                ))}
+                    </div>
+                  );
+                })}
               </div>
             )}
 

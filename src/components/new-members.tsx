@@ -68,8 +68,9 @@ function NewMembersList({
           <li key={member.id}>
             <Link
               href={buildWelcomeHref(member.id, viewerId)}
+              title={`Say hi to ${member.name}`}
               aria-label={`Welcome ${member.name} via message`}
-              className="-mx-2 flex min-h-12 items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="group -mx-2 flex min-h-12 items-center gap-2 rounded-md px-2 py-1.5 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <UserAvatar
                 userId={member.id}
@@ -78,16 +79,15 @@ function NewMembersList({
                 size="sm"
               />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-foreground">
+                <p className="truncate text-[13px] font-semibold text-foreground">
                   {member.name}
                 </p>
-                <p className="truncate text-xs text-muted-foreground tabular-nums">
+                <p className="truncate text-[11px] text-muted-foreground tabular-nums">
                   {joinedLabel}
                 </p>
               </div>
-              <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-background px-2.5 py-1 text-[11px] font-semibold text-primary">
-                <MessageCircle className="size-3" aria-hidden="true" />
-                <span>Say hi</span>
+              <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-primary transition-colors group-hover:border-primary/40 group-hover:bg-primary/10">
+                <MessageCircle className="size-3.5" aria-hidden="true" />
               </span>
             </Link>
           </li>
@@ -113,13 +113,18 @@ export function NewMembersRail({
       aria-label="New community members"
       className={cn(railSurface, "flex flex-col gap-2.5 p-4")}
     >
-      <div>
-        <h2 className="font-heading text-[15px] font-semibold text-foreground">
-          New members
-        </h2>
-        <p className="text-xs text-muted-foreground">
-          Welcome neighbors who recently joined
-        </p>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h2 className="font-heading text-[15px] font-semibold text-foreground">
+            New members
+          </h2>
+          <p className="text-xs text-muted-foreground">
+            Tap to say hello and welcome
+          </p>
+        </div>
+        <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary/10 px-1.5 text-[11px] font-semibold text-primary tabular-nums">
+          {members.length}
+        </span>
       </div>
 
       <NewMembersList

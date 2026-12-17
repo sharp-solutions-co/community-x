@@ -109,11 +109,13 @@ function getKeyFactsLine(
 export function PostCard({
   post,
   compact = false,
+  embedded = false,
   currentUserId,
   footerSlot,
 }: {
   post: FeedPostDTO;
   compact?: boolean;
+  embedded?: boolean;
   currentUserId?: string | null;
   footerSlot?: React.ReactNode;
 }) {
@@ -136,7 +138,10 @@ export function PostCard({
   return (
     <article
       aria-labelledby={`post-title-${post.id}`}
-      className={cn(feedSurface, "flex flex-col gap-3 p-4 sm:p-5")}
+      className={cn(
+        !embedded && feedSurface,
+        "flex flex-col gap-3 p-4 sm:p-5"
+      )}
     >
       <header className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
@@ -344,7 +349,7 @@ export function PostCard({
             disabled={!canInteract}
           />
           <Link
-            href={`/posts/${post.id}#comments`}
+            href={compact ? `/posts/${post.id}#comments` : "#comments"}
             className={buttonVariants({
               variant: "ghost",
               className:

@@ -61,27 +61,31 @@ async function PostDetailContent({
           )}
         </div>
       )}
-      <PostCard
-        post={post}
-        currentUserId={canInteract ? viewerId : null}
-      />
-      <CommentsSection
-        postId={post.id}
-        initialPage={initialComments}
-        initialTotalCount={post.commentCount}
-        currentUserId={viewerId}
-        canModerate={canPublishOfficialPost(viewerRole)}
-        canComment={canInteract}
-        disabledReason={
-          viewerBanned
-            ? "Your account is currently suspended from commenting."
-            : !isPublished
-              ? "Comments are disabled while this post is not published."
-              : !post.author.isActive
-                ? "Comments are disabled while this post's author is suspended."
-                : undefined
-        }
-      />
+      <div className="overflow-hidden rounded-2xl border border-border/75 bg-card">
+        <PostCard
+          post={post}
+          currentUserId={canInteract ? viewerId : null}
+          embedded
+        />
+        <CommentsSection
+          postId={post.id}
+          initialPage={initialComments}
+          initialTotalCount={post.commentCount}
+          currentUserId={viewerId}
+          canModerate={canPublishOfficialPost(viewerRole)}
+          canComment={canInteract}
+          embedded
+          disabledReason={
+            viewerBanned
+              ? "Your account is currently suspended from commenting."
+              : !isPublished
+                ? "Comments are disabled while this post is not published."
+                : !post.author.isActive
+                  ? "Comments are disabled while this post's author is suspended."
+                  : undefined
+          }
+        />
+      </div>
     </div>
   );
 }
@@ -92,16 +96,16 @@ export default function PostDetailPage({
   params: Promise<{ id: string }>;
 }) {
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-4 py-6">
+    <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-3 px-3 pt-3 pb-24 sm:px-4 sm:py-5">
       <Link
         href="/"
-        className="inline-flex min-h-11 w-fit items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="-ml-1.5 inline-flex min-h-11 w-fit items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <ArrowLeft className="size-4" />
+        <ArrowLeft className="size-4" aria-hidden="true" />
         Back to feed
       </Link>
 
-      <Suspense fallback={<Skeleton className="h-64 w-full rounded-xl" />}>
+      <Suspense fallback={<Skeleton className="h-96 w-full rounded-2xl" />}>
         <PostDetailContent paramsPromise={params} />
       </Suspense>
     </div>

@@ -52,6 +52,7 @@ export function CommentsSection({
   canModerate,
   canComment = true,
   disabledReason,
+  embedded = false,
 }: {
   postId: string;
   initialPage: CommentsPageResult;
@@ -60,9 +61,11 @@ export function CommentsSection({
   canModerate: boolean;
   canComment?: boolean;
   disabledReason?: string;
+  embedded?: boolean;
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const sectionRef = useRef<HTMLElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const uploadingRef = useRef(false);
   const mountedRef = useRef(true);
@@ -94,6 +97,17 @@ export function CommentsSection({
         previewUrlRef.current = null;
       }
     };
+  }, []);
+
+  useEffect(() => {
+    if (window.location.hash !== "#comments") return;
+    const frameId = requestAnimationFrame(() => {
+      sectionRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    });
+    return () => cancelAnimationFrame(frameId);
   }, []);
 
   const query = useInfiniteQuery<CommentsPageResult>({
@@ -260,9 +274,13 @@ export function CommentsSection({
 
   return (
     <section
+      ref={sectionRef}
       id="comments"
       aria-labelledby="comments-heading"
-      className="flex flex-col gap-3.5 border-t border-border/75 pt-4"
+      className={cn(
+        "scroll-mt-4 flex flex-col gap-3.5 border-t border-border/75",
+        embedded ? "p-4 sm:p-5" : "pt-4"
+      )}
     >
       <div className="flex items-center justify-between gap-2">
         <h2
@@ -283,7 +301,7 @@ export function CommentsSection({
           <form onSubmit={handleSubmit} className="flex flex-col gap-1.5">
             <div
               className={cn(
-                "flex flex-col gap-2 rounded-xl border bg-card p-1.5 transition-colors focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30",
+                "flex flex-col gap-2 rounded-xl border bg-muted/40 p-1.5 transition-colors focus-within:border-ring focus-within:bg-background focus-within:ring-2 focus-within:ring-ring/30 dark:bg-input/30",
                 bodyError
                   ? "border-destructive focus-within:border-destructive focus-within:ring-destructive/20"
                   : "border-border"

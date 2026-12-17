@@ -10,6 +10,10 @@ import { db } from "@/db";
 import { user } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { isActivelyBanned } from "@/lib/permissions";
+import {
+  getPendingTrustedContactRequestCount,
+  getTrustedContactsList,
+} from "@/modules/contacts/queries";
 
 export const metadata: Metadata = {
   title: "Account",
@@ -43,7 +47,15 @@ async function AccountContent() {
   }
 
   const profile = rows[0];
-  const initialImage = !isActivelyBanned(session.user) ? profile.image : null;
+  const isBanned = isActivelyBanned(session.user);
+  const initialImage = !isBanned ? profile.image : null;
+
+  const [contacts, pendingContactsCount] = !isBanned
+    ? await Promise.all([
+        getTrustedContactsList(profile.id),
+        getPendingTrustedContactRequestCount(profile.id),
+      ])
+    : [[], 0];
 
   return (
     <AccountSettingsForm
@@ -55,6 +67,8 @@ async function AccountContent() {
       phoneNumberVerified={profile.phoneNumberVerified}
       initialPhoneVisibility={profile.phoneVisibility}
       role={profile.role}
+      contactsCount={contacts.length}
+      pendingContactsCount={pendingContactsCount}
     />
   );
 }

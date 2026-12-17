@@ -7,7 +7,6 @@ import {
   PlusSquare,
   User,
   UserPlus,
-  Users,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -107,9 +106,11 @@ export function MobileBottomNav({ data }: { data: ShellData }) {
   }
 
   const isFeed = pathname === "/" || pathname.startsWith("/posts");
-  const isFamily = pathname.startsWith("/family");
   const isMessages = pathname.startsWith("/messages");
-  const isAccount = pathname.startsWith("/account");
+  const isAccount =
+    pathname.startsWith("/account") ||
+    pathname.startsWith("/contacts") ||
+    pathname.startsWith("/family");
 
   return (
     <nav
@@ -120,7 +121,7 @@ export function MobileBottomNav({ data }: { data: ShellData }) {
       <div
         className={cn(
           "mx-auto grid max-w-lg items-center px-2",
-          data.isBanned ? "grid-cols-3" : "grid-cols-5"
+          data.isBanned ? "grid-cols-2" : "grid-cols-4"
         )}
       >
         <NavItem
@@ -128,14 +129,6 @@ export function MobileBottomNav({ data }: { data: ShellData }) {
           active={isFeed}
           icon={<Home className="size-5" aria-hidden="true" />}
           label="Home"
-        />
-
-        <NavItem
-          href={data.pendingFamilyCount > 0 ? "/family?tab=requests" : "/family"}
-          active={isFamily}
-          icon={<Users className="size-5" aria-hidden="true" />}
-          label="Family"
-          badgeCount={data.pendingFamilyCount}
         />
 
         {!data.isBanned && (
@@ -165,6 +158,7 @@ export function MobileBottomNav({ data }: { data: ShellData }) {
           active={isAccount}
           icon={<User className="size-5" aria-hidden="true" />}
           label="Profile"
+          badgeCount={data.pendingContactsCount}
         />
       </div>
     </nav>

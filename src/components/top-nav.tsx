@@ -6,7 +6,6 @@ import {
   Search,
   ShieldCheck,
   SquarePen,
-  Users,
   UsersRound,
   X,
 } from "lucide-react";
@@ -77,7 +76,6 @@ export function TopNav({ data }: { data: ShellData }) {
   );
 
   const isFeed = pathname === "/" || pathname.startsWith("/posts");
-  const isFamily = pathname.startsWith("/family");
   const isMessages = pathname.startsWith("/messages");
   const isMod = pathname.startsWith("/moderation");
 
@@ -144,14 +142,6 @@ export function TopNav({ data }: { data: ShellData }) {
 
           {data.user && (
             <>
-              <TopNavTab
-                href={data.pendingFamilyCount > 0 ? "/family?tab=requests" : "/family"}
-                active={isFamily}
-                icon={<Users className="size-5" aria-hidden="true" />}
-                label="Family"
-                badgeCount={data.pendingFamilyCount}
-              />
-
               {!data.isBanned && (
                 <TopNavTab
                   href="/messages"
@@ -190,9 +180,17 @@ export function TopNav({ data }: { data: ShellData }) {
               )}
               <Link
                 href="/account"
-                title={`${data.user.name} · Profile & settings`}
-                aria-label={`Profile: ${data.user.name}`}
-                className="inline-flex size-9 items-center justify-center rounded-full ring-offset-background transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11"
+                title={
+                  data.pendingContactsCount > 0
+                    ? `${data.user.name} · Profile & ${data.pendingContactsCount} contact request${data.pendingContactsCount === 1 ? "" : "s"}`
+                    : `${data.user.name} · Profile & settings`
+                }
+                aria-label={
+                  data.pendingContactsCount > 0
+                    ? `Profile: ${data.user.name}, ${data.pendingContactsCount} pending contact requests`
+                    : `Profile: ${data.user.name}`
+                }
+                className="relative inline-flex size-9 items-center justify-center rounded-full ring-offset-background transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11"
               >
                 <UserAvatar
                   userId={data.user.id}
@@ -200,6 +198,16 @@ export function TopNav({ data }: { data: ShellData }) {
                   image={data.user.image}
                   size="sm"
                 />
+                {data.pendingContactsCount > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -right-1 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold leading-4 text-primary-foreground tabular-nums"
+                  >
+                    {data.pendingContactsCount > 99
+                      ? "99+"
+                      : data.pendingContactsCount}
+                  </span>
+                )}
               </Link>
             </>
           ) : (

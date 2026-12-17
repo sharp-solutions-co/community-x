@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { isActivelyBanned } from "@/lib/permissions";
 import { consumeRateLimit } from "@/lib/rate-limit";
-import { searchCommunityMembersForFamily } from "@/modules/family/queries";
+import { searchCommunityMembersForContacts } from "@/modules/contacts/queries";
 
 export async function GET(request: Request) {
   const session = await auth.api.getSession({
@@ -19,7 +19,7 @@ export async function GET(request: Request) {
   }
 
   const limit = await consumeRateLimit(
-    `family:search:${session.user.id}`,
+    `contacts:search:${session.user.id}`,
     30,
     60 * 1000
   );
@@ -29,7 +29,7 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const query = searchParams.get("q") ?? "";
-  const items = await searchCommunityMembersForFamily(
+  const items = await searchCommunityMembersForContacts(
     session.user.id,
     query,
     session.user.role

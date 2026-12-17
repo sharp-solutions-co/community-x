@@ -26,7 +26,7 @@ import {
 } from "@/db/schema";
 import { isModeratorOrAdmin } from "@/lib/permissions";
 import { canViewPhone } from "@/modules/auth/privacy";
-import { getConnectedFamilyUserIds } from "@/modules/family/queries";
+import { getTrustedContactUserIds } from "@/modules/contacts/queries";
 import type { FeedFilter, PostType } from "./schemas";
 
 const cursorPayloadSchema = z.object({
@@ -239,7 +239,7 @@ async function enrichFeedPosts(
     likeCountRows,
     commentCountRows,
     viewerLikeRows,
-    connectedFamilyIds,
+    trustedContactIds,
   ] = await Promise.all([
     db
       .select({
@@ -291,7 +291,7 @@ async function enrichFeedPosts(
           )
       : Promise.resolve([]),
     viewerId && privateAuthorIds.length > 0
-      ? getConnectedFamilyUserIds(viewerId, privateAuthorIds)
+      ? getTrustedContactUserIds(viewerId, privateAuthorIds)
       : Promise.resolve(new Set<string>()),
   ]);
 
@@ -349,7 +349,7 @@ async function enrichFeedPosts(
           id: row.author.id,
           phoneVisibility: row.author.phoneVisibility,
         },
-        { isFamilyConnected: connectedFamilyIds.has(row.author.id) }
+        { isTrustedContact: trustedContactIds.has(row.author.id) }
       )
         ? row.author.phoneNumber
         : null,

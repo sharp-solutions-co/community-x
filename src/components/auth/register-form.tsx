@@ -166,7 +166,7 @@ export function RegisterForm({ nextPath = null }: { nextPath?: string | null }) 
                 <FieldDescription>
                   {isPublicPhone
                     ? "Public: all community members can see your phone number."
-                    : "Private: only connected family members and admins can see it."}
+                    : "Private: only your trusted contacts and admins can see it."}
                 </FieldDescription>
               </FieldContent>
               <Switch

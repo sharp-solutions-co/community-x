@@ -7,7 +7,10 @@ import {
   user,
   userBlocks,
 } from "@/db/schema";
+import { canonicalPair } from "@/lib/pair";
 import { isActivelyBanned } from "@/lib/permissions";
+
+export { canonicalPair };
 
 export interface DmConversationItem {
   id: string;
@@ -66,12 +69,6 @@ export interface DmBlockedUserItem {
   image: string | null;
   role: string;
   blockedAt: string;
-}
-
-export function canonicalPair(a: string, b: string): [string, string] {
-  return Buffer.compare(Buffer.from(a, "utf8"), Buffer.from(b, "utf8")) <= 0
-    ? [a, b]
-    : [b, a];
 }
 
 type DmDbExecutor = Pick<typeof db, "select" | "execute">;

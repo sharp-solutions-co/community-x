@@ -1,7 +1,7 @@
 "use client";
 
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { ImagePlus, Send, Trash2, X } from "lucide-react";
+import { ImagePlus, Loader2, Send, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { ReportDialog } from "@/components/moderation/report-dialog";
 import { UserAvatar } from "@/components/user-avatar";
 import { formatRoleLabel } from "@/lib/post-theme";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -261,42 +262,35 @@ export function CommentsSection({
     <section
       id="comments"
       aria-labelledby="comments-heading"
-      className="flex flex-col gap-5 border-t border-border/75 pt-6"
+      className="flex flex-col gap-3.5 border-t border-border/75 pt-4"
     >
-      <h2 id="comments-heading" className="text-base font-semibold tabular-nums">
-        Comments · {displayCount}
-      </h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2
+          id="comments-heading"
+          className="text-sm font-semibold tabular-nums text-foreground"
+        >
+          Comments ({displayCount})
+        </h2>
+      </div>
 
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-4">
         {!canComment ? (
           <p className="text-sm text-muted-foreground">
             {disabledReason ??
               "Comments are disabled while this post is not published."}
           </p>
         ) : currentUserId ? (
-            <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-              <Textarea
-                value={body}
-                onChange={(e) => {
-                  setBody(e.target.value);
-                  if (bodyError) setBodyError(null);
-                }}
-                disabled={submitting}
-                rows={3}
-                placeholder="Write a comment..."
-                aria-label="Comment text"
-                aria-invalid={Boolean(bodyError)}
-                aria-describedby={bodyError ? "comment-body-error" : undefined}
-                className="text-base sm:text-sm"
-              />
-              {bodyError && (
-                <p id="comment-body-error" className="text-xs text-destructive">
-                  {bodyError}
-                </p>
+          <form onSubmit={handleSubmit} className="flex flex-col gap-1.5">
+            <div
+              className={cn(
+                "flex flex-col gap-2 rounded-xl border bg-card p-1.5 transition-colors focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30",
+                bodyError
+                  ? "border-destructive focus-within:border-destructive focus-within:ring-destructive/20"
+                  : "border-border"
               )}
-
+            >
               {uploadedImage && (
-                <div className="relative w-fit rounded-lg border p-2">
+                <div className="relative w-fit rounded-lg border border-border/75 bg-muted/30 p-1.5">
                   <button
                     type="button"
                     onClick={() =>
@@ -315,7 +309,7 @@ export function CommentsSection({
                     <img
                       src={uploadedImage.previewUrl}
                       alt={uploadedImage.originalName}
-                      className="max-h-40 rounded-md object-contain"
+                      className="max-h-36 rounded-md object-contain"
                     />
                   </button>
                   <Button
@@ -325,9 +319,10 @@ export function CommentsSection({
                     disabled={submitting}
                     onClick={removeImage}
                     aria-label="Remove attached image"
-                    className="absolute top-1 right-1 min-h-11 min-w-11"
+                    title="Remove attached image"
+                    className="absolute -top-1.5 -right-1.5 min-h-9 min-w-9 rounded-full shadow-xs pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                   >
-                    <X />
+                    <X className="size-3.5" aria-hidden="true" />
                   </Button>
                 </div>
               )}
@@ -341,210 +336,243 @@ export function CommentsSection({
                 className="sr-only"
               />
 
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={uploading || submitting}
-                    onClick={() => fileInputRef.current?.click()}
-                    className="min-h-11"
-                  >
-                    <ImagePlus data-icon="inline-start" />
-                    {uploading ? "Uploading..." : "Add image"}
-                  </Button>
-                </div>
+              <div className="flex items-end gap-1">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  disabled={uploading || submitting}
+                  onClick={() => fileInputRef.current?.click()}
+                  aria-label={uploading ? "Uploading image" : "Attach image"}
+                  title={uploading ? "Uploading image" : "Attach image"}
+                  className="min-h-11 min-w-11 shrink-0 rounded-lg text-muted-foreground hover:text-foreground"
+                >
+                  {uploading ? (
+                    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <ImagePlus className="size-4" aria-hidden="true" />
+                  )}
+                </Button>
+
+                <Textarea
+                  value={body}
+                  onChange={(e) => {
+                    setBody(e.target.value);
+                    if (bodyError) setBodyError(null);
+                  }}
+                  disabled={submitting}
+                  rows={1}
+                  placeholder="Write a comment..."
+                  aria-label="Comment text"
+                  aria-invalid={Boolean(bodyError)}
+                  aria-describedby={bodyError ? "comment-body-error" : undefined}
+                  className="min-h-11 max-h-36 flex-1 resize-none border-0 bg-transparent px-1.5 py-2.5 text-base shadow-none focus-visible:ring-0 sm:text-sm dark:bg-transparent"
+                />
 
                 <Button
                   type="submit"
+                  size="icon"
                   disabled={
                     submitting ||
                     uploading ||
                     (!body.trim() && !uploadedImage)
                   }
-                  className="min-h-11 w-full sm:w-auto"
+                  aria-label={submitting ? "Posting comment" : "Post comment"}
+                  title={submitting ? "Posting comment" : "Post comment"}
+                  className="min-h-11 min-w-11 shrink-0 rounded-lg"
                 >
-                  <Send data-icon="inline-start" />
-                  {submitting ? "Posting..." : "Post comment"}
+                  {submitting ? (
+                    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Send className="size-4" aria-hidden="true" />
+                  )}
                 </Button>
               </div>
-            </form>
-          ) : (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/50 px-4 py-3">
-              <p className="text-sm text-muted-foreground">
-                Sign in to leave a comment or attach an image.
-              </p>
-              <Link
-                href={`/login?next=${encodeURIComponent(`/posts/${postId}#comments`)}`}
-                className="inline-flex min-h-11 items-center px-2 text-sm font-medium text-primary hover:underline"
-              >
-                Sign in
-              </Link>
             </div>
-          )}
 
-          {comments.length === 0 ? (
+            {bodyError && (
+              <p id="comment-body-error" className="px-1 text-xs text-destructive">
+                {bodyError}
+              </p>
+            )}
+          </form>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/50 px-3.5 py-2.5">
             <p className="text-sm text-muted-foreground">
-              No comments yet. Be the first to reply.
+              Sign in to leave a comment or attach an image.
             </p>
-          ) : (
-            <ul className="divide-y divide-border/60" aria-live="polite">
-              {comments.map((comment) => {
-                const canDelete =
-                  currentUserId === comment.author.id || canModerate;
-                const isConfirmingDelete = confirmDeleteId === comment.id;
-                return (
-                  <li
-                    key={comment.id}
-                    className="flex gap-3 py-4 first:pt-0 last:pb-0"
-                  >
-                    <Link
-                      href={`/users/${comment.author.id}`}
-                      aria-label={`View profile of ${comment.author.name}`}
-                      className="mt-0.5 shrink-0 self-start rounded-full transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <UserAvatar
-                        userId={comment.author.id}
-                        name={comment.author.name}
-                        image={comment.author.image}
-                        size="sm"
-                      />
-                    </Link>
-                    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Link
-                            href={`/users/${comment.author.id}`}
-                            className="text-sm font-semibold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                          >
-                            {comment.author.name}
-                          </Link>
-                          {comment.author.role !== "USER" && (
-                            <span className="text-xs font-medium text-primary">
-                              {formatRoleLabel(comment.author.role)}
-                            </span>
-                          )}
-                          <time
-                            dateTime={comment.createdAt}
-                            className="text-xs text-muted-foreground"
-                          >
-                            {formatCommentDate(comment.createdAt, timeZone)}
-                          </time>
-                        </div>
-
-                        <div className="flex items-center gap-1">
-                          {canComment &&
-                            currentUserId &&
-                            currentUserId !== comment.author.id && (
-                              <ReportDialog
-                                targetType="comment"
-                                targetId={comment.id}
-                                iconOnly
-                              />
-                            )}
-                          {canDelete &&
-                            (isConfirmingDelete ? (
-                              <div className="flex items-center gap-1">
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="destructive"
-                                  disabled={deletingId === comment.id}
-                                  onClick={() => void handleDelete(comment.id)}
-                                  className="min-h-11"
-                                >
-                                  Delete
-                                </Button>
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="ghost"
-                                  disabled={deletingId === comment.id}
-                                  onClick={() => setConfirmDeleteId(null)}
-                                  className="min-h-11"
-                                >
-                                  Cancel
-                                </Button>
-                              </div>
-                            ) : (
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => setConfirmDeleteId(comment.id)}
-                                aria-label="Delete comment"
-                                className="min-h-11 min-w-11 text-muted-foreground hover:text-destructive"
-                              >
-                                <Trash2 />
-                              </Button>
-                            ))}
-                        </div>
-                      </div>
-
-                      {comment.body && (
-                        <LinkifiedText
-                          text={comment.body}
-                          className="whitespace-pre-line text-sm leading-relaxed text-foreground"
-                        />
-                      )}
-
-                      {comment.externalUrl && isSafeHttpUrl(comment.externalUrl) && (
-                        <a
-                          href={comment.externalUrl}
-                          target="_blank"
-                          rel="noopener noreferrer nofollow ugc"
-                          className="inline-flex min-h-11 w-fit items-center break-all text-sm font-medium text-primary underline underline-offset-4"
-                        >
-                          {formatUrlDisplay(comment.externalUrl)}
-                        </a>
-                      )}
-
-                      {comment.imageUrl && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setPreviewItem({
-                              id: comment.id,
-                              kind: "image",
-                              url: comment.imageUrl!,
-                              downloadUrl: `${comment.imageUrl!}?disposition=attachment`,
-                              name: `Attachment by ${comment.author.name}`,
-                              width: comment.imageWidth,
-                              height: comment.imageHeight,
-                            })
-                          }
-                          aria-label={`View image from ${comment.author.name}`}
-                          className="w-fit overflow-hidden rounded-lg border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        >
-                          <img
-                            src={comment.imageUrl}
-                            alt={`Attachment by ${comment.author.name}`}
-                            width={comment.imageWidth ?? 800}
-                            height={comment.imageHeight ?? 600}
-                            loading="lazy"
-                            decoding="async"
-                            className="max-h-72 w-fit object-contain"
-                          />
-                        </button>
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-
-          {query.hasNextPage && (
-            <Button
-              type="button"
-              variant="outline"
-              disabled={query.isFetchingNextPage}
-              onClick={() => void query.fetchNextPage()}
-              className="min-h-11 w-full sm:w-auto"
+            <Link
+              href={`/login?next=${encodeURIComponent(`/posts/${postId}#comments`)}`}
+              className="inline-flex min-h-11 items-center px-2 text-sm font-medium text-primary hover:underline"
             >
-              {query.isFetchingNextPage ? "Loading..." : "Load more comments"}
-            </Button>
-          )}
+              Sign in
+            </Link>
+          </div>
+        )}
+
+        {comments.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            No comments yet. Be the first to reply.
+          </p>
+        ) : (
+          <ul className="divide-y divide-border/60" aria-live="polite">
+            {comments.map((comment) => {
+              const canDelete =
+                currentUserId === comment.author.id || canModerate;
+              const isConfirmingDelete = confirmDeleteId === comment.id;
+              return (
+                <li
+                  key={comment.id}
+                  className="flex flex-col gap-2 py-3 first:pt-1 last:pb-0"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <Link
+                        href={`/users/${comment.author.id}`}
+                        aria-label={`View profile of ${comment.author.name}`}
+                        className="shrink-0 rounded-full transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <UserAvatar
+                          userId={comment.author.id}
+                          name={comment.author.name}
+                          image={comment.author.image}
+                          size="sm"
+                        />
+                      </Link>
+                      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                        <Link
+                          href={`/users/${comment.author.id}`}
+                          className="truncate text-sm font-semibold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          {comment.author.name}
+                        </Link>
+                        {comment.author.role !== "USER" && (
+                          <span className="text-xs font-medium text-primary">
+                            {formatRoleLabel(comment.author.role)}
+                          </span>
+                        )}
+                        <time
+                          dateTime={comment.createdAt}
+                          className="text-xs text-muted-foreground tabular-nums"
+                        >
+                          {formatCommentDate(comment.createdAt, timeZone)}
+                        </time>
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-0.5">
+                      {canComment &&
+                        currentUserId &&
+                        currentUserId !== comment.author.id && (
+                          <ReportDialog
+                            targetType="comment"
+                            targetId={comment.id}
+                            iconOnly
+                          />
+                        )}
+                      {canDelete &&
+                        (isConfirmingDelete ? (
+                          <div className="flex items-center gap-1">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="destructive"
+                              disabled={deletingId === comment.id}
+                              onClick={() => void handleDelete(comment.id)}
+                              className="min-h-11"
+                            >
+                              Delete
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              disabled={deletingId === comment.id}
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="min-h-11"
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => setConfirmDeleteId(comment.id)}
+                            aria-label="Delete comment"
+                            title="Delete comment"
+                            className="min-h-11 min-w-11 text-muted-foreground hover:text-destructive"
+                          >
+                            <Trash2 className="size-4" aria-hidden="true" />
+                          </Button>
+                        ))}
+                    </div>
+                  </div>
+
+                  {comment.body && (
+                    <LinkifiedText
+                      text={comment.body}
+                      className="whitespace-pre-line text-sm leading-relaxed text-foreground"
+                    />
+                  )}
+
+                  {comment.externalUrl && isSafeHttpUrl(comment.externalUrl) && (
+                    <a
+                      href={comment.externalUrl}
+                      target="_blank"
+                      rel="noopener noreferrer nofollow ugc"
+                      className="inline-flex min-h-11 w-fit items-center break-all text-sm font-medium text-primary underline underline-offset-4"
+                    >
+                      {formatUrlDisplay(comment.externalUrl)}
+                    </a>
+                  )}
+
+                  {comment.imageUrl && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPreviewItem({
+                          id: comment.id,
+                          kind: "image",
+                          url: comment.imageUrl!,
+                          downloadUrl: `${comment.imageUrl!}?disposition=attachment`,
+                          name: `Attachment by ${comment.author.name}`,
+                          width: comment.imageWidth,
+                          height: comment.imageHeight,
+                        })
+                      }
+                      aria-label={`View image from ${comment.author.name}`}
+                      className="w-fit overflow-hidden rounded-lg border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <img
+                        src={comment.imageUrl}
+                        alt={`Attachment by ${comment.author.name}`}
+                        width={comment.imageWidth ?? 800}
+                        height={comment.imageHeight ?? 600}
+                        loading="lazy"
+                        decoding="async"
+                        className="max-h-64 w-fit object-contain"
+                      />
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        {query.hasNextPage && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={query.isFetchingNextPage}
+            onClick={() => void query.fetchNextPage()}
+            className="min-h-11 w-full sm:w-auto"
+          >
+            {query.isFetchingNextPage ? "Loading..." : "Load more comments"}
+          </Button>
+        )}
       </div>
 
       <MediaPreviewDialog

@@ -40,7 +40,7 @@ async function PostDetailContent({
   const canInteract = isPubliclyVisible && !viewerBanned;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       {!isPubliclyVisible && (
         <div
           role="status"

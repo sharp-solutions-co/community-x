@@ -28,11 +28,13 @@ export function AddTrustedContactDialog({
   triggerLabel = "Add contact",
   triggerVariant = "default",
   triggerSize = "default",
+  iconOnly = false,
 }: {
   onSuccess?: () => void;
   triggerLabel?: string;
   triggerVariant?: "default" | "outline";
   triggerSize?: "default" | "sm";
+  iconOnly?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
@@ -130,11 +132,17 @@ export function AddTrustedContactDialog({
           <Button
             type="button"
             variant={triggerVariant}
-            size={triggerSize}
-            className="min-h-11 shrink-0 gap-1.5"
+            size={iconOnly ? "icon" : triggerSize}
+            aria-label={iconOnly ? triggerLabel : undefined}
+            title={iconOnly ? triggerLabel : undefined}
+            className={
+              iconOnly
+                ? "min-h-11 min-w-11 shrink-0"
+                : "min-h-11 shrink-0 gap-1.5"
+            }
           >
             <UserPlus className="size-4" aria-hidden="true" />
-            <span>{triggerLabel}</span>
+            {!iconOnly && <span>{triggerLabel}</span>}
           </Button>
         }
       />

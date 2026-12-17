@@ -140,7 +140,7 @@ export function ContactsWorkspace({
               {!isBanned && (
                 <AddTrustedContactDialog
                   triggerVariant="outline"
-                  triggerSize="sm"
+                  iconOnly
                   onSuccess={() => router.refresh()}
                 />
               )}
@@ -270,21 +270,19 @@ export function ContactsWorkspace({
                                 <Link
                                   href={`/messages?to=${encodeURIComponent(contact.userId)}`}
                                   aria-label={`Message ${contact.name}`}
+                                  title={`Message ${contact.name}`}
                                   className={cn(
                                     buttonVariants({
                                       variant: "outline",
-                                      size: "sm",
+                                      size: "icon",
                                     }),
-                                    "min-h-11 gap-1.5 px-3"
+                                    "min-h-11 min-w-11"
                                   )}
                                 >
                                   <MessageCircle
                                     className="size-4 text-primary"
                                     aria-hidden="true"
                                   />
-                                  <span className="hidden min-[420px]:inline">
-                                    Message
-                                  </span>
                                 </Link>
                                 <Button
                                   type="button"

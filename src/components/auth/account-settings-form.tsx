@@ -166,220 +166,220 @@ export function AccountSettingsForm({
   }
 
   return (
-    <div className="flex w-full flex-col gap-4 sm:gap-5">
+    <form action={formAction} noValidate className="flex w-full flex-col gap-4">
+      {state.error && (
+        <Alert variant="destructive">
+          <AlertCircle />
+          <AlertTitle>Update failed</AlertTitle>
+          <AlertDescription>{state.error}</AlertDescription>
+        </Alert>
+      )}
+
+      <input
+        type="hidden"
+        name="phoneVisibility"
+        value={isPublicPhone ? "public" : "private"}
+      />
+      <input
+        type="hidden"
+        name="visibilityChanged"
+        value={visibilityChanged ? "true" : "false"}
+      />
+
       <Card className="gap-0 overflow-hidden py-0">
-        <CardContent className="flex flex-col gap-3 p-4 sm:p-5">
-          <div className="flex items-center gap-3.5">
-            <UserAvatar
-              userId={userId}
-              name={name || initialName}
-              image={avatarUrl}
-              size="lg"
-            />
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="truncate font-heading text-base font-semibold text-foreground sm:text-lg">
-                  {name || initialName}
-                </span>
-                <Badge variant="secondary" className="text-[11px] font-medium">
-                  {formatRoleLabel(role)}
-                </Badge>
+        <CardContent className="divide-y divide-border/60 px-0">
+          <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+            <div className="flex min-w-0 items-center gap-3.5">
+              <UserAvatar
+                userId={userId}
+                name={name || initialName}
+                image={avatarUrl}
+                size="lg"
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="truncate font-heading text-base font-semibold text-foreground sm:text-lg">
+                    {name || initialName}
+                  </span>
+                  <Badge variant="secondary" className="text-[11px] font-medium">
+                    {formatRoleLabel(role)}
+                  </Badge>
+                </div>
+                <p className="mt-0.5 truncate text-xs text-muted-foreground sm:text-sm">
+                  {phoneNumber} · {phoneNumberVerified ? "Verified" : "Unverified"}
+                </p>
               </div>
-              <p className="mt-0.5 truncate text-xs text-muted-foreground sm:text-sm">
-                {phoneNumber} · {phoneNumberVerified ? "Verified" : "Unverified"}
-              </p>
             </div>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
-            <input
-              ref={fileInputRef}
-              type="file"
-              tabIndex={-1}
-              accept="image/jpeg,image/png,image/webp"
-              onChange={(e) => void handleAvatarFileChange(e)}
-              className="sr-only"
-              aria-label="Upload profile photo"
-            />
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={avatarBusy}
-              onClick={() => fileInputRef.current?.click()}
-              className="min-h-11 gap-1.5"
-            >
-              {avatarBusy ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <Camera className="size-4" />
-              )}
-              <span>{avatarUrl ? "Change photo" : "Add photo"}</span>
-            </Button>
+            <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+              <input
+                ref={fileInputRef}
+                type="file"
+                tabIndex={-1}
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => void handleAvatarFileChange(e)}
+                className="sr-only"
+                aria-label="Upload profile photo"
+              />
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={avatarBusy}
+                onClick={() => fileInputRef.current?.click()}
+                className="min-h-11 gap-1.5"
+              >
+                {avatarBusy ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Camera className="size-4" />
+                )}
+                <span>{avatarUrl ? "Change photo" : "Add photo"}</span>
+              </Button>
 
-            {avatarUrl && (
-              <>
-                {confirmRemoveAvatar ? (
-                  <>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="destructive"
-                      disabled={avatarBusy}
-                      onClick={() => void handleRemoveAvatar()}
-                      className="min-h-11"
-                    >
-                      Confirm remove
-                    </Button>
+              {avatarUrl && (
+                <>
+                  {confirmRemoveAvatar ? (
+                    <>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="destructive"
+                        disabled={avatarBusy}
+                        onClick={() => void handleRemoveAvatar()}
+                        className="min-h-11"
+                      >
+                        Confirm remove
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        disabled={avatarBusy}
+                        onClick={() => setConfirmRemoveAvatar(false)}
+                        className="min-h-11"
+                      >
+                        Cancel
+                      </Button>
+                    </>
+                  ) : (
                     <Button
                       type="button"
                       size="sm"
                       variant="ghost"
                       disabled={avatarBusy}
-                      onClick={() => setConfirmRemoveAvatar(false)}
-                      className="min-h-11"
+                      onClick={() => setConfirmRemoveAvatar(true)}
+                      className="min-h-11 gap-1.5 text-destructive hover:text-destructive"
                     >
-                      Cancel
+                      <Trash2 className="size-4" />
+                      <span>Remove</span>
                     </Button>
-                  </>
-                ) : (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    disabled={avatarBusy}
-                    onClick={() => setConfirmRemoveAvatar(true)}
-                    className="min-h-11 gap-1.5 text-destructive hover:text-destructive"
-                  >
-                    <Trash2 className="size-4" />
-                    <span>Remove</span>
-                  </Button>
-                )}
-              </>
-            )}
+                  )}
+                </>
+              )}
+            </div>
           </div>
-        </CardContent>
-      </Card>
 
-      <form action={formAction} noValidate className="flex flex-col gap-4">
-        {state.error && (
-          <Alert variant="destructive">
-            <AlertCircle />
-            <AlertTitle>Update failed</AlertTitle>
-            <AlertDescription>{state.error}</AlertDescription>
-          </Alert>
-        )}
+          <div className="p-4 sm:p-5">
+            <Field data-invalid={Boolean(state.fieldErrors?.name)}>
+              <FieldLabel htmlFor="account-name">Display name</FieldLabel>
+              <Input
+                id="account-name"
+                name="name"
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                aria-invalid={Boolean(state.fieldErrors?.name)}
+                aria-describedby={
+                  state.fieldErrors?.name ? "account-name-error" : undefined
+                }
+                className="min-h-11 text-base sm:text-sm"
+                required
+              />
+              {state.fieldErrors?.name && (
+                <FieldError id="account-name-error">
+                  {state.fieldErrors.name}
+                </FieldError>
+              )}
+            </Field>
+          </div>
 
-        <input
-          type="hidden"
-          name="phoneVisibility"
-          value={isPublicPhone ? "public" : "private"}
-        />
-        <input
-          type="hidden"
-          name="visibilityChanged"
-          value={visibilityChanged ? "true" : "false"}
-        />
+          <div className="p-4 sm:p-5">
+            <Field orientation="horizontal">
+              <FieldContent>
+                <FieldLabel htmlFor="account-phone-visibility">
+                  Public phone number
+                </FieldLabel>
+                <FieldDescription>
+                  {isPublicPhone
+                    ? "Visible to all community members."
+                    : "Visible only to your trusted contacts and admins."}
+                </FieldDescription>
+              </FieldContent>
+              <Switch
+                id="account-phone-visibility"
+                checked={isPublicPhone}
+                disabled={pending}
+                onCheckedChange={(checked) => setDraftPublicPhone(checked)}
+              />
+            </Field>
+          </div>
 
-        <Card className="py-0">
-          <CardContent className="divide-y divide-border/60 px-0">
-            <div className="p-4 sm:p-5">
-              <Field data-invalid={Boolean(state.fieldErrors?.name)}>
-                <FieldLabel htmlFor="account-name">Display name</FieldLabel>
-                <Input
-                  id="account-name"
-                  name="name"
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  aria-invalid={Boolean(state.fieldErrors?.name)}
-                  aria-describedby={
-                    state.fieldErrors?.name ? "account-name-error" : undefined
-                  }
-                  className="min-h-11 text-base sm:text-sm"
-                  required
-                />
-                {state.fieldErrors?.name && (
-                  <FieldError id="account-name-error">
-                    {state.fieldErrors.name}
-                  </FieldError>
-                )}
-              </Field>
-            </div>
+          <div className="flex flex-col gap-3 p-4 sm:p-5">
+            <span className="text-sm font-medium">Theme</span>
+            <ThemeToggle variant="segmented" />
+          </div>
 
-            <div className="p-4 sm:p-5">
-              <Field orientation="horizontal">
-                <FieldContent>
-                  <FieldLabel htmlFor="account-phone-visibility">
-                    Public phone number
-                  </FieldLabel>
-                  <FieldDescription>
-                    {isPublicPhone
-                      ? "Visible to all community members."
-                      : "Visible only to your trusted contacts and admins."}
-                  </FieldDescription>
-                </FieldContent>
-                <Switch
-                  id="account-phone-visibility"
-                  checked={isPublicPhone}
-                  disabled={pending}
-                  onCheckedChange={(checked) => setDraftPublicPhone(checked)}
-                />
-              </Field>
-            </div>
-
-            <div className="flex flex-col gap-3 p-4 sm:p-5">
-              <span className="text-sm font-medium">Theme</span>
-              <ThemeToggle variant="segmented" />
-            </div>
-
-            {isModeratorOrAdmin(role) && (
-              <Link
-                href="/moderation"
-                className="flex min-h-14 items-center justify-between gap-3 p-4 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-5"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <ShieldCheck
-                    className="size-5 shrink-0 text-primary"
-                    aria-hidden="true"
-                  />
-                  <div className="flex min-w-0 flex-col gap-0.5">
-                    <span className="text-sm font-medium">
-                      Moderation queue
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      Review pending posts, reports, and members.
-                    </span>
-                  </div>
-                </div>
-                <ChevronRight
-                  className="size-4 shrink-0 text-muted-foreground"
+          {isModeratorOrAdmin(role) && (
+            <Link
+              href="/moderation"
+              className="flex min-h-14 items-center justify-between gap-3 p-4 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-5"
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                <ShieldCheck
+                  className="size-5 shrink-0 text-primary"
                   aria-hidden="true"
                 />
-              </Link>
-            )}
-
-            <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
-              <div className="flex flex-col gap-0.5">
-                <span className="text-sm font-medium">Sign out</span>
-                <span className="text-xs text-muted-foreground">
-                  End your session on this browser.
-                </span>
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <span className="text-sm font-medium">
+                    Moderation queue
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    Review pending posts, reports, and members.
+                  </span>
+                </div>
               </div>
-              <SignOutButton />
-            </div>
-          </CardContent>
-        </Card>
+              <ChevronRight
+                className="size-4 shrink-0 text-muted-foreground"
+                aria-hidden="true"
+              />
+            </Link>
+          )}
 
-        {isDirty && (
-          <div className="flex justify-end">
-            <Button type="submit" disabled={pending} className="min-h-11 w-full sm:w-fit">
-              <Save data-icon="inline-start" />
-              {pending ? "Saving..." : "Save changes"}
-            </Button>
+          <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
+            <div className="flex flex-col gap-0.5">
+              <span className="text-sm font-medium">Sign out</span>
+              <span className="text-xs text-muted-foreground">
+                End your session on this browser.
+              </span>
+            </div>
+            <SignOutButton />
           </div>
-        )}
-      </form>
-    </div>
+
+          {isDirty && (
+            <div className="flex justify-end bg-muted/30 p-4 sm:p-5">
+              <Button
+                type="submit"
+                disabled={pending}
+                className="min-h-11 w-full sm:w-fit"
+              >
+                <Save data-icon="inline-start" />
+                {pending ? "Saving..." : "Save changes"}
+              </Button>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </form>
   );
 }

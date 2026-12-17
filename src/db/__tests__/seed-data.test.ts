@@ -69,13 +69,11 @@ test("getSeedPersonas throws when SEED_ADMIN_PHONE is invalid instead of falling
 test("buildSeedDataset satisfies all schema check constraints and feature coverage", async () => {
   const personas = getSeedPersonas({});
   const userIdByKey = new Map<string, string>();
-  const userNodeIdByKey = new Map<string, string>();
   for (const [idx, p] of personas.entries()) {
     userIdByKey.set(p.key, `usr_${String(9 - idx)}_${p.key}`);
-    userNodeIdByKey.set(p.key, seedUuid(`node:${p.key}`));
   }
   const mediaByKey = await makeMockMediaMap();
-  const dataset = buildSeedDataset({ userIdByKey, userNodeIdByKey, mediaByKey });
+  const dataset = buildSeedDataset({ userIdByKey, mediaByKey });
 
   const publishedMain = dataset.posts.filter(
     (p) =>
@@ -132,19 +130,17 @@ test("buildSeedDataset satisfies all schema check constraints and feature covera
     }
   }
 
-  for (const edge of dataset.familyEdges) {
-    assert.notEqual(edge.fromNodeId, edge.toNodeId);
-    if (edge.relationType !== "parent_of") {
-      assert.ok(edge.fromNodeId < edge.toNodeId);
-    }
+  for (const tc of dataset.trustedContacts) {
+    assert.notEqual(tc.requesterUserId, tc.recipientUserId);
+    assert.ok(
+      Buffer.compare(
+        Buffer.from(tc.userLowId, "utf8"),
+        Buffer.from(tc.userHighId, "utf8")
+      ) < 0
+    );
   }
-  for (const req of dataset.familyConnectionRequests) {
-    assert.notEqual(req.requesterUserId, req.recipientUserId);
-    assert.notEqual(req.fromNodeId, req.toNodeId);
-    if (req.relationType !== "parent_of") {
-      assert.ok(req.fromNodeId < req.toNodeId);
-    }
-  }
+  assert.ok(dataset.trustedContacts.some((tc) => tc.status === "accepted"));
+  assert.ok(dataset.trustedContacts.some((tc) => tc.status === "pending"));
 
   for (const conv of dataset.conversations) {
     assert.ok(

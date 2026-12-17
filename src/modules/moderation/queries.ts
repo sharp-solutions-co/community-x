@@ -10,7 +10,6 @@ import {
 } from "@/db/schema";
 import { isActivelyBanned } from "@/lib/permissions";
 import { normalizePhoneE164 } from "@/lib/phone";
-import { FAMILY_PHONE_DEPTH } from "@/modules/family/queries";
 
 export interface PendingPostItem {
   id: string;
@@ -593,7 +592,19 @@ export async function getModerationUsers(
                 )
               )
               AND EXISTS (
-                SELECT 1 FROM connected_users cu WHERE cu.user_id = u.id
+                SELECT 1
+                FROM trusted_contacts tc
+                WHERE tc.status = 'accepted'
+                  AND (
+                    (tc.user_low_id = ${viewerId} AND tc.user_high_id = u.id)
+                    OR (tc.user_high_id = ${viewerId} AND tc.user_low_id = u.id)
+                  )
+              )
+              AND NOT EXISTS (
+                SELECT 1
+                FROM user_blocks ub
+                WHERE (ub.blocker_id = ${viewerId} AND ub.blocked_id = u.id)
+                   OR (ub.blocker_id = u.id AND ub.blocked_id = ${viewerId})
               )
             )
           )
@@ -611,28 +622,6 @@ export async function getModerationUsers(
       suspension_id: string | null;
       created_at: Date | string;
     }>(sql`
-      WITH RECURSIVE
-      bidir_edges AS (
-        SELECT from_node_id AS src_id, to_node_id AS dst_id FROM family_edges
-        UNION ALL
-        SELECT to_node_id AS src_id, from_node_id AS dst_id FROM family_edges
-      ),
-      tree AS (
-        SELECT fn.id AS node_id, 0 AS depth
-        FROM family_nodes fn
-        WHERE fn.user_id = ${viewerId}
-        UNION
-        SELECT e.dst_id AS node_id, t.depth + 1 AS depth
-        FROM tree t
-        JOIN bidir_edges e ON e.src_id = t.node_id
-        WHERE t.depth < ${FAMILY_PHONE_DEPTH}
-      ),
-      connected_users AS (
-        SELECT DISTINCT fn.user_id
-        FROM tree t
-        JOIN family_nodes fn ON fn.id = t.node_id
-        WHERE fn.user_id IS NOT NULL
-      )
       SELECT
         u.id,
         u.name,

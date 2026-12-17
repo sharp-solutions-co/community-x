@@ -8,16 +8,14 @@ import {
   conversationParticipants,
   conversations,
   messages,
+  trustedContacts,
   user,
   userBlocks,
 } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { isActivelyBanned } from "@/lib/permissions";
 import { consumeRateLimit } from "@/lib/rate-limit";
-import {
-  FAMILY_PHONE_DEPTH,
-  getConnectedFamilyUserIds,
-} from "@/modules/family/queries";
+import { getTrustedContactUserIds } from "@/modules/contacts/queries";
 import { canonicalPair } from "./queries";
 import {
   type BlockUserInput,
@@ -148,22 +146,21 @@ export async function sendMessageAction(
       .limit(1);
 
     if (!conv) {
-      const connectedFamily = await getConnectedFamilyUserIds(
+      const trustedIds = await getTrustedContactUserIds(
         session.user.id,
         [recipientId],
-        FAMILY_PHONE_DEPTH,
         tx
       );
-      const isFamilyConnected = connectedFamily.has(recipientId);
+      const isTrustedContact = trustedIds.has(recipientId);
 
       const [created] = await tx
         .insert(conversations)
         .values({
           userLowId: lowId,
           userHighId: highId,
-          status: isFamilyConnected ? "accepted" : "pending",
+          status: isTrustedContact ? "accepted" : "pending",
           requestedById: session.user.id,
-          respondedAt: isFamilyConnected ? sql`clock_timestamp()` : null,
+          respondedAt: isTrustedContact ? sql`clock_timestamp()` : null,
           lastMessageSeq: 0,
           lastMessageAt: sql`clock_timestamp()`,
           lastMessageSenderId: session.user.id,
@@ -511,6 +508,14 @@ export async function blockUserAction(
       .returning({ blockerId: userBlocks.blockerId });
 
     if (inserted.length > 0) {
+      await tx
+        .delete(trustedContacts)
+        .where(
+          and(
+            eq(trustedContacts.userLowId, lowId),
+            eq(trustedContacts.userHighId, highId)
+          )
+        );
       const payload = JSON.stringify({
         type: "block_updated",
         recipientIds: [session.user.id, targetUserId],

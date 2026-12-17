@@ -6,8 +6,8 @@ import {
   isActivelyBanned,
   isModeratorOrAdmin,
 } from "@/lib/permissions";
+import { getPendingTrustedContactRequestCount } from "@/modules/contacts/queries";
 import { getUnreadDmCount } from "@/modules/dm/queries";
-import { getPendingFamilyRequestCount } from "@/modules/family/queries";
 import { getModerationBadgeCounts } from "@/modules/moderation/queries";
 
 export type ShellData = {
@@ -20,7 +20,7 @@ export type ShellData = {
   isBanned: boolean;
   canMod: boolean;
   canPublishOfficial: boolean;
-  pendingFamilyCount: number;
+  pendingContactsCount: number;
   unreadDmCount: number;
   totalModCount: number;
 };
@@ -36,7 +36,7 @@ export const getShellData = cache(async (): Promise<ShellData> => {
       isBanned: false,
       canMod: false,
       canPublishOfficial: false,
-      pendingFamilyCount: 0,
+      pendingContactsCount: 0,
       unreadDmCount: 0,
       totalModCount: 0,
     };
@@ -46,11 +46,15 @@ export const getShellData = cache(async (): Promise<ShellData> => {
   const canMod = !isBanned && isModeratorOrAdmin(session.user.role);
   const canPublishOfficial = !isBanned && canPublishOfficialPost(session.user.role);
 
-  const [pendingFamilyCount, unreadDmCount, modCounts] = await Promise.all([
-    getPendingFamilyRequestCount(session.user.id).catch((err: unknown) => {
-      console.error("Failed to load pending family count:", err);
-      return 0;
-    }),
+  const [pendingContactsCount, unreadDmCount, modCounts] = await Promise.all([
+    !isBanned
+      ? getPendingTrustedContactRequestCount(session.user.id).catch(
+          (err: unknown) => {
+            console.error("Failed to load pending contacts count:", err);
+            return 0;
+          }
+        )
+      : Promise.resolve(0),
     !isBanned
       ? getUnreadDmCount(session.user.id).catch((err: unknown) => {
           console.error("Failed to load unread DM count:", err);
@@ -75,7 +79,7 @@ export const getShellData = cache(async (): Promise<ShellData> => {
     isBanned,
     canMod,
     canPublishOfficial,
-    pendingFamilyCount,
+    pendingContactsCount,
     unreadDmCount,
     totalModCount: modCounts.pendingCount + modCounts.openReportsCount,
   };

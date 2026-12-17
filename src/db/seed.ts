@@ -1,6 +1,6 @@
 import { rm } from "node:fs/promises";
 import path from "node:path";
-import { eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db, pool } from "@/db";
 import {
   account,
@@ -9,9 +9,6 @@ import {
   conversationParticipants,
   conversations,
   eventNewsPosts,
-  familyConnectionRequests,
-  familyEdges,
-  familyNodes,
   jobPosts,
   lifeEvents,
   matrimonialPosts,
@@ -23,6 +20,7 @@ import {
   rateLimit,
   reports,
   session,
+  trustedContacts,
   user,
   userBlocks,
   verification,
@@ -43,9 +41,7 @@ async function resetSeedDatabase() {
     await tx.delete(messages);
     await tx.delete(conversationParticipants);
     await tx.delete(conversations);
-    await tx.delete(familyConnectionRequests);
-    await tx.delete(familyEdges);
-    await tx.delete(familyNodes);
+    await tx.delete(trustedContacts);
     await tx.delete(postLikes);
     await tx.delete(comments);
     await tx.delete(postAttachments);
@@ -126,65 +122,6 @@ async function ensurePersonaAccount(
   return { userId: created.user.id, created: true, hasImage: false };
 }
 
-async function ensureUserFamilyNodes(
-  personas: SeedPersona[],
-  userIdByKey: Map<string, string>
-): Promise<Map<string, string>> {
-  const userIds = personas.map((p) => userIdByKey.get(p.key)!);
-  const existingNodes = await db
-    .select({ id: familyNodes.id, userId: familyNodes.userId })
-    .from(familyNodes)
-    .where(inArray(familyNodes.userId, userIds));
-
-  const nodeIdByUserId = new Map<string, string>();
-  for (const row of existingNodes) {
-    if (row.userId) {
-      nodeIdByUserId.set(row.userId, row.id);
-    }
-  }
-
-  const missingNodes = personas
-    .filter((p) => !nodeIdByUserId.has(userIdByKey.get(p.key)!))
-    .map((p) => {
-      const userId = userIdByKey.get(p.key)!;
-      const nodeId = seedUuid(`node:${p.key}`);
-      nodeIdByUserId.set(userId, nodeId);
-      return {
-        id: nodeId,
-        kind: "user" as const,
-        userId,
-        managedByUserId: null,
-        displayName: p.name,
-        gender: p.gender,
-        birthYear: p.birthYear,
-        deathYear: null,
-        isDeceased: false,
-        notes: null,
-      };
-    });
-
-  if (missingNodes.length > 0) {
-    await db.insert(familyNodes).values(missingNodes).onConflictDoNothing();
-  }
-
-  const refreshed = await db
-    .select({ id: familyNodes.id, userId: familyNodes.userId })
-    .from(familyNodes)
-    .where(inArray(familyNodes.userId, userIds));
-
-  const nodeIdByKey = new Map<string, string>();
-  for (const persona of personas) {
-    const uid = userIdByKey.get(persona.key)!;
-    const match = refreshed.find((row) => row.userId === uid);
-    if (!match) {
-      throw new Error(`Failed to resolve family node for ${persona.key}`);
-    }
-    nodeIdByKey.set(persona.key, match.id);
-  }
-
-  return nodeIdByKey;
-}
-
 async function seed() {
   const options = resolveSeedOptions(process.argv.slice(2), process.env);
 
@@ -253,11 +190,9 @@ async function seed() {
     });
   }
 
-  const userNodeIdByKey = await ensureUserFamilyNodes(personas, userIdByKey);
   const mediaByKey = await generateAndStoreSeedMedia();
   const dataset = buildSeedDataset({
     userIdByKey,
-    userNodeIdByKey,
     mediaByKey,
   });
 
@@ -298,22 +233,10 @@ async function seed() {
     if (dataset.postLikes.length > 0) {
       await tx.insert(postLikes).values(dataset.postLikes).onConflictDoNothing();
     }
-    if (dataset.placeholderFamilyNodes.length > 0) {
+    if (dataset.trustedContacts.length > 0) {
       await tx
-        .insert(familyNodes)
-        .values(dataset.placeholderFamilyNodes)
-        .onConflictDoNothing();
-    }
-    if (dataset.familyEdges.length > 0) {
-      await tx
-        .insert(familyEdges)
-        .values(dataset.familyEdges)
-        .onConflictDoNothing();
-    }
-    if (dataset.familyConnectionRequests.length > 0) {
-      await tx
-        .insert(familyConnectionRequests)
-        .values(dataset.familyConnectionRequests)
+        .insert(trustedContacts)
+        .values(dataset.trustedContacts)
         .onConflictDoNothing();
     }
     if (dataset.conversations.length > 0) {
@@ -351,7 +274,7 @@ async function seed() {
   console.log("\nSeeded accounts:");
   console.table(credentialRows);
   console.log(
-    `Seed summary: ${dataset.posts.length} posts, ${dataset.postAttachments.length} attachments, ${dataset.comments.length} comments, ${dataset.postLikes.length} likes, ${dataset.familyEdges.length} family edges, ${dataset.conversations.length} conversations (${dataset.messages.length} messages), ${dataset.reports.length} reports, ${dataset.moderationLogs.length} moderation logs.`
+    `Seed summary: ${dataset.posts.length} posts, ${dataset.postAttachments.length} attachments, ${dataset.comments.length} comments, ${dataset.postLikes.length} likes, ${dataset.trustedContacts.length} trusted contacts, ${dataset.conversations.length} conversations (${dataset.messages.length} messages), ${dataset.reports.length} reports, ${dataset.moderationLogs.length} moderation logs.`
   );
 }
 

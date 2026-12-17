@@ -5,9 +5,6 @@ import {
   conversationParticipants,
   conversations,
   eventNewsPosts,
-  familyConnectionRequests,
-  familyEdges,
-  familyNodes,
   jobPosts,
   lifeEvents,
   matrimonialPosts,
@@ -17,10 +14,11 @@ import {
   postLikes,
   posts,
   reports,
+  trustedContacts,
   userBlocks,
 } from "@/db/schema";
+import { canonicalPair } from "@/lib/pair";
 import { normalizePhoneE164 } from "@/lib/phone";
-import { canonicalPair } from "@/modules/dm/queries";
 import type { GeneratedSeedAsset } from "./seed-media";
 
 export interface SeedPersona {
@@ -45,9 +43,7 @@ export interface SeedDataset {
   postAttachments: Array<InferInsertModel<typeof postAttachments>>;
   comments: Array<InferInsertModel<typeof comments>>;
   postLikes: Array<InferInsertModel<typeof postLikes>>;
-  placeholderFamilyNodes: Array<InferInsertModel<typeof familyNodes>>;
-  familyEdges: Array<InferInsertModel<typeof familyEdges>>;
-  familyConnectionRequests: Array<InferInsertModel<typeof familyConnectionRequests>>;
+  trustedContacts: Array<InferInsertModel<typeof trustedContacts>>;
   conversations: Array<InferInsertModel<typeof conversations>>;
   conversationParticipants: Array<InferInsertModel<typeof conversationParticipants>>;
   messages: Array<InferInsertModel<typeof messages>>;
@@ -204,19 +200,6 @@ export function getSeedPersonas(
   ];
 }
 
-function canonicalEdgeNodes(
-  a: string,
-  b: string,
-  relationType: "parent_of" | "spouse_of" | "sibling_of"
-): { fromNodeId: string; toNodeId: string; relationType: "parent_of" | "spouse_of" | "sibling_of" } {
-  if (relationType === "parent_of") {
-    return { fromNodeId: a, toNodeId: b, relationType };
-  }
-  return a.toLowerCase() < b.toLowerCase()
-    ? { fromNodeId: a, toNodeId: b, relationType }
-    : { fromNodeId: b, toNodeId: a, relationType };
-}
-
 function hoursAgo(baseMs: number, hours: number): Date {
   return new Date(baseMs - hours * 60 * 60 * 1000);
 }
@@ -250,18 +233,15 @@ function mustGetMedia(
 
 export function buildSeedDataset({
   userIdByKey,
-  userNodeIdByKey,
   mediaByKey,
   now = new Date(),
 }: {
   userIdByKey: Map<string, string>;
-  userNodeIdByKey: Map<string, string>;
   mediaByKey: Map<string, GeneratedSeedAsset>;
   now?: Date;
 }): SeedDataset {
   const baseMs = now.getTime();
   const uid = (key: string) => mustGet(userIdByKey, key);
-  const nid = (key: string) => mustGet(userNodeIdByKey, key);
   const media = (key: string) => mustGetMedia(mediaByKey, key);
 
   const postsRows: SeedDataset["posts"] = [];
@@ -1688,286 +1668,81 @@ export function buildSeedDataset({
     createdAt: hoursAgo(baseMs, idx * 0.5 + 0.2),
   }));
 
-  const placeholderIds = {
-    greatGrandfather: seedUuid("family-placeholder:great-grandfather"),
-    grandfather: seedUuid("family-placeholder:grandfather"),
-    grandmother: seedUuid("family-placeholder:grandmother"),
-    mother: seedUuid("family-placeholder:mother"),
-    uncle: seedUuid("family-placeholder:uncle"),
-    childZayd: seedUuid("family-placeholder:child-zayd"),
-  };
-
-  const placeholderFamilyNodes: SeedDataset["placeholderFamilyNodes"] = [
-    {
-      id: placeholderIds.greatGrandfather,
-      kind: "placeholder",
-      userId: null,
-      managedByUserId: uid("hub_user"),
-      displayName: "Govindbhai Patel",
-      gender: "male",
-      birthYear: 1910,
-      deathYear: 1988,
-      isDeceased: true,
-      notes: "Great-grandfather (depth-4 boundary node from Aarav/Zayd).",
-      createdAt: hoursAgo(baseMs, 200),
-      updatedAt: hoursAgo(baseMs, 200),
-    },
-    {
-      id: placeholderIds.grandfather,
-      kind: "placeholder",
-      userId: null,
-      managedByUserId: uid("hub_user"),
-      displayName: "Harishchandra Patel",
-      gender: "male",
-      birthYear: 1936,
-      deathYear: 2026,
-      isDeceased: true,
-      notes: "Community library founder and family patriarch.",
-      createdAt: hoursAgo(baseMs, 195),
-      updatedAt: hoursAgo(baseMs, 195),
-    },
-    {
-      id: placeholderIds.grandmother,
-      kind: "placeholder",
-      userId: null,
-      managedByUserId: uid("hub_user"),
-      displayName: "Kamlaben Patel",
-      gender: "female",
-      birthYear: 1940,
-      deathYear: null,
-      isDeceased: false,
-      notes: "Lives in Fremont with Rajesh and family.",
-      createdAt: hoursAgo(baseMs, 190),
-      updatedAt: hoursAgo(baseMs, 190),
-    },
-    {
-      id: placeholderIds.mother,
-      kind: "placeholder",
-      userId: null,
-      managedByUserId: uid("hub_user"),
-      displayName: "Sunita Patel",
-      gender: "female",
-      birthYear: 1965,
-      deathYear: null,
-      isDeceased: false,
-      notes: "Mother of Aarav and retired pharmacist.",
-      createdAt: hoursAgo(baseMs, 185),
-      updatedAt: hoursAgo(baseMs, 185),
-    },
-    {
-      id: placeholderIds.uncle,
-      kind: "placeholder",
-      userId: null,
-      managedByUserId: uid("family_cousin"),
-      displayName: "Mahesh Desai",
-      gender: "male",
-      birthYear: 1967,
-      deathYear: null,
-      isDeceased: false,
-      notes: "Nisha's father (branch connecting Patel & Desai households).",
-      createdAt: hoursAgo(baseMs, 180),
-      updatedAt: hoursAgo(baseMs, 180),
-    },
-    {
-      id: placeholderIds.childZayd,
-      kind: "placeholder",
-      userId: null,
-      managedByUserId: uid("hub_user"),
-      displayName: "Zayd Patel",
-      gender: "male",
-      birthYear: 2026,
-      deathYear: null,
-      isDeceased: false,
-      notes: "Newborn son of Aarav and Meera.",
-      createdAt: hoursAgo(baseMs, 5),
-      updatedAt: hoursAgo(baseMs, 5),
-    },
-  ];
-
-  const rawEdges: Array<{
-    slug: string;
-    a: string;
-    b: string;
-    relationType: "parent_of" | "spouse_of" | "sibling_of";
-    creatorKey: string;
-  }> = [
-    {
-      slug: "ggf-to-gf",
-      a: placeholderIds.greatGrandfather,
-      b: placeholderIds.grandfather,
-      relationType: "parent_of",
-      creatorKey: "hub_user",
-    },
-    {
-      slug: "gf-spouse-gm",
-      a: placeholderIds.grandfather,
-      b: placeholderIds.grandmother,
-      relationType: "spouse_of",
-      creatorKey: "hub_user",
-    },
-    {
-      slug: "gf-to-rajesh",
-      a: placeholderIds.grandfather,
-      b: nid("family_parent"),
-      relationType: "parent_of",
-      creatorKey: "hub_user",
-    },
-    {
-      slug: "gm-to-rajesh",
-      a: placeholderIds.grandmother,
-      b: nid("family_parent"),
-      relationType: "parent_of",
-      creatorKey: "hub_user",
-    },
-    {
-      slug: "gf-to-uncle",
-      a: placeholderIds.grandfather,
-      b: placeholderIds.uncle,
-      relationType: "parent_of",
-      creatorKey: "hub_user",
-    },
-    {
-      slug: "rajesh-sibling-uncle",
-      a: nid("family_parent"),
-      b: placeholderIds.uncle,
-      relationType: "sibling_of",
-      creatorKey: "family_parent",
-    },
-    {
-      slug: "rajesh-spouse-sunita",
-      a: nid("family_parent"),
-      b: placeholderIds.mother,
-      relationType: "spouse_of",
-      creatorKey: "hub_user",
-    },
-    {
-      slug: "rajesh-to-aarav",
-      a: nid("family_parent"),
-      b: nid("hub_user"),
-      relationType: "parent_of",
-      creatorKey: "hub_user",
-    },
-    {
-      slug: "sunita-to-aarav",
-      a: placeholderIds.mother,
-      b: nid("hub_user"),
-      relationType: "parent_of",
-      creatorKey: "hub_user",
-    },
-    {
-      slug: "uncle-to-nisha",
-      a: placeholderIds.uncle,
-      b: nid("family_cousin"),
-      relationType: "parent_of",
-      creatorKey: "family_cousin",
-    },
-    {
-      slug: "aarav-spouse-meera",
-      a: nid("hub_user"),
-      b: nid("family_spouse"),
-      relationType: "spouse_of",
-      creatorKey: "hub_user",
-    },
-    {
-      slug: "aarav-to-zayd",
-      a: nid("hub_user"),
-      b: placeholderIds.childZayd,
-      relationType: "parent_of",
-      creatorKey: "hub_user",
-    },
-    {
-      slug: "meera-to-zayd",
-      a: nid("family_spouse"),
-      b: placeholderIds.childZayd,
-      relationType: "parent_of",
-      creatorKey: "family_spouse",
-    },
-  ];
-
-  const familyEdgeRows: SeedDataset["familyEdges"] = rawEdges.map((edge) => {
-    const canonical = canonicalEdgeNodes(edge.a, edge.b, edge.relationType);
-    return {
-      id: seedUuid(`family-edge:${edge.slug}`),
-      fromNodeId: canonical.fromNodeId,
-      toNodeId: canonical.toNodeId,
-      relationType: canonical.relationType,
-      createdByUserId: uid(edge.creatorKey),
-      createdAt: hoursAgo(baseMs, 150),
-    };
-  });
-
-  const rawFamilyRequests: Array<{
+  const rawTrustedContacts: Array<{
     slug: string;
     requesterKey: string;
     recipientKey: string;
-    aNode: string;
-    bNode: string;
-    relationType: "parent_of" | "spouse_of" | "sibling_of";
     status: "pending" | "accepted" | "declined";
-    message: string;
+    message: string | null;
     hoursOld: number;
   }> = [
+    {
+      slug: "hub-spouse",
+      requesterKey: "hub_user",
+      recipientKey: "family_spouse",
+      status: "accepted",
+      message: "Adding you as a trusted contact.",
+      hoursOld: 160,
+    },
+    {
+      slug: "hub-parent",
+      requesterKey: "family_parent",
+      recipientKey: "hub_user",
+      status: "accepted",
+      message: "Connected so we can share our private numbers.",
+      hoursOld: 150,
+    },
+    {
+      slug: "hub-cousin",
+      requesterKey: "hub_user",
+      recipientKey: "family_cousin",
+      status: "accepted",
+      message: null,
+      hoursOld: 140,
+    },
     {
       slug: "req-incoming-hub",
       requesterKey: "member_public",
       recipientKey: "hub_user",
-      aNode: nid("member_public"),
-      bNode: nid("hub_user"),
-      relationType: "sibling_of",
       status: "pending",
-      message: "Hi Aarav! Linking our families through the Fremont youth group.",
+      message: "Hi Aarav! Connecting from the Fremont youth group.",
       hoursOld: 6,
     },
     {
       slug: "req-outgoing-hub",
       requesterKey: "hub_user",
       recipientKey: "admin",
-      aNode: nid("hub_user"),
-      bNode: nid("admin"),
-      relationType: "sibling_of",
       status: "pending",
-      message: "Connecting our cousin branch so we appear on the same tree.",
+      message: "Adding you as a trusted contact for event coordination.",
       hoursOld: 10,
-    },
-    {
-      slug: "req-accepted-history",
-      requesterKey: "hub_user",
-      recipientKey: "family_spouse",
-      aNode: nid("hub_user"),
-      bNode: nid("family_spouse"),
-      relationType: "spouse_of",
-      status: "accepted",
-      message: "Added you to the Patel-Mehta tree.",
-      hoursOld: 160,
     },
     {
       slug: "req-declined-history",
       requesterKey: "expired_ban_user",
       recipientKey: "family_cousin",
-      aNode: nid("expired_ban_user"),
-      bNode: nid("family_cousin"),
-      relationType: "sibling_of",
       status: "declined",
-      message: "I think I clicked the wrong cousin profile—sorry!",
+      message: "I think I clicked the wrong profile—sorry!",
       hoursOld: 120,
     },
   ];
 
-  const familyRequestRows: SeedDataset["familyConnectionRequests"] = rawFamilyRequests.map(
-    (req) => {
-      const canonical = canonicalEdgeNodes(req.aNode, req.bNode, req.relationType);
-      const createdAt = hoursAgo(baseMs, req.hoursOld);
+  const trustedContactRows: SeedDataset["trustedContacts"] = rawTrustedContacts.map(
+    (tc) => {
+      const requesterId = uid(tc.requesterKey);
+      const recipientId = uid(tc.recipientKey);
+      const [userLowId, userHighId] = canonicalPair(requesterId, recipientId);
+      const createdAt = hoursAgo(baseMs, tc.hoursOld);
       return {
-        id: seedUuid(`family-req:${req.slug}`),
-        requesterUserId: uid(req.requesterKey),
-        recipientUserId: uid(req.recipientKey),
-        fromNodeId: canonical.fromNodeId,
-        toNodeId: canonical.toNodeId,
-        relationType: canonical.relationType,
-        status: req.status,
-        message: req.message,
+        id: seedUuid(`trusted-contact:${tc.slug}`),
+        userLowId,
+        userHighId,
+        requesterUserId: requesterId,
+        recipientUserId: recipientId,
+        status: tc.status,
+        message: tc.message,
         createdAt,
-        respondedAt: req.status === "pending" ? null : hoursAgo(baseMs, req.hoursOld - 1),
+        respondedAt:
+          tc.status === "pending" ? null : hoursAgo(baseMs, tc.hoursOld - 1),
       };
     }
   );
@@ -2443,9 +2218,7 @@ export function buildSeedDataset({
     postAttachments: attachmentRows,
     comments: commentRows,
     postLikes: likeRows,
-    placeholderFamilyNodes,
-    familyEdges: familyEdgeRows,
-    familyConnectionRequests: familyRequestRows,
+    trustedContacts: trustedContactRows,
     conversations: conversationRows,
     conversationParticipants: participantRows,
     messages: messageRows,

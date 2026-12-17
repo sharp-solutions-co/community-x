@@ -176,7 +176,10 @@ export function ContactsWorkspace({
                   <Card key={contact.id} className="py-0">
                     <CardContent className="flex flex-col gap-3 p-4">
                       <div className="flex items-center justify-between gap-3">
-                        <div className="flex min-w-0 items-center gap-3">
+                        <Link
+                          href={`/users/${contact.userId}`}
+                          className="group flex min-w-0 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
                           <UserAvatar
                             userId={contact.userId}
                             name={contact.name}
@@ -185,7 +188,7 @@ export function ContactsWorkspace({
                           />
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <p className="truncate font-heading text-sm font-semibold text-foreground">
+                              <p className="truncate font-heading text-sm font-semibold text-foreground group-hover:underline">
                                 {contact.name}
                               </p>
                               {contact.role !== "USER" && (
@@ -198,7 +201,7 @@ export function ContactsWorkspace({
                               Trusted contact
                             </p>
                           </div>
-                        </div>
+                        </Link>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 border-t border-border/50 pt-3">
@@ -300,16 +303,25 @@ export function ContactsWorkspace({
                       <Card key={req.id} className="py-0">
                         <CardContent className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center">
                           <div className="flex min-w-0 items-start gap-3">
-                            <UserAvatar
-                              userId={req.counterpartUserId}
-                              name={req.counterpartName}
-                              image={req.counterpartImage}
-                              size="md"
-                            />
+                            <Link
+                              href={`/users/${req.counterpartUserId}`}
+                              aria-label={`View profile of ${req.counterpartName}`}
+                              className="shrink-0 rounded-full transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                              <UserAvatar
+                                userId={req.counterpartUserId}
+                                name={req.counterpartName}
+                                image={req.counterpartImage}
+                                size="md"
+                              />
+                            </Link>
                             <div className="min-w-0">
-                              <p className="truncate font-heading text-sm font-semibold text-foreground">
+                              <Link
+                                href={`/users/${req.counterpartUserId}`}
+                                className="block truncate font-heading text-sm font-semibold text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              >
                                 {req.counterpartName}
-                              </p>
+                              </Link>
                               <p className="text-xs text-muted-foreground">
                                 Wants to connect as a trusted contact
                               </p>
@@ -366,7 +378,10 @@ export function ContactsWorkspace({
                     {requests.outgoing.map((req) => (
                       <Card key={req.id} className="py-0">
                         <CardContent className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center">
-                          <div className="flex min-w-0 items-center gap-3">
+                          <Link
+                            href={`/users/${req.counterpartUserId}`}
+                            className="group flex min-w-0 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
                             <UserAvatar
                               userId={req.counterpartUserId}
                               name={req.counterpartName}
@@ -374,14 +389,14 @@ export function ContactsWorkspace({
                               size="sm"
                             />
                             <div className="min-w-0">
-                              <p className="truncate font-heading text-sm font-semibold text-foreground">
+                              <p className="truncate font-heading text-sm font-semibold text-foreground group-hover:underline">
                                 {req.counterpartName}
                               </p>
                               <p className="text-xs text-muted-foreground">
                                 Waiting for response
                               </p>
                             </div>
-                          </div>
+                          </Link>
 
                           {!isBanned && (
                             <Button

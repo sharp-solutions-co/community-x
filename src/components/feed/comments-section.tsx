@@ -398,19 +398,27 @@ export function CommentsSection({
                     key={comment.id}
                     className="flex gap-3 py-4 first:pt-0 last:pb-0"
                   >
-                    <UserAvatar
-                      userId={comment.author.id}
-                      name={comment.author.name}
-                      image={comment.author.image}
-                      size="sm"
-                      className="mt-0.5"
-                    />
+                    <Link
+                      href={`/users/${comment.author.id}`}
+                      aria-label={`View profile of ${comment.author.name}`}
+                      className="mt-0.5 shrink-0 self-start rounded-full transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <UserAvatar
+                        userId={comment.author.id}
+                        name={comment.author.name}
+                        image={comment.author.image}
+                        size="sm"
+                      />
+                    </Link>
                     <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-semibold">
+                          <Link
+                            href={`/users/${comment.author.id}`}
+                            className="text-sm font-semibold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
                             {comment.author.name}
-                          </span>
+                          </Link>
                           {comment.author.role !== "USER" && (
                             <span className="text-xs font-medium text-primary">
                               {formatRoleLabel(comment.author.role)}

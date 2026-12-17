@@ -43,6 +43,7 @@ import {
   type MediaPreviewItem,
 } from "@/components/media/media-preview-dialog";
 import { createPostAction } from "@/modules/feed/actions";
+import { requiresModeratorApprovalForPost } from "@/modules/feed/policy";
 import type { CreatePostFormInput, PostType } from "@/modules/feed/schemas";
 
 const postTypeItems: Record<string, string> = {
@@ -478,6 +479,10 @@ export function PostComposerDialog({
   }
 
   const isGeneral = type === "general";
+  const needsModeratorApproval = requiresModeratorApprovalForPost(
+    type,
+    canPublishOfficial ? "MODERATOR" : "USER"
+  );
 
   const titleField = !isGeneral && (
     <Field data-invalid={Boolean(fieldErrors.title)}>
@@ -711,16 +716,16 @@ export function PostComposerDialog({
                       <SelectItem value="general">Post (Text / Image)</SelectItem>
                       <SelectItem value="job">Job (Hiring / Seeking)</SelectItem>
                       <SelectItem value="matrimonial">Matrimonial</SelectItem>
+                      <SelectItem value="newborn">
+                        Newborn Announcement
+                      </SelectItem>
+                      <SelectItem value="obituary">
+                        Obituary Notice
+                      </SelectItem>
                       {canPublishOfficial && (
                         <>
                           <SelectItem value="event">Event (Official)</SelectItem>
                           <SelectItem value="news">News (Official)</SelectItem>
-                          <SelectItem value="newborn">
-                            Newborn Announcement
-                          </SelectItem>
-                          <SelectItem value="obituary">
-                            Obituary Notice
-                          </SelectItem>
                         </>
                       )}
                     </SelectGroup>
@@ -739,7 +744,11 @@ export function PostComposerDialog({
                 <>
                   <FormSection
                     legend="Required"
-                    description="Fill these in to publish."
+                    description={
+                      needsModeratorApproval
+                        ? "Fill these in. Submitted for moderator review before publishing."
+                        : "Fill these in to publish."
+                    }
                   >
                     {titleField}
 
@@ -1364,10 +1373,14 @@ export function PostComposerDialog({
               {pending
                 ? isGeneral
                   ? "Posting..."
-                  : "Publishing..."
+                  : needsModeratorApproval
+                    ? "Submitting..."
+                    : "Publishing..."
                 : isGeneral
                   ? "Post"
-                  : "Publish"}
+                  : needsModeratorApproval
+                    ? "Submit for review"
+                    : "Publish"}
             </Button>
           </div>
         </form>

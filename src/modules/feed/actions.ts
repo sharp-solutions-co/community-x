@@ -20,9 +20,12 @@ import { verifyMediaReceipt, type MediaUploadReceiptPayload } from "@/lib/media-
 import {
   canPublishOfficialPost,
   isActivelyBanned,
-  isModeratorOrAdmin,
 } from "@/lib/permissions";
 import { consumeRateLimit } from "@/lib/rate-limit";
+import {
+  isOfficialOnlyPostType,
+  requiresModeratorApprovalForPost,
+} from "./policy";
 import {
   type CreateCommentFormInput,
   createCommentSchema,
@@ -45,8 +48,6 @@ export type CreateCommentResult =
 export type DeleteCommentResult =
   | { ok: true }
   | { ok: false; error: string };
-
-const officialOnlyTypes = new Set(["event", "news", "newborn", "obituary"]);
 
 export async function createPostAction(
   input: CreatePostFormInput
@@ -82,13 +83,12 @@ export async function createPostAction(
   const data = parsed.data;
 
   if (
-    officialOnlyTypes.has(data.type) &&
+    isOfficialOnlyPostType(data.type) &&
     !canPublishOfficialPost(session.user.role)
   ) {
     return {
       ok: false,
-      error:
-        "Only admins and moderators can publish events, news, or life event announcements.",
+      error: "Only admins and moderators can publish events or news.",
     };
   }
 
@@ -130,18 +130,17 @@ export async function createPostAction(
       }
 
       if (
-        officialOnlyTypes.has(data.type) &&
+        isOfficialOnlyPostType(data.type) &&
         !canPublishOfficialPost(actor.role)
       ) {
         return {
           ok: false as const,
-          error:
-            "Only admins and moderators can publish events, news, or life event announcements.",
+          error: "Only admins and moderators can publish events or news.",
         };
       }
 
       const resolvedStatus: "published" | "pending" =
-        data.type === "matrimonial" && !isModeratorOrAdmin(actor.role)
+        requiresModeratorApprovalForPost(data.type, actor.role)
           ? "pending"
           : "published";
 

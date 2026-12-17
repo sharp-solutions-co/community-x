@@ -211,9 +211,7 @@ export const posts = pgTable(
   (t) => [
     index("posts_main_feed_idx")
       .on(t.createdAt.desc(), t.id.desc())
-      .where(
-        sql`${t.status} = 'published' AND ${t.deletedAt} IS NULL AND ${t.type} IN ('general', 'job', 'event', 'news', 'matrimonial')`
-      ),
+      .where(sql`${t.status} = 'published' AND ${t.deletedAt} IS NULL`),
     index("posts_type_feed_idx")
       .on(t.type, t.createdAt.desc(), t.id.desc())
       .where(sql`${t.status} = 'published' AND ${t.deletedAt} IS NULL`),

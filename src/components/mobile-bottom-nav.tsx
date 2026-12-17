@@ -2,9 +2,11 @@
 
 import {
   Home,
+  LogIn,
   MessageCircle,
   PlusSquare,
   User,
+  UserPlus,
   Users,
 } from "lucide-react";
 import Link from "next/link";
@@ -60,7 +62,48 @@ export function MobileBottomNav({ data }: { data: ShellData }) {
   );
 
   if (!data.user) {
-    return null;
+    if (pathname === "/login" || pathname === "/register") {
+      return null;
+    }
+    return (
+      <nav
+        data-mobile-nav
+        aria-label="Mobile account navigation"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] lg:hidden"
+      >
+        <div className="mx-auto flex max-w-lg items-center gap-2 px-3 py-2">
+          <Link
+            href="/"
+            aria-current={pathname === "/" ? "page" : undefined}
+            className={cn(
+              "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              pathname === "/"
+                ? "bg-muted font-semibold text-primary"
+                : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+            )}
+          >
+            <Home className="size-4" aria-hidden="true" />
+            <span>Feed</span>
+          </Link>
+          <div className="ml-auto flex items-center gap-2">
+            <Link
+              href="/login"
+              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-border px-3.5 text-xs font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <LogIn className="size-4" aria-hidden="true" />
+              <span>Sign in</span>
+            </Link>
+            <Link
+              href="/register"
+              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-primary px-3.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <UserPlus className="size-4" aria-hidden="true" />
+              <span>Join</span>
+            </Link>
+          </div>
+        </div>
+      </nav>
+    );
   }
 
   const isFeed = pathname === "/" || pathname.startsWith("/posts");

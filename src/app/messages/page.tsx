@@ -59,12 +59,12 @@ export default function MessagesPage({
   searchParams: Promise<{ c?: string; to?: string }>;
 }) {
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-2 py-2 sm:px-6 sm:py-6">
+    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-0 py-0 md:px-6 md:py-6">
       <Suspense
         fallback={
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-[320px_1fr]">
-            <Skeleton className="h-[calc(100dvh-9rem)] w-full rounded-lg lg:h-[calc(100dvh-6.5rem)]" />
-            <Skeleton className="hidden h-[calc(100dvh-9rem)] w-full rounded-lg md:block lg:h-[calc(100dvh-6.5rem)]" />
+          <div className="grid grid-cols-1 gap-0 md:grid-cols-[320px_1fr] md:gap-4">
+            <Skeleton className="h-[calc(100dvh-4rem)] w-full rounded-none md:h-[calc(100dvh-6.5rem)] md:rounded-2xl" />
+            <Skeleton className="hidden h-[calc(100dvh-6.5rem)] w-full rounded-2xl md:block" />
           </div>
         }
       >

@@ -190,6 +190,7 @@ export function TopNav({ data }: { data: ShellData }) {
               )}
               <Link
                 href="/account"
+                title={`${data.user.name} · Profile & settings`}
                 aria-label={`Profile: ${data.user.name}`}
                 className="inline-flex size-9 items-center justify-center rounded-full ring-offset-background transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11"
               >

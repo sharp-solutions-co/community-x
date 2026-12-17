@@ -278,33 +278,35 @@ export function CommentsSection({
       id="comments"
       aria-labelledby="comments-heading"
       className={cn(
-        "scroll-mt-4 flex flex-col gap-3.5 border-t border-border/75",
-        embedded ? "p-4 sm:p-5" : "pt-4"
+        "scroll-mt-4 flex flex-col border-t border-border/75",
+        embedded ? "gap-2.5 px-3.5 py-3 sm:px-5 sm:py-4" : "gap-3.5 pt-4"
       )}
     >
-      <div className="flex items-center justify-between gap-2">
-        <h2
-          id="comments-heading"
-          className="text-sm font-semibold tabular-nums text-foreground"
-        >
-          Comments ({displayCount})
-        </h2>
-      </div>
+      <h2
+        id="comments-heading"
+        className={
+          embedded
+            ? "sr-only"
+            : "text-sm font-semibold tabular-nums text-foreground"
+        }
+      >
+        Comments ({displayCount})
+      </h2>
 
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-3">
         {!canComment ? (
           <p className="text-sm text-muted-foreground">
             {disabledReason ??
               "Comments are disabled while this post is not published."}
           </p>
         ) : currentUserId ? (
-          <form onSubmit={handleSubmit} className="flex flex-col gap-1.5">
+          <form onSubmit={handleSubmit} className="flex flex-col gap-1">
             <div
               className={cn(
-                "flex flex-col gap-2 rounded-xl border bg-muted/40 p-1.5 transition-colors focus-within:border-ring focus-within:bg-background focus-within:ring-2 focus-within:ring-ring/30 dark:bg-input/30",
+                "flex flex-col gap-1.5 rounded-lg border bg-muted/40 p-1 transition-colors focus-within:border-ring focus-within:bg-background focus-within:ring-2 focus-within:ring-ring/30 dark:bg-input/30",
                 bodyError
                   ? "border-destructive focus-within:border-destructive focus-within:ring-destructive/20"
-                  : "border-border"
+                  : "border-border/80"
               )}
             >
               {uploadedImage && (
@@ -363,7 +365,7 @@ export function CommentsSection({
                   onClick={() => fileInputRef.current?.click()}
                   aria-label={uploading ? "Uploading image" : "Attach image"}
                   title={uploading ? "Uploading image" : "Attach image"}
-                  className="min-h-11 min-w-11 shrink-0 rounded-lg text-muted-foreground hover:text-foreground"
+                  className="min-h-9 min-w-9 shrink-0 rounded-md text-muted-foreground hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                 >
                   {uploading ? (
                     <Loader2 className="size-4 animate-spin" aria-hidden="true" />
@@ -380,11 +382,15 @@ export function CommentsSection({
                   }}
                   disabled={submitting}
                   rows={1}
-                  placeholder="Write a comment..."
+                  placeholder={
+                    embedded && displayCount > 0
+                      ? `Write a comment (${displayCount})...`
+                      : "Write a comment..."
+                  }
                   aria-label="Comment text"
                   aria-invalid={Boolean(bodyError)}
                   aria-describedby={bodyError ? "comment-body-error" : undefined}
-                  className="min-h-11 max-h-36 flex-1 resize-none border-0 bg-transparent px-1.5 py-2.5 text-base shadow-none focus-visible:ring-0 sm:text-sm dark:bg-transparent"
+                  className="min-h-9 max-h-32 flex-1 resize-none border-0 bg-transparent px-1.5 py-1.5 text-base leading-6 shadow-none focus-visible:ring-0 sm:text-sm pointer-coarse:min-h-11 pointer-coarse:py-2.5 dark:bg-transparent"
                 />
 
                 <Button
@@ -397,7 +403,7 @@ export function CommentsSection({
                   }
                   aria-label={submitting ? "Posting comment" : "Post comment"}
                   title={submitting ? "Posting comment" : "Post comment"}
-                  className="min-h-11 min-w-11 shrink-0 rounded-lg"
+                  className="min-h-9 min-w-9 shrink-0 rounded-md pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                 >
                   {submitting ? (
                     <Loader2 className="size-4 animate-spin" aria-hidden="true" />
@@ -441,7 +447,7 @@ export function CommentsSection({
               return (
                 <li
                   key={comment.id}
-                  className="flex flex-col gap-2 py-3 first:pt-1 last:pb-0"
+                  className="flex flex-col gap-1.5 py-2.5 first:pt-0.5 last:pb-0"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2.5">

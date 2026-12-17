@@ -140,7 +140,9 @@ export function PostCard({
       aria-labelledby={`post-title-${post.id}`}
       className={cn(
         !embedded && feedSurface,
-        "flex flex-col gap-3 p-4 sm:p-5"
+        embedded
+          ? "flex flex-col gap-2.5 p-3.5 sm:p-5"
+          : "flex flex-col gap-3 p-4 sm:p-5"
       )}
     >
       <header className="flex items-start justify-between gap-3">
@@ -340,8 +342,13 @@ export function PostCard({
         </a>
       )}
 
-      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
-        <div className="-ml-2 flex flex-wrap items-center gap-1">
+      <footer
+        className={cn(
+          "flex flex-wrap items-center justify-between gap-2 border-t border-border/70",
+          embedded ? "pt-1.5" : "pt-2"
+        )}
+      >
+        <div className="-ml-2 flex flex-wrap items-center gap-0.5">
           <LikeButton
             postId={post.id}
             initialLiked={post.likedByMe}
@@ -353,7 +360,7 @@ export function PostCard({
             className={buttonVariants({
               variant: "ghost",
               className:
-                "min-h-11 gap-1.5 px-3 text-muted-foreground hover:text-foreground",
+                "min-h-9 gap-1.5 px-2.5 text-muted-foreground hover:text-foreground pointer-coarse:min-h-11",
             })}
             aria-label={`Comments (${post.commentCount})`}
           >
@@ -369,7 +376,7 @@ export function PostCard({
                 className={buttonVariants({
                   variant: "ghost",
                   className:
-                    "min-h-11 gap-1.5 px-3 text-muted-foreground hover:text-foreground",
+                    "min-h-9 gap-1.5 px-2.5 text-muted-foreground hover:text-foreground pointer-coarse:min-h-11",
                 })}
               >
                 <MessageCircle className="size-4" aria-hidden="true" />
@@ -382,13 +389,15 @@ export function PostCard({
               className={buttonVariants({
                 variant: "ghost",
                 className:
-                  "min-h-11 gap-1.5 px-3 text-muted-foreground hover:text-foreground",
+                  "min-h-9 gap-1.5 px-2.5 text-muted-foreground hover:text-foreground pointer-coarse:min-h-11",
               })}
             >
               <Phone className="size-4" aria-hidden="true" />
               <span>Call</span>
             </a>
           )}
+        </div>
+        <div className="flex items-center gap-1">
           {!compact &&
             canInteract &&
             currentUserId &&
@@ -396,11 +405,11 @@ export function PostCard({
               <ReportDialog
                 targetType="user"
                 targetId={post.author.id}
-                targetLabel="user"
+                iconOnly
               />
             )}
+          {footerSlot}
         </div>
-        {footerSlot}
       </footer>
     </article>
   );

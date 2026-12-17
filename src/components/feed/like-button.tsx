@@ -99,7 +99,7 @@ export function LikeButton({
       disabled={pending || disabled}
       aria-pressed={liked}
       aria-label={liked ? `Unlike post (${count})` : `Like post (${count})`}
-      className="min-h-11 gap-1.5 px-3"
+      className="min-h-9 gap-1.5 px-2.5 pointer-coarse:min-h-11"
     >
       <Heart
         data-icon="inline-start"

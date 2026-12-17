@@ -44,6 +44,7 @@ function revalidateContactPaths() {
   revalidatePath("/contacts");
   revalidatePath("/account");
   revalidatePath("/messages");
+  revalidatePath("/users/[id]", "page");
   revalidatePath("/");
 }
 

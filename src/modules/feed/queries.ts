@@ -395,22 +395,29 @@ export async function getFeedPage({
   cursor,
   limit = 15,
   viewerId,
+  authorId,
 }: {
   filter?: FeedFilter;
   q?: string | null;
   cursor?: string | null;
   limit?: number;
   viewerId?: string | null;
+  authorId?: string | null;
 }): Promise<FeedPageResult> {
   const safeLimit = Math.min(Math.max(Math.trunc(limit), 1), 30);
   const decodedCursor = decodeCursor(cursor);
   const trimmedQ = (q ?? "").replace(/\0/g, "").trim().slice(0, 80);
+  const trimmedAuthorId = authorId?.trim() || null;
 
   const conditions = [
     eq(posts.status, "published"),
     isNull(posts.deletedAt),
     activeAuthorCondition,
   ];
+
+  if (trimmedAuthorId) {
+    conditions.push(eq(posts.authorId, trimmedAuthorId));
+  }
 
   if (filter !== "all") {
     conditions.push(eq(posts.type, filter));

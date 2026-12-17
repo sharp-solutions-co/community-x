@@ -65,12 +65,13 @@ function NewMembersList({
         }
 
         return (
-          <li key={member.id}>
+          <li
+            key={member.id}
+            className="-mx-2 flex min-h-12 items-center gap-2 rounded-md px-2 py-1 transition-colors hover:bg-muted"
+          >
             <Link
-              href={buildWelcomeHref(member.id, viewerId)}
-              title={`Say hi to ${member.name}`}
-              aria-label={`Welcome ${member.name} via message`}
-              className="group -mx-2 flex min-h-12 items-center gap-2 rounded-md px-2 py-1.5 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              href={`/users/${member.id}`}
+              className="group flex min-w-0 flex-1 items-center gap-2 rounded-md py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <UserAvatar
                 userId={member.id}
@@ -79,16 +80,21 @@ function NewMembersList({
                 size="sm"
               />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[13px] font-semibold text-foreground">
+                <p className="truncate text-[13px] font-semibold text-foreground group-hover:underline">
                   {member.name}
                 </p>
                 <p className="truncate text-[11px] text-muted-foreground tabular-nums">
                   {joinedLabel}
                 </p>
               </div>
-              <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-primary transition-colors group-hover:border-primary/40 group-hover:bg-primary/10">
-                <MessageCircle className="size-3.5" aria-hidden="true" />
-              </span>
+            </Link>
+            <Link
+              href={buildWelcomeHref(member.id, viewerId)}
+              title={`Say hi to ${member.name}`}
+              aria-label={`Welcome ${member.name} via message`}
+              className="inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-border bg-background text-primary transition-colors hover:border-primary/40 hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11"
+            >
+              <MessageCircle className="size-3.5" aria-hidden="true" />
             </Link>
           </li>
         );
@@ -177,7 +183,10 @@ export function NewMemberFeedCard({
           "flex items-center justify-between gap-3 border-t-0 px-4 py-3.5 sm:border-t sm:px-5 lg:hidden"
         )}
       >
-        <div className="flex min-w-0 items-center gap-3">
+        <Link
+          href={`/users/${member.id}`}
+          className="group flex min-w-0 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
           <UserAvatar
             userId={member.id}
             name={member.name}
@@ -191,14 +200,14 @@ export function NewMemberFeedCard({
                 New member{joinedLabel ? ` · ${joinedLabel}` : ""}
               </span>
             </span>
-            <p className="truncate font-heading text-sm font-semibold text-foreground">
+            <p className="truncate font-heading text-sm font-semibold text-foreground group-hover:underline">
               {member.name}
             </p>
             <p className="truncate text-xs text-muted-foreground">
               Welcome {firstName} to Community X
             </p>
           </div>
-        </div>
+        </Link>
 
         {!isBanned && (
           <Link

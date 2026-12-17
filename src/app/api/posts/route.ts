@@ -12,6 +12,11 @@ export async function GET(request: Request) {
   const cursor = searchParams.get("cursor");
   const rawQuery = searchParams.get("q");
   const q = typeof rawQuery === "string" ? rawQuery.replace(/\0/g, "").trim().slice(0, 80) : "";
+  const rawAuthorId = searchParams.get("authorId");
+  const authorId =
+    typeof rawAuthorId === "string" && rawAuthorId.trim().length > 0
+      ? rawAuthorId.trim().slice(0, 128)
+      : null;
   const rawLimit = Number(searchParams.get("limit") ?? "15");
   const limit = Number.isFinite(rawLimit) ? rawLimit : 15;
 
@@ -25,6 +30,7 @@ export async function GET(request: Request) {
     cursor,
     limit,
     viewerId: session?.user.id ?? null,
+    authorId,
   });
 
   return NextResponse.json(page, {

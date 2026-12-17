@@ -140,17 +140,41 @@ export function PostCard({
     >
       <header className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          <UserAvatar
-            userId={post.author.id}
-            name={post.author.name}
-            image={post.author.image}
-            size="md"
-          />
+          {post.author.isActive ? (
+            <Link
+              href={`/users/${post.author.id}`}
+              aria-label={`View profile of ${post.author.name}`}
+              className="shrink-0 rounded-full transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <UserAvatar
+                userId={post.author.id}
+                name={post.author.name}
+                image={post.author.image}
+                size="md"
+              />
+            </Link>
+          ) : (
+            <UserAvatar
+              userId={post.author.id}
+              name={post.author.name}
+              image={post.author.image}
+              size="md"
+            />
+          )}
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="truncate text-[15px] font-semibold text-foreground">
-                {post.author.name}
-              </span>
+              {post.author.isActive ? (
+                <Link
+                  href={`/users/${post.author.id}`}
+                  className="truncate text-[15px] font-semibold text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {post.author.name}
+                </Link>
+              ) : (
+                <span className="truncate text-[15px] font-semibold text-foreground">
+                  {post.author.name}
+                </span>
+              )}
               {post.type !== "general" && (
                 <span
                   className={cn(

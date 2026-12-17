@@ -37,12 +37,16 @@ export function FeedList({
   viewerId,
   viewerIsBanned = false,
   newMembers = emptyNewMembers,
+  authorId = null,
+  authorName = null,
 }: {
   initialPage: FeedPageResult;
   initialFilter?: FeedFilter;
   viewerId?: string | null;
   viewerIsBanned?: boolean;
   newMembers?: NewMemberItem[];
+  authorId?: string | null;
+  authorName?: string | null;
 }) {
   const [filter, setFilter] = useState<FeedFilter>(initialFilter);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
@@ -51,7 +55,13 @@ export function FeedList({
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
   const query = useInfiniteQuery<FeedPageResult>({
-    queryKey: ["posts", filter, effectiveQuery, viewerId ?? "anon"],
+    queryKey: [
+      "posts",
+      filter,
+      effectiveQuery,
+      viewerId ?? "anon",
+      authorId ?? "all",
+    ],
     initialPageParam: null as string | null,
     placeholderData: keepPreviousData,
     initialData:
@@ -60,6 +70,9 @@ export function FeedList({
         : undefined,
     queryFn: async ({ pageParam }) => {
       const params = new URLSearchParams({ filter });
+      if (authorId) {
+        params.set("authorId", authorId);
+      }
       if (effectiveQuery.length >= 2) {
         params.set("q", effectiveQuery);
       }
@@ -123,11 +136,11 @@ export function FeedList({
   );
 
   const memberSlots = useMemo(() => {
-    if (filter !== "all" || effectiveQuery !== "") {
+    if (authorId || filter !== "all" || effectiveQuery !== "") {
       return new Map<number, NewMemberFeedGroup[]>();
     }
     return mapNewMemberGroupsToPostIndices(memberGroups, posts.length);
-  }, [filter, effectiveQuery, memberGroups, posts.length]);
+  }, [authorId, filter, effectiveQuery, memberGroups, posts.length]);
 
   return (
     <div className="flex flex-col gap-0 sm:gap-3">
@@ -264,7 +277,9 @@ export function FeedList({
               description={
                 effectiveQuery.length >= 2
                   ? "Try a different keyword or clear the search filter."
-                  : "Posts published by community members will appear here."
+                  : authorName
+                    ? `${authorName} has not published any posts in this category yet.`
+                    : "Posts published by community members will appear here."
               }
               action={
                 effectiveQuery.length >= 2 ? (

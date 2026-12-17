@@ -13,6 +13,7 @@ import {
   ShieldOff,
   X,
 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
@@ -1189,7 +1190,10 @@ export function MessagesWorkspace({
                   >
                     <ArrowLeft className="size-4" />
                   </Button>
-                  <div className="flex items-center gap-2.5">
+                  <Link
+                    href={`/users/${counterpart.id}`}
+                    className="group flex items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
                     <UserAvatar
                       userId={counterpart.id}
                       name={counterpart.name}
@@ -1197,7 +1201,9 @@ export function MessagesWorkspace({
                       size="sm"
                     />
                     <CardTitle className="flex items-center gap-2 text-base">
-                      <span>{counterpart.name}</span>
+                      <span className="group-hover:underline">
+                        {counterpart.name}
+                      </span>
                       {counterpart.role !== "USER" && (
                         <Badge variant="outline">
                           {formatRoleLabel(counterpart.role)}
@@ -1207,7 +1213,7 @@ export function MessagesWorkspace({
                         <Badge variant="destructive">Suspended</Badge>
                       )}
                     </CardTitle>
-                  </div>
+                  </Link>
                 </div>
 
                 <div className="flex items-center gap-1">

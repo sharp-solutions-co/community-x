@@ -68,7 +68,7 @@ async function AccountContent({
     : [[], { incoming: [], outgoing: [] }];
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-5 sm:gap-6">
       <AccountSettingsForm
         key={profile.id}
         userId={profile.id}
@@ -84,20 +84,7 @@ async function AccountContent({
         <section
           id="trusted-contacts"
           aria-labelledby="trusted-contacts-heading"
-          className="flex flex-col gap-4 border-t border-border/60 pt-6"
         >
-          <div className="flex flex-col gap-1">
-            <h2
-              id="trusted-contacts-heading"
-              className="font-heading text-lg font-semibold tracking-tight text-foreground"
-            >
-              Trusted contacts
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              Optional connections who can see your private phone number and
-              message you directly.
-            </p>
-          </div>
           <ContactsWorkspace
             key={`${profile.id}:contacts`}
             contacts={contacts}

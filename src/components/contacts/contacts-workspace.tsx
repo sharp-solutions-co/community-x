@@ -15,11 +15,12 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/empty-state";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { UserAvatar } from "@/components/user-avatar";
 import { formatRoleLabel } from "@/lib/post-theme";
+import { cn } from "@/lib/utils";
 import {
   cancelTrustedContactRequestAction,
   removeTrustedContactAction,
@@ -111,128 +112,153 @@ export function ContactsWorkspace({
   }
 
   return (
-    <div className="flex flex-col gap-5">
-      <Tabs
-        value={activeTab}
-        onValueChange={(value) => {
-          if (value === "contacts" || value === "requests") {
-            setActiveTab(value);
-          }
-        }}
-      >
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <TabsList className="w-full justify-start rounded-xl bg-muted p-1 sm:w-fit">
-            <TabsTrigger
-              value="contacts"
-              className="min-h-11 flex-1 gap-1.5 rounded-lg px-3 text-xs font-medium tabular-nums sm:flex-initial sm:px-4 sm:text-sm data-active:bg-card data-active:text-foreground data-active:shadow-xs dark:data-active:bg-secondary dark:data-active:text-secondary-foreground"
-            >
-              <Users className="size-4" aria-hidden="true" />
-              <span>Contacts ({contacts.length})</span>
-            </TabsTrigger>
-            <TabsTrigger
-              value="requests"
-              className="min-h-11 flex-1 gap-1.5 rounded-lg px-3 text-xs font-medium tabular-nums sm:flex-initial sm:px-4 sm:text-sm data-active:bg-card data-active:text-foreground data-active:shadow-xs dark:data-active:bg-secondary dark:data-active:text-secondary-foreground"
-            >
-              <Inbox className="size-4" aria-hidden="true" />
-              <span>Requests</span>
-              {requests.incoming.length > 0 && (
-                <Badge className="ml-0.5 px-1.5 py-0 text-[11px] tabular-nums">
-                  {requests.incoming.length}
-                </Badge>
-              )}
-            </TabsTrigger>
-          </TabsList>
+    <Card className="gap-0 overflow-hidden py-0">
+      <CardContent className="px-0">
+        <Tabs
+          value={activeTab}
+          onValueChange={(value) => {
+            if (value === "contacts" || value === "requests") {
+              setActiveTab(value);
+            }
+          }}
+          className="gap-0"
+        >
+          <div className="divide-y divide-border/60">
+            <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
+              <div className="min-w-0">
+                <h2
+                  id="trusted-contacts-heading"
+                  className="font-heading text-base font-semibold text-foreground sm:text-lg"
+                >
+                  Trusted contacts
+                </h2>
+                <p className="mt-0.5 text-xs text-muted-foreground sm:text-sm">
+                  Share your private phone and skip DM requests.
+                </p>
+              </div>
 
-          {!isBanned && (
-            <AddTrustedContactDialog onSuccess={() => router.refresh()} />
-          )}
-        </div>
-
-        <TabsContent value="contacts" className="pt-4">
-          {contacts.length === 0 ? (
-            <Card>
-              <CardContent className="p-6">
-                <EmptyState
-                  icon={<Users />}
-                  title="No trusted contacts yet"
-                  description="Adding trusted contacts is completely optional. People you mutually connect with can see your private phone number and message you directly."
-                  action={
-                    !isBanned ? (
-                      <AddTrustedContactDialog
-                        triggerLabel="Add your first contact"
-                        onSuccess={() => router.refresh()}
-                      />
-                    ) : undefined
-                  }
+              {!isBanned && (
+                <AddTrustedContactDialog
+                  triggerVariant="outline"
+                  triggerSize="sm"
+                  onSuccess={() => router.refresh()}
                 />
-              </CardContent>
-            </Card>
-          ) : (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {contacts.map((contact) => {
-                const confirming = confirmRemoveId === contact.id;
-                const isBusy = busyId === contact.id;
-                return (
-                  <Card key={contact.id} className="py-0">
-                    <CardContent className="flex flex-col gap-3 p-4">
-                      <div className="flex items-center justify-between gap-3">
-                        <Link
-                          href={`/users/${contact.userId}`}
-                          className="group flex min-w-0 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        >
-                          <UserAvatar
-                            userId={contact.userId}
-                            name={contact.name}
-                            image={contact.image}
-                            size="md"
-                          />
+              )}
+            </div>
+
+            <div className="px-4 py-2.5 sm:px-5">
+              <TabsList className="grid w-full grid-cols-2 rounded-lg bg-muted p-1">
+                <TabsTrigger
+                  value="contacts"
+                  className="min-h-10 gap-1.5 rounded-md px-3 text-xs font-medium tabular-nums sm:text-sm pointer-coarse:min-h-11 data-active:bg-card data-active:text-foreground data-active:shadow-xs dark:data-active:bg-secondary dark:data-active:text-secondary-foreground"
+                >
+                  <Users className="size-4" aria-hidden="true" />
+                  <span>Contacts ({contacts.length})</span>
+                </TabsTrigger>
+                <TabsTrigger
+                  value="requests"
+                  className="min-h-10 gap-1.5 rounded-md px-3 text-xs font-medium tabular-nums sm:text-sm pointer-coarse:min-h-11 data-active:bg-card data-active:text-foreground data-active:shadow-xs dark:data-active:bg-secondary dark:data-active:text-secondary-foreground"
+                >
+                  <Inbox className="size-4" aria-hidden="true" />
+                  <span>Requests</span>
+                  {requests.incoming.length > 0 && (
+                    <Badge className="ml-0.5 px-1.5 py-0 text-[11px] tabular-nums">
+                      {requests.incoming.length}
+                    </Badge>
+                  )}
+                </TabsTrigger>
+              </TabsList>
+            </div>
+
+            <TabsContent value="contacts" className="mt-0">
+              {contacts.length === 0 ? (
+                <div className="p-6">
+                  <EmptyState
+                    icon={<Users />}
+                    title="No trusted contacts yet"
+                    description="Adding trusted contacts is completely optional. People you connect with can see your private phone number and message you directly."
+                    action={
+                      !isBanned ? (
+                        <AddTrustedContactDialog
+                          triggerLabel="Add your first contact"
+                          onSuccess={() => router.refresh()}
+                        />
+                      ) : undefined
+                    }
+                  />
+                </div>
+              ) : (
+                <div className="divide-y divide-border/60">
+                  {contacts.map((contact) => {
+                    const confirming = confirmRemoveId === contact.id;
+                    const isBusy = busyId === contact.id;
+                    return (
+                      <div
+                        key={contact.id}
+                        className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <Link
+                            href={`/users/${contact.userId}`}
+                            aria-label={`View profile of ${contact.name}`}
+                            className="shrink-0 rounded-full transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            <UserAvatar
+                              userId={contact.userId}
+                              name={contact.name}
+                              image={contact.image}
+                              size="md"
+                            />
+                          </Link>
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <p className="truncate font-heading text-sm font-semibold text-foreground group-hover:underline">
+                              <Link
+                                href={`/users/${contact.userId}`}
+                                className="truncate font-heading text-sm font-semibold text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              >
                                 {contact.name}
-                              </p>
+                              </Link>
                               {contact.role !== "USER" && (
                                 <Badge variant="secondary" className="h-5 text-[11px]">
                                   {formatRoleLabel(contact.role)}
                                 </Badge>
                               )}
                             </div>
-                            <p className="mt-0.5 text-xs text-muted-foreground">
-                              Trusted contact
-                            </p>
+                            {contact.phoneNumber ? (
+                              <a
+                                href={`tel:${contact.phoneNumber}`}
+                                className="mt-0.5 inline-flex items-center gap-1 text-xs font-mono text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              >
+                                <Phone className="size-3" aria-hidden="true" />
+                                <span>{contact.phoneNumber}</span>
+                              </a>
+                            ) : (
+                              <p className="mt-0.5 text-xs text-muted-foreground">
+                                Trusted contact
+                              </p>
+                            )}
                           </div>
-                        </Link>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2 border-t border-border/50 pt-3">
-                        {contact.phoneNumber && (
-                          <a
-                            href={`tel:${contact.phoneNumber}`}
-                            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-muted/60 px-3 text-xs font-mono text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                          >
-                            <Phone
-                              className="size-3.5 text-primary"
-                              aria-hidden="true"
-                            />
-                            <span>{contact.phoneNumber}</span>
-                          </a>
-                        )}
+                        </div>
 
                         {!isBanned && (
-                          <Link
-                            href={`/messages?to=${encodeURIComponent(contact.userId)}`}
-                            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                          >
-                            <MessageCircle
-                              className="size-3.5 text-primary"
-                              aria-hidden="true"
-                            />
-                            <span>Message</span>
-                          </Link>
-                        )}
+                          <div className="flex items-center justify-end gap-2 sm:shrink-0">
+                            <Link
+                              href={`/messages?to=${encodeURIComponent(contact.userId)}`}
+                              className={cn(
+                                buttonVariants({
+                                  variant: "outline",
+                                  size: "sm",
+                                }),
+                                "min-h-11 gap-1.5"
+                              )}
+                            >
+                              <MessageCircle
+                                className="size-3.5 text-primary"
+                                aria-hidden="true"
+                              />
+                              <span>Message</span>
+                            </Link>
 
-                        {!isBanned && (
-                          <div className="ml-auto flex items-center gap-1.5">
                             {confirming ? (
                               <>
                                 <Button
@@ -272,36 +298,33 @@ export function ContactsWorkspace({
                           </div>
                         )}
                       </div>
-                    </CardContent>
-                  </Card>
-                );
-              })}
-            </div>
-          )}
-        </TabsContent>
+                    );
+                  })}
+                </div>
+              )}
+            </TabsContent>
 
-        <TabsContent value="requests" className="pt-4">
-          {pendingTotal === 0 ? (
-            <Card>
-              <CardContent className="p-6">
-                <EmptyState
-                  icon={<Inbox />}
-                  title="No pending contact requests"
-                  description="When someone asks to connect as a trusted contact, you can accept or decline here."
-                />
-              </CardContent>
-            </Card>
-          ) : (
-            <div className="flex flex-col gap-6">
-              {requests.incoming.length > 0 && (
-                <section className="flex flex-col gap-3">
-                  <h2 className="text-sm font-semibold text-foreground">
-                    Incoming ({requests.incoming.length})
-                  </h2>
-                  <div className="flex flex-col gap-2.5">
-                    {requests.incoming.map((req) => (
-                      <Card key={req.id} className="py-0">
-                        <CardContent className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center">
+            <TabsContent value="requests" className="mt-0">
+              {pendingTotal === 0 ? (
+                <div className="p-6">
+                  <EmptyState
+                    icon={<Inbox />}
+                    title="No pending contact requests"
+                    description="When someone asks to connect as a trusted contact, you can accept or decline here."
+                  />
+                </div>
+              ) : (
+                <div className="divide-y divide-border/60">
+                  {requests.incoming.length > 0 && (
+                    <div className="divide-y divide-border/60">
+                      <div className="bg-muted/30 px-4 py-2 text-xs font-semibold text-muted-foreground sm:px-5">
+                        Incoming ({requests.incoming.length})
+                      </div>
+                      {requests.incoming.map((req) => (
+                        <div
+                          key={req.id}
+                          className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center sm:p-5"
+                        >
                           <div className="flex min-w-0 items-start gap-3">
                             <Link
                               href={`/users/${req.counterpartUserId}`}
@@ -362,22 +385,21 @@ export function ContactsWorkspace({
                               </Button>
                             </div>
                           )}
-                        </CardContent>
-                      </Card>
-                    ))}
-                  </div>
-                </section>
-              )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
 
-              {requests.outgoing.length > 0 && (
-                <section className="flex flex-col gap-3">
-                  <h2 className="text-sm font-semibold text-foreground">
-                    Sent ({requests.outgoing.length})
-                  </h2>
-                  <div className="flex flex-col gap-2.5">
-                    {requests.outgoing.map((req) => (
-                      <Card key={req.id} className="py-0">
-                        <CardContent className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center">
+                  {requests.outgoing.length > 0 && (
+                    <div className="divide-y divide-border/60">
+                      <div className="bg-muted/30 px-4 py-2 text-xs font-semibold text-muted-foreground sm:px-5">
+                        Sent ({requests.outgoing.length})
+                      </div>
+                      {requests.outgoing.map((req) => (
+                        <div
+                          key={req.id}
+                          className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center sm:p-5"
+                        >
                           <Link
                             href={`/users/${req.counterpartUserId}`}
                             className="group flex min-w-0 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -410,16 +432,16 @@ export function ContactsWorkspace({
                               Cancel request
                             </Button>
                           )}
-                        </CardContent>
-                      </Card>
-                    ))}
-                  </div>
-                </section>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               )}
-            </div>
-          )}
-        </TabsContent>
-      </Tabs>
-    </div>
+            </TabsContent>
+          </div>
+        </Tabs>
+      </CardContent>
+    </Card>
   );
 }

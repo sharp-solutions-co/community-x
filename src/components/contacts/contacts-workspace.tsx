@@ -195,9 +195,9 @@ export function ContactsWorkspace({
                     return (
                       <div
                         key={contact.id}
-                        className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
+                        className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5"
                       >
-                        <div className="flex min-w-0 items-center gap-3">
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
                           <Link
                             href={`/users/${contact.userId}`}
                             aria-label={`View profile of ${contact.name}`}
@@ -210,7 +210,7 @@ export function ContactsWorkspace({
                               size="md"
                             />
                           </Link>
-                          <div className="min-w-0">
+                          <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-1.5">
                               <Link
                                 href={`/users/${contact.userId}`}
@@ -227,13 +227,13 @@ export function ContactsWorkspace({
                             {contact.phoneNumber ? (
                               <a
                                 href={`tel:${contact.phoneNumber}`}
-                                className="mt-0.5 inline-flex items-center gap-1 text-xs font-mono text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                className="mt-0.5 inline-flex max-w-full items-center gap-1 truncate text-xs font-mono text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                               >
-                                <Phone className="size-3" aria-hidden="true" />
-                                <span>{contact.phoneNumber}</span>
+                                <Phone className="size-3 shrink-0" aria-hidden="true" />
+                                <span className="truncate">{contact.phoneNumber}</span>
                               </a>
                             ) : (
-                              <p className="mt-0.5 text-xs text-muted-foreground">
+                              <p className="mt-0.5 truncate text-xs text-muted-foreground">
                                 Trusted contact
                               </p>
                             )}
@@ -241,24 +241,7 @@ export function ContactsWorkspace({
                         </div>
 
                         {!isBanned && (
-                          <div className="flex items-center justify-end gap-2 sm:shrink-0">
-                            <Link
-                              href={`/messages?to=${encodeURIComponent(contact.userId)}`}
-                              className={cn(
-                                buttonVariants({
-                                  variant: "outline",
-                                  size: "sm",
-                                }),
-                                "min-h-11 gap-1.5"
-                              )}
-                            >
-                              <MessageCircle
-                                className="size-3.5 text-primary"
-                                aria-hidden="true"
-                              />
-                              <span>Message</span>
-                            </Link>
-
+                          <div className="flex shrink-0 items-center gap-1">
                             {confirming ? (
                               <>
                                 <Button
@@ -283,17 +266,38 @@ export function ContactsWorkspace({
                                 </Button>
                               </>
                             ) : (
-                              <Button
-                                type="button"
-                                size="icon"
-                                variant="ghost"
-                                disabled={isBusy}
-                                aria-label={`Remove ${contact.name}`}
-                                onClick={() => setConfirmRemoveId(contact.id)}
-                                className="min-h-11 min-w-11 text-muted-foreground hover:text-destructive"
-                              >
-                                <Trash2 className="size-4" aria-hidden="true" />
-                              </Button>
+                              <>
+                                <Link
+                                  href={`/messages?to=${encodeURIComponent(contact.userId)}`}
+                                  aria-label={`Message ${contact.name}`}
+                                  className={cn(
+                                    buttonVariants({
+                                      variant: "outline",
+                                      size: "sm",
+                                    }),
+                                    "min-h-11 gap-1.5 px-3"
+                                  )}
+                                >
+                                  <MessageCircle
+                                    className="size-4 text-primary"
+                                    aria-hidden="true"
+                                  />
+                                  <span className="hidden min-[420px]:inline">
+                                    Message
+                                  </span>
+                                </Link>
+                                <Button
+                                  type="button"
+                                  size="icon"
+                                  variant="ghost"
+                                  disabled={isBusy}
+                                  aria-label={`Remove ${contact.name}`}
+                                  onClick={() => setConfirmRemoveId(contact.id)}
+                                  className="min-h-11 min-w-11 text-muted-foreground hover:text-destructive"
+                                >
+                                  <Trash2 className="size-4" aria-hidden="true" />
+                                </Button>
+                              </>
                             )}
                           </div>
                         )}

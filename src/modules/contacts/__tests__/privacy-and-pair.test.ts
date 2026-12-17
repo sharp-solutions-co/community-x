@@ -40,7 +40,24 @@ test("canonicalPair sorts user IDs deterministically by UTF-8 bytes", () => {
   assert.deepEqual(canonicalPair("usr_a", "usr_b"), ["usr_a", "usr_b"]);
 });
 
-test("requestTrustedContactSchema trims optional message and validates target", () => {
+test("requestTrustedContactSchema handles null, undefined, whitespace, and valid message", () => {
+  const withNull = requestTrustedContactSchema.safeParse({
+    targetUserId: "u2",
+    message: null,
+  });
+  assert.equal(withNull.success, true);
+  if (withNull.success) {
+    assert.equal(withNull.data.message, null);
+  }
+
+  const withUndefined = requestTrustedContactSchema.safeParse({
+    targetUserId: "u2",
+  });
+  assert.equal(withUndefined.success, true);
+  if (withUndefined.success) {
+    assert.equal(withUndefined.data.message, null);
+  }
+
   const empty = requestTrustedContactSchema.safeParse({
     targetUserId: "u2",
     message: "   ",
@@ -48,6 +65,15 @@ test("requestTrustedContactSchema trims optional message and validates target", 
   assert.equal(empty.success, true);
   if (empty.success) {
     assert.equal(empty.data.message, null);
+  }
+
+  const withNote = requestTrustedContactSchema.safeParse({
+    targetUserId: "u2",
+    message: "  Neighbor from book club  ",
+  });
+  assert.equal(withNote.success, true);
+  if (withNote.success) {
+    assert.equal(withNote.data.message, "Neighbor from book club");
   }
 
   const invalid = requestTrustedContactSchema.safeParse({

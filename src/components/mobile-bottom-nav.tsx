@@ -107,10 +107,7 @@ export function MobileBottomNav({ data }: { data: ShellData }) {
 
   const isFeed = pathname === "/" || pathname.startsWith("/posts");
   const isMessages = pathname.startsWith("/messages");
-  const isAccount =
-    pathname.startsWith("/account") ||
-    pathname.startsWith("/contacts") ||
-    pathname.startsWith("/family");
+  const isAccount = pathname.startsWith("/account");
 
   return (
     <nav
@@ -136,9 +133,9 @@ export function MobileBottomNav({ data }: { data: ShellData }) {
             type="button"
             onClick={() => openComposer("general")}
             aria-label="Create post"
-            className="flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-md px-1 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-md px-1 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <PlusSquare className="size-6" aria-hidden="true" />
+            <PlusSquare className="size-5" aria-hidden="true" />
             <span>Create</span>
           </button>
         )}
@@ -154,7 +151,11 @@ export function MobileBottomNav({ data }: { data: ShellData }) {
         )}
 
         <NavItem
-          href="/account"
+          href={
+            data.pendingContactsCount > 0
+              ? "/account?tab=requests#trusted-contacts"
+              : "/account"
+          }
           active={isAccount}
           icon={<User className="size-5" aria-hidden="true" />}
           label="Profile"

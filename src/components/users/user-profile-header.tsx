@@ -204,44 +204,39 @@ export function UserProfileHeader({
         </div>
 
         {(profile.phoneNumber || canInteract || (!viewerId && profile.isActive)) && (
-          <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
-            {profile.phoneNumber && (
-              <a
-                href={`tel:${profile.phoneNumber}`}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-muted/70 px-3.5 text-sm font-mono text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <Phone className="size-4 text-primary" aria-hidden="true" />
-                <span>{profile.phoneNumber}</span>
-              </a>
-            )}
+          <div className="flex flex-col gap-2.5 border-t border-border/60 pt-3">
+            <div
+              className={cn(
+                "grid gap-2 sm:flex sm:flex-wrap sm:items-center",
+                isSelf ? "grid-cols-1" : "grid-cols-2"
+              )}
+            >
+              {!viewerId && profile.isActive && (
+                <>
+                  <Link
+                    href={`/login?next=${encodeURIComponent(`/messages?to=${profile.id}`)}`}
+                    className={cn(
+                      buttonVariants({ variant: "default" }),
+                      "min-h-11 gap-1.5"
+                    )}
+                  >
+                    <MessageCircle className="size-4" aria-hidden="true" />
+                    <span>Message</span>
+                  </Link>
+                  <Link
+                    href={`/login?next=${encodeURIComponent(`/users/${profile.id}`)}`}
+                    className={cn(
+                      buttonVariants({ variant: "outline" }),
+                      "min-h-11 gap-1.5"
+                    )}
+                  >
+                    <UserPlus className="size-4" aria-hidden="true" />
+                    <span>Add contact</span>
+                  </Link>
+                </>
+              )}
 
-            {!viewerId && profile.isActive && (
-              <>
-                <Link
-                  href={`/login?next=${encodeURIComponent(`/messages?to=${profile.id}`)}`}
-                  className={cn(
-                    buttonVariants({ variant: "default" }),
-                    "min-h-11 gap-1.5"
-                  )}
-                >
-                  <MessageCircle className="size-4" aria-hidden="true" />
-                  <span>Message</span>
-                </Link>
-                <Link
-                  href={`/login?next=${encodeURIComponent(`/users/${profile.id}`)}`}
-                  className={cn(
-                    buttonVariants({ variant: "outline" }),
-                    "min-h-11 gap-1.5"
-                  )}
-                >
-                  <UserPlus className="size-4" aria-hidden="true" />
-                  <span>Add contact</span>
-                </Link>
-              </>
-            )}
-
-            {canInteract && (
-              <>
+              {canInteract && (
                 <Link
                   href={`/messages?to=${encodeURIComponent(profile.id)}`}
                   className={cn(
@@ -252,61 +247,86 @@ export function UserProfileHeader({
                   <MessageCircle className="size-4" aria-hidden="true" />
                   <span>Message</span>
                 </Link>
+              )}
 
-                {profile.connectionStatus === "none" && (
+              {profile.phoneNumber && (
+                <a
+                  href={`tel:${profile.phoneNumber}`}
+                  className={cn(
+                    buttonVariants({ variant: "outline" }),
+                    "min-h-11 gap-1.5 font-mono text-xs sm:text-sm",
+                    !viewerId && profile.isActive && "col-span-2 sm:col-span-1",
+                    isSelf && "w-fit"
+                  )}
+                >
+                  <Phone className="size-4 text-primary" aria-hidden="true" />
+                  <span className="truncate">{profile.phoneNumber}</span>
+                </a>
+              )}
+
+              {canInteract && profile.connectionStatus === "none" && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => void handleAddContact()}
+                  className={cn(
+                    "min-h-11 gap-1.5",
+                    profile.phoneNumber && "col-span-2 sm:col-span-1"
+                  )}
+                >
+                  <UserPlus className="size-4" aria-hidden="true" />
+                  <span>Add contact</span>
+                </Button>
+              )}
+
+              {canInteract && profile.connectionStatus === "pending_outgoing" && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => void handleCancel()}
+                  className={cn(
+                    "min-h-11 gap-1.5",
+                    profile.phoneNumber && "col-span-2 sm:col-span-1"
+                  )}
+                >
+                  <X className="size-4" aria-hidden="true" />
+                  <span>Cancel request</span>
+                </Button>
+              )}
+
+              {canInteract && profile.connectionStatus === "pending_incoming" && (
+                <>
                   <Button
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                     disabled={busy}
-                    onClick={() => void handleAddContact()}
+                    onClick={() => void handleRespond("accepted")}
                     className="min-h-11 gap-1.5"
                   >
-                    <UserPlus className="size-4" aria-hidden="true" />
-                    <span>Add trusted contact</span>
+                    <Check className="size-4" aria-hidden="true" />
+                    <span>Accept contact</span>
                   </Button>
-                )}
-
-                {profile.connectionStatus === "pending_outgoing" && (
                   <Button
                     type="button"
                     variant="outline"
                     disabled={busy}
-                    onClick={() => void handleCancel()}
+                    onClick={() => void handleRespond("declined")}
                     className="min-h-11 gap-1.5"
                   >
                     <X className="size-4" aria-hidden="true" />
-                    <span>Cancel request</span>
+                    <span>Decline</span>
                   </Button>
-                )}
+                </>
+              )}
+            </div>
 
-                {profile.connectionStatus === "pending_incoming" && (
-                  <>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      disabled={busy}
-                      onClick={() => void handleRespond("accepted")}
-                      className="min-h-11 gap-1.5"
-                    >
-                      <Check className="size-4" aria-hidden="true" />
-                      <span>Accept contact</span>
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={busy}
-                      onClick={() => void handleRespond("declined")}
-                      className="min-h-11 gap-1.5"
-                    >
-                      <X className="size-4" aria-hidden="true" />
-                      <span>Decline</span>
-                    </Button>
-                  </>
-                )}
-
-                {profile.connectionStatus === "accepted" &&
-                  (confirmRemove ? (
-                    <>
+            {canInteract && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/50 pt-2">
+                {profile.connectionStatus === "accepted" ? (
+                  confirmRemove ? (
+                    <div className="flex items-center gap-1.5">
                       <Button
                         type="button"
                         variant="destructive"
@@ -327,28 +347,30 @@ export function UserProfileHeader({
                       >
                         Cancel
                       </Button>
-                    </>
+                    </div>
                   ) : (
                     <Button
                       type="button"
                       variant="ghost"
+                      size="sm"
                       disabled={busy}
                       onClick={() => setConfirmRemove(true)}
-                      className="min-h-11 gap-1.5 text-muted-foreground hover:text-destructive"
+                      className="-ml-2 min-h-11 gap-1.5 text-xs text-muted-foreground hover:text-destructive"
                     >
                       <UserMinus className="size-4" aria-hidden="true" />
                       <span>Remove contact</span>
                     </Button>
-                  ))}
+                  )
+                ) : (
+                  <span />
+                )}
 
-                <div className="ml-auto">
-                  <ReportDialog
-                    targetType="user"
-                    targetId={profile.id}
-                    targetLabel="user"
-                  />
-                </div>
-              </>
+                <ReportDialog
+                  targetType="user"
+                  targetId={profile.id}
+                  targetLabel="user"
+                />
+              </div>
             )}
           </div>
         )}

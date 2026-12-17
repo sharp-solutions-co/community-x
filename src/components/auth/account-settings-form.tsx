@@ -8,7 +8,6 @@ import {
   Save,
   ShieldCheck,
   Trash2,
-  Users,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -47,8 +46,6 @@ type AccountSettingsProps = {
   phoneNumberVerified: boolean;
   initialPhoneVisibility: "public" | "private";
   role: string;
-  contactsCount?: number;
-  pendingContactsCount?: number;
 };
 
 const initialState: ActionState = {};
@@ -61,8 +58,6 @@ export function AccountSettingsForm({
   phoneNumberVerified,
   initialPhoneVisibility,
   role,
-  contactsCount = 0,
-  pendingContactsCount = 0,
 }: AccountSettingsProps) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -337,49 +332,6 @@ export function AccountSettingsForm({
               <span className="text-sm font-medium">Theme</span>
               <ThemeToggle variant="segmented" />
             </div>
-
-            <Link
-              href={
-                pendingContactsCount > 0
-                  ? "/contacts?tab=requests"
-                  : "/contacts"
-              }
-              className="flex min-h-14 items-center justify-between gap-3 p-4 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-5"
-            >
-              <div className="flex min-w-0 items-center gap-3">
-                <Users
-                  className="size-5 shrink-0 text-primary"
-                  aria-hidden="true"
-                />
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-medium">
-                      Trusted contacts
-                    </span>
-                    {pendingContactsCount > 0 ? (
-                      <Badge className="px-1.5 py-0 text-[11px] tabular-nums">
-                        {pendingContactsCount} pending
-                      </Badge>
-                    ) : contactsCount > 0 ? (
-                      <Badge
-                        variant="secondary"
-                        className="px-1.5 py-0 text-[11px] tabular-nums"
-                      >
-                        {contactsCount}
-                      </Badge>
-                    ) : null}
-                  </div>
-                  <span className="text-xs text-muted-foreground">
-                    Optional contacts who can see your private phone and message
-                    you directly.
-                  </span>
-                </div>
-              </div>
-              <ChevronRight
-                className="size-4 shrink-0 text-muted-foreground"
-                aria-hidden="true"
-              />
-            </Link>
 
             {isModeratorOrAdmin(role) && (
               <Link

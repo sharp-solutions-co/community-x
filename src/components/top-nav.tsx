@@ -179,7 +179,11 @@ export function TopNav({ data }: { data: ShellData }) {
                 </Button>
               )}
               <Link
-                href="/account"
+                href={
+                  data.pendingContactsCount > 0
+                    ? "/account?tab=requests#trusted-contacts"
+                    : "/account"
+                }
                 title={
                   data.pendingContactsCount > 0
                     ? `${data.user.name} · Profile & ${data.pendingContactsCount} contact request${data.pendingContactsCount === 1 ? "" : "s"}`

@@ -24,7 +24,7 @@ export const createReportSchema = z.object({
     .string()
     .trim()
     .max(1000, "Details must be 1000 characters or fewer.")
-    .optional()
+    .nullish()
     .transform((v) => (v && v.length > 0 ? v : null)),
 });
 
@@ -36,7 +36,7 @@ export const moderateContentSchema = z.object({
     .string()
     .trim()
     .max(500, "Note must be 500 characters or fewer.")
-    .optional()
+    .nullish()
     .transform((v) => (v && v.length > 0 ? v : null)),
 });
 
@@ -47,7 +47,7 @@ export const resolveReportSchema = z.object({
     .string()
     .trim()
     .max(500, "Note must be 500 characters or fewer.")
-    .optional()
+    .nullish()
     .transform((v) => (v && v.length > 0 ? v : null)),
 });
 
@@ -69,7 +69,7 @@ export const unbanUserSchema = z.object({
     .string()
     .trim()
     .max(500)
-    .optional()
+    .nullish()
     .transform((v) => (v && v.length > 0 ? v : null)),
   expectedBanReason: z.string().nullable().optional(),
   expectedBanExpires: z.string().nullable().optional(),

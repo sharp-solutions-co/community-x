@@ -6,7 +6,7 @@ export const requestTrustedContactSchema = z.object({
     .string()
     .trim()
     .max(240, "Note must be 240 characters or fewer.")
-    .optional()
+    .nullish()
     .transform((v) => (v && v.length > 0 ? v : null)),
 });
 
@@ -17,9 +17,9 @@ export const respondTrustedContactSchema = z.object({
 
 export const trustedContactIdSchema = z.string().uuid("Invalid contact ID.");
 
-export type RequestTrustedContactInput = z.infer<
+export type RequestTrustedContactInput = z.input<
   typeof requestTrustedContactSchema
 >;
-export type RespondTrustedContactInput = z.infer<
+export type RespondTrustedContactInput = z.input<
   typeof respondTrustedContactSchema
 >;
